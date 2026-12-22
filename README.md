@@ -202,6 +202,8 @@ DotAsset is a preview until 1.0.0. Until then a minor release can change argumen
 - `DeleteAsset Assets` with `-apply` deletes the whole `Assets` folder, and `UndoRun` cannot bring it back (the Recycle Bin can, unless `-permanent` was given). Delete folders inside it instead.
 - When another program holds one of several target files, a rollback or an undo can stop at that file and leave the others changed. Commit before a large run.
 - `EditAsset` on a file in `ProjectSettings/` reports success, but Unity writes the file only when it closes, and no journal is kept. Do not use it there.
+- After you rename a `[SerializeReference]` class, `RenameSerializeReferenceType` misses values that a prefab variant or a scene overrides, and `AuditMissingReference` does not report missing ones in prefabs. `ResaveAsset` on such a prefab deletes that data. Rename first, check the values, and only then resave.
+- `EditImporter` slices a sprite sheet correctly once. A second raw list without each sprite's IDs can make prefabs show another frame.
 - `RemapReference` reports success on UXML, USS and Shader Graph files but does not change them. `MoveAsset` breaks links that a UXML or USS file holds as a path.
 - With `--agent`, a dry run lists changed values and files, but not added, removed or deleted objects. Leave `--agent` out to see those.
 - A `--serve` host does not notice files you add or change on disk, such as a new script. Restart it with `--quit` and `--serve`.

@@ -136,7 +136,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 ## Use it with an AI agent
 
 - **Skill.** Copy [Docs/SKILL.md](Docs/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.2/Docs/SKILL.md`. [Docs/AI-Guide.md](Docs/AI-Guide.md) is the full manual.
-- **Command line.** Add `--agent` for short output: `exit <code> <summary>`, then errors, outputs and planned changes.
+- **Command line.** Add `--agent` for short output: the line `exit <code> <summary>`, errors, outputs and planned changes. A line with the task ID can come first.
 - **MCP**, on every supported Unity version, editor open or closed:
 
   ```bash
@@ -199,6 +199,8 @@ DotAsset is a preview until 1.0.0. Until then a minor release can change argumen
 
 **Known problems in 0.13.2**, found after its release:
 
+- `DeleteAsset Assets` with `-apply` deletes the whole `Assets` folder, and `UndoRun` cannot bring it back (the Recycle Bin can, unless `-permanent` was given). Delete folders inside it instead.
+- When another program holds one of several target files, a rollback or an undo can stop at that file and leave the others changed. Commit before a large run.
 - `EditAsset` on a file in `ProjectSettings/` reports success, but Unity writes the file only when it closes, and no journal is kept. Do not use it there.
 - `RemapReference` reports success on UXML, USS and Shader Graph files but does not change them. `MoveAsset` breaks links that a UXML or USS file holds as a path.
 - With `--agent`, a dry run lists changed values and files, but not added, removed or deleted objects. Leave `--agent` out to see those.

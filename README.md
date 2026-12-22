@@ -4,322 +4,244 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 ![Status](https://img.shields.io/github/v/tag/AlexMah123/dotasset-unity?sort=semver&label=preview&color=orange)
 
-An editor package that lets scripts and AI agents read, write, edit and audit Unity assets — with the editor open or closed, through one command line.
+DotAsset lets scripts and AI agents read, create, edit, move and check Unity assets through one command line, with the editor open or closed. It is a free, editor-only package for Unity developers who want asset changes they can review, repeat and take back.
 
-Its design follows [uasset-workbench](https://github.com/hchia93/uasset-workbench) by [hchia93](https://github.com/hchia93), a tool for Unreal Engine `.uasset` files: the same five groups, the same closed loop (export output reads back as an edit spec, audit reports carry fix specs), the same safety rules (all or nothing per asset, dry run by default), and the same dual pipeline (an in-editor task queue when the editor is open, a headless run when it is closed, identical output either way).
+Its design follows [uasset-workbench](https://github.com/hchia93/uasset-workbench) by [hchia93](https://github.com/hchia93), a tool for Unreal Engine.
 
-## What it solves
+## What it adds to editing the files
 
-Unity serializes most assets as YAML, so an agent can already read them. What it cannot do safely is change them:
+Unity stores most assets as YAML text, so a script or an agent can already open them. Changing them safely is the hard part: a wrong ID or a broken override does not fail when you save it. DotAsset adds:
 
-| Problem | With text edits | Group |
-| :-- | :-- | :-: |
-| References are opaque | `{fileID: 2100000, guid: 6e1f..., type: 2}` says nothing; overrides of nested prefabs are a modification list | Export |
-| Building assets by hand | Creating a prefab, a material variant or an Animator Controller in YAML means inventing fileIDs | Import |
-| Edits are unchecked | A wrong fileID or a corrupt `m_Modifications` block breaks silently; nothing compiles or reimports | Edit |
-| Moves and script changes break things | `Resources.Load` strings, lost `.meta` files (Missing Script), renamed fields without `FormerlySerializedAs` | Migrate |
-| No batch questions | Which textures are uncompressed, which materials render pink, which prefabs have missing scripts | Audit |
+- **Readable exports.** References come out as asset paths, not as `{fileID, guid, type}`.
+- **Creation through Unity.** Prefabs, scenes, materials and controllers, without inventing IDs.
+- **A dry run** for Edit and Migrate runs, which shows what would change.
+- **All or nothing.** A target that fails is not saved.
+- **Undo.** Every writing run keeps a journal, and `UndoRun` puts the files back.
+- **Changes across the project.** Move assets, swap every use of an asset, repair missing scripts, keep values after a rename.
+- **Audits** for missing references, unused assets, textures, materials, meshes and audio, most with a ready fix.
 
-Every write goes through Unity's own API (`SerializedObject`, `PrefabUtility`, `AnimatorController`, importers), so Unity validates it, reimports it, and keeps GUIDs intact.
+To change one value in one file, a plain edit is just as good. DotAsset pays off as a change touches prefabs, scenes and references. It does not compile, test or build your game.
+
+## Try it in five minutes
+
+You need Unity 2022.3 or 6000.x on Windows (signed in once in Unity Hub), Git on your PATH, and Python 3.8 or newer. If `python` answers "Python was not found", that is the Microsoft Store alias: install Python.
+
+**1. Add the package.** In Unity: Window > Package Manager > + > Add package from git URL.
+
+```
+https://github.com/AlexMah123/dotasset-unity.git?path=/Package
+```
+
+Without a Unity window, add it to `dependencies` in `Packages/manifest.json` instead:
+
+```json
+"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.13.2"
+```
+
+`#v0.13.2` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
+
+**2. Get the wrapper.** In `Window > DotAsset`, click **Copy dotasset.py**. It puts one Python file without dependencies at the project root. Without a window, download the same file (in PowerShell write `curl.exe`):
+
+```bash
+curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.2/Package/Scripts~/dotasset.py
+```
+
+Copy it again after every upgrade, because an old copy runs without saying so. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
+
+**3. Create a prefab.** Save this as `create.json` in the project folder:
+
+```json
+{
+  "Assets": [
+    { "Kind": "Prefab", "Path": "Assets/Demo/Crate.prefab", "Components": ["BoxCollider", "Rigidbody"] }
+  ]
+}
+```
+
+```bash
+python dotasset.py CreateAsset --args "-spec=create.json"
+```
+
+`CreateAsset` writes at once. It never overwrites an existing asset.
+
+**4. Edit it, dry run first.** Save this as `edit.json`:
+
+```json
+{
+  "Targets": [
+    { "AssetPath": "Assets/Demo/Crate.prefab",
+      "Ops": [ { "Op": "Set", "Path": "Crate", "Component": "Rigidbody", "Properties": { "m_Mass": 5 } } ] }
+  ]
+}
+```
+
+```bash
+python dotasset.py EditPrefab --args "-spec=edit.json"          # dry run
+python dotasset.py EditPrefab --args "-spec=edit.json -apply"   # write
+```
+
+The dry run prints (trimmed):
+
+```
+DotAsset 0.13.2, Unity 6000.3.27f1, batchmode
+dry run, nothing is written. Add -apply to write.
+set m_Mass on Rigidbody on 'Crate'
+Assets/Demo/Crate.prefab: 1 op(s) would apply
+EditPrefab dry run passed, 0 warning(s), 0 error(s), 0.6s
+plan: 1 change in 1 target
+plan: Assets/Demo/Crate.prefab [Rigidbody on 'Crate'] m_Mass: 1.0 -> 5.0
+```
+
+**5. Read it back, then take it back.**
+
+```bash
+python dotasset.py PrefabExport Assets/Demo/Crate.prefab
+python dotasset.py UndoRun --args "-run=last -apply"
+```
+
+The export is a JSON file under `Library/DotAsset/Export/`. It lists the values that differ from a fresh component:
+
+```json
+{ "Type": "Rigidbody", "Properties": { "m_Mass": 5.0 } }
+```
+
+`UndoRun` puts the mass back to 1. To remove the prefab too, run the `undo with:` command that `CreateAsset` printed.
 
 ## Five groups
 
 | Group | Runs |
 | :-- | :-- |
-| **Export** | `PrefabExport` `SceneExport` `AssetExport` `MaterialExport` `AnimatorControllerExport` `AnimationClipExport` `TimelineExport` `ImporterExport` `AssetReferenceExport` `TypeCatalogExport` `CommandCatalogExport` |
-| **Import** | `CreateAsset` (folders, ScriptableObjects, materials, prefabs, prefab variants, Animator Controllers, animation clips, scenes) |
-| **Edit** | `EditPrefab` `EditScene` `EditAsset` `EditMaterial` `EditImporter` `EditAnimatorController` `EditAnimationClip` |
-| **Migrate** | `MoveAsset` `DuplicateAsset` `DeleteAsset` `ResaveAsset` `RemapReference` `RemapScript` `RenameField` `RenameSerializeReferenceType` `RemoveMissingScripts` `RebindAnimation` `RenameShaderProperty` `UndoRun` |
-| **Audit** | `AuditMissingReference` `AuditTexture` `AuditMaterial` `AuditMesh` `AuditAudio` `AuditUnusedAsset` |
+| **Export**: read as JSON | `PrefabExport` `SceneExport` `AssetExport` `MaterialExport` `AnimatorControllerExport` `AnimationClipExport` `TimelineExport` `ImporterExport` `AssetReferenceExport` `TypeCatalogExport` `CommandCatalogExport` |
+| **Import**: create from a spec | `CreateAsset` |
+| **Edit**: change existing assets | `EditPrefab` `EditScene` `EditAsset` `EditMaterial` `EditImporter` `EditAnimatorController` `EditAnimationClip` |
+| **Migrate**: changes across the project | `MoveAsset` `DuplicateAsset` `DeleteAsset` `ResaveAsset` `RemapReference` `RemapScript` `RenameField` `RenameSerializeReferenceType` `RemoveMissingScripts` `RebindAnimation` `RenameShaderProperty` `UndoRun` |
+| **Audit**: find problems | `AuditMissingReference` `AuditTexture` `AuditMaterial` `AuditMesh` `AuditAudio` `AuditUnusedAsset` |
 
-- **Closed loop**: an export's `Properties` block is what `Set` ops and `EditAsset` take; `ImporterExport`'s texture `Summary` is what `EditImporter`'s `Texture` block takes; audits write a `.fix.json` the matching Edit or Migrate run takes as is
-- **Editor open**: the task goes to the editor's queue and runs on its main thread, the editor stays open, a scene open in the editor is edited on one undo group (one Ctrl+Z)
-- **Editor closed**: Unity starts with `-batchmode -nographics`, runs the task, exits. For many runs in a row, `--serve` keeps one headless Unity up until `--quit`
-- **Writes**: all or nothing per target, unknown spec keys and arguments are refused rather than ignored, and a spec value of the wrong type or shape fails its target instead of falling back to a default or being dropped. Edit and Migrate are dry runs until `-apply`, and a dry run that tries to save, move or delete anyway is refused and fails. A Migrate run that fails a target rolls back every file it wrote (`-atomic=false` keeps the targets that worked)
-- **Undo**: every writing run journals the files it touches under `Library/DotAsset/Journal/`, and the Build Settings scene list when the run changes it, and `UndoRun -run=last -apply` puts them back. With several callers on one project, `--caller` makes `-run=last` take only your own runs
-- **Unity CLI**: with `com.unity.pipeline` 0.9 or later, `unity command dotasset run` and `unity mcp` reach the same runs in the open editor or a warm `--serve` host
-- **MCP**: `dotasset.py --mcp` is a stdio MCP server with the same two tools, on every supported Unity version, Unity 2022.3 included, editor open or closed
+The groups fit together: an export's `Properties` block is what a `Set` op takes, and an audit writes a `.fix.json` that the matching run takes as it is. `python dotasset.py --list` prints every run, your own included.
 
 ## Supported assets
 
-| Asset | Export | Import | Edit | Migrate | Audit |
+| Asset | Export | Create | Edit | Migrate | Audit |
 | :-- | :-: | :-: | :-: | :-: | :-: |
 | Prefab, prefab variant | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Scene | ✓ | ✓ | ✓ | ✓ | ✓ |
 | ScriptableObject | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Material | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Animator Controller | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Animation clip (`.anim`) | ✓ | ✓ | ✓ | ✓ | ✓ (references) |
-| Timeline (`.playable`, with `com.unity.timeline`) | ✓ | | | ✓ | ✓ (references) |
-| Texture, model, audio import settings | ✓ | | ✓ | | ✓ (textures) |
-| Any other asset (sub-assets included) | ✓ | | ✓ | ✓ | ✓ (references) |
+| Animation clip (`.anim`) | ✓ | ✓ | ✓ | ✓ | references |
+| Timeline (needs `com.unity.timeline`) | ✓ | | | ✓ | references |
+| Texture, model, audio import settings | ✓ | | ✓ | ✓ | textures, references |
+| Other native assets | ✓ | | ✓ | ✓ | references |
 
-## Quick start
+## Use it with an AI agent
 
-**1. Add the package** (Unity 2022.3 or 6000.x)
+- **Skill.** Copy [Docs/SKILL.md](Docs/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.2/Docs/SKILL.md`. [Docs/AI-Guide.md](Docs/AI-Guide.md) is the full manual.
+- **Command line.** Add `--agent` for short output: `exit <code> <summary>`, then errors, outputs and planned changes.
+- **MCP**, on every supported Unity version, editor open or closed:
 
-Window > Package Manager > + > Add package from git URL:
+  ```bash
+  claude mcp add dotasset -- python C:/Work/Project/dotasset.py --project C:/Work/Project --mcp
+  ```
 
-```
-https://github.com/AlexMah123/dotasset-unity.git?path=/Package
-```
+- **Unity CLI**, on Unity 6 with `com.unity.pipeline` 0.9 or later, in an open editor or a `--serve` host:
 
-Pin a version by adding a release tag to the URL, such as `#v0.13.2`, or `#<commit>`. Or copy `Package/` into your project as `Packages/com.alexmah.dotasset/`. It pulls in `com.unity.nuget.newtonsoft-json`.
+  ```bash
+  unity command dotasset run --name MoveAsset --args "-from=Assets/Demo/A.mat -to=Assets/Demo/B.mat"
+  ```
 
-**2. Get the wrapper**
+  It is a dry run until you add `--confirm true`. Tested with Unity CLI 1.0.0-beta.15 and `com.unity.pipeline` 0.9.1-exp.1, not yet with the stable releases.
 
-The **Copy dotasset.py** button in `Window > DotAsset` puts it at the project root. It is one Python 3.8+ file with no dependencies, so it also works copied anywhere.
+With the editor open, a run goes to the editor's task queue. With it closed, the wrapper starts Unity without a window. For many runs in a row, `--serve` keeps one such Unity up until `--quit`. `--launch` and `--open-scene` drive an editor when nobody is at the machine.
 
-**3. Run**
+## How writes stay safe
 
-```bash
-# Export: a prefab's hierarchy, components and overrides as JSON
-python dotasset.py PrefabExport Assets/Prefabs/Player.prefab
+- **Dry run.** Edit and Migrate runs write nothing without `-apply`. `CreateAsset` writes without it.
+- **All or nothing.** A failed target saves nothing. A Migrate run also rolls back its other targets, Edit and Import runs do that with `-atomic`.
+- **Strict input.** Unknown arguments and spec keys are refused. A value of the wrong type fails its target.
+- **Your unsaved work.** A run refuses to write an asset or scene that has unsaved changes in the editor.
+- **Undo.** `UndoRun` restores the files a run changed, and refuses if one changed again since. The newest 30 journals are kept, so version control is still your backup.
 
-# Import: create assets from a spec
-python dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
-
-# Edit: change a prefab, -apply writes it
-python dotasset.py EditPrefab --args '-spec="C:/temp/player.edit.json" -apply'
-
-# Migrate: point every reference to an old material at a new one
-python dotasset.py RemapReference --args '-from=Assets/Mat/Old.mat -to=Assets/Mat/New.mat -apply'
-
-# Audit: check every texture's import settings
-python dotasset.py AuditTexture --args '-scandir=Assets'
-```
-
-The wrapper finds the project from the current directory (or `--project`) and the editor from `ProjectSettings/ProjectVersion.txt` through Unity Hub's install folder (or `--unity`, or `DOTASSET_UNITY`). `python dotasset.py --list` prints every run, `--status` shows what the editor's queue is doing.
-
-No one needs to be at the machine for the editor route either: `--launch` opens the project in the editor, minimized and without taking the focus (`--visible` shows it), and waits until its queue is ready, `--open-scene` opens scenes in it, and `--quit` closes it again once it is idle. `--quit` closes only an editor or host that `--launch` or `--serve` started for the same `--caller`, so an editor someone else opened stays open. `--open-scene` and `--quit` are refused while a scene has unsaved changes, unless `--force`.
-
-```
-python dotasset.py --launch                              # open the editor, wait until it takes tasks
-python dotasset.py --open-scene Assets/Scenes/Main.unity # prints "previously open: ..." to put back later
-python dotasset.py PrefabExport Assets/Prefabs
-python dotasset.py --quit                                # close it, the project is free for headless runs again
-```
-
-A scene open in the editor is edited in place on one undo group. When Unity completes something the run added on a later frame (a new Light gets its baking state), the queue saves the scene again before it reports the run, so the scene is left clean.
-
-Output: `Library/DotAsset/Export/<AssetPath>_<timestamp>.json`, the time in UTC, the newest 10 per asset kept. Logs: `Library/DotAsset/Logs/`, the newest 200 kept, and `Window > DotAsset` in the editor.
-
-**Requirements:** Unity 2022.3 or 6000.x on Windows, Python 3.8 or newer (standard library only) for the wrapper. CI runs its unit tests on 3.8, 3.9 and the newest 3.x. macOS and Linux are not tested: the wrapper has code paths for them, but nothing confirms they work. Apart from the assets a run is asked to change, everything DotAsset writes (exports, reports, logs, the task queue) stays under `Library/DotAsset/`, which version control ignores.
-
-## A round trip, end to end
-
-Export a prefab. Component properties come out as the delta from a fresh component, references as paths:
-
-```bash
-python dotasset.py PrefabExport Assets/Prefabs/Player.prefab
-```
-
-```json
-{
-  "ExportType": "PrefabExport",
-  "AssetPath": "Assets/Prefabs/Player.prefab",
-  "Hierarchy": [
-    {
-      "Path": "Player",
-      "Components": [
-        { "Type": "Rigidbody", "Properties": { "m_Mass": 2, "m_Interpolate": "Interpolate" } },
-        { "Type": "PlayerController", "Script": "Assets/Scripts/PlayerController.cs",
-          "Properties": { "speed": 6.5, "weapon": { "Object": "Player/Hand/Gun" } } }
-      ]
-    }
-  ]
-}
-```
-
-Write an edit spec in the same terms. A `Properties` block from the export can be pasted into a `Set` op as is:
-
-```json
-{
-  "Targets": [
-    {
-      "AssetPath": "Assets/Prefabs/Player.prefab",
-      "Ops": [
-        { "Op": "AddGameObject", "Parent": "Player", "Name": "Hand.R", "Components": ["BoxCollider"] },
-        { "Op": "Set", "Path": "Player", "Component": "PlayerController", "Properties": { "speed": 7 } }
-      ]
-    }
-  ]
-}
-```
-
-Run it without `-apply` first. The dry run does everything a real run does, checks it just as hard, and then drops the changes:
-
-```
-$ python dotasset.py EditPrefab --args '-spec="C:/temp/player.edit.json"'
-[dotasset] route: batchmode (C:/Program Files/Unity/Hub/Editor/6000.6.7f1/Editor/Unity.exe)
-DotAsset 0.13.2, Unity 6000.6.7f1, batchmode
-dry run, nothing is written. Add -apply to write.
-Assets/Prefabs/Player.prefab: 2 op(s) would apply
-[dotasset] EditPrefab dry run passed, 0 warning(s), 0 error(s), 0.4s
-```
-
-Then add `-apply`. If any op fails, nothing of that prefab is saved and the run exits 1 with the reason. Had the `Set` op named `Player/Hnad` by mistake, it would read:
-
-```
-error: EditPrefab failed for Assets/Prefabs/Player.prefab. Reason: Ops[1] Set: no GameObject 'Hnad' under 'Player'. There: Hand, Hand.R
-```
-
-Audits close the loop the other way: `AuditTexture` and the other audits write a `.fix.json` next to their report, a ready spec for the Edit or Migrate run that fixes what they found.
-
-## With an agent: possible without it, reliable with it
-
-An AI agent such as Claude can do most of this without DotAsset, by editing the YAML or by writing a one-off editor script and running Unity itself. We tried a small, typical task to see where the difference lies:
-
-1. Make an NPC prefab: an empty root with a nested cube
-2. Change the cube to a cylinder and its material to green
-3. Write a script that wanders inside a sphere and idles, and attach it to the root
-4. Place 100 NPCs in a 10 x 10 square, 10 units apart
-5. Make a second prefab, a plain cube
-6. Find the NPCs in the scene and swap them for cubes in a checkerboard
-7. Save and check the result
-
-| Approach | What happens |
-| :-- | :-- |
-| Edit the YAML | Fine for the first steps. The swap means pointing 50 prefab instances at another prefab and rewriting every override that targets the old prefab's objects. A wrong fileID does not fail, it leaves a broken asset that nothing reports until someone opens Unity |
-| One-off editor script | Works, and Claude can write it. But each task rebuilds part of what DotAsset already is, without a dry run, without all-or-nothing writes, and without a way to read the result back. Running Unity by hand has its own traps: a batch run started directly empties the scene setup the editor reopens |
-| DotAsset | Every step is a known run with a known result. The swap is proved by a dry run before it is written, and every step is read back through an export: 50 NPCs and 50 cubes, rows alternating `P N P N` and `N P N P`, every position kept, no broken reference |
-
-[`examples/npc_scenario.py`](examples/npc_scenario.py) is that task as an agent would run it, with every check. It passes on Unity 6.6 (URP), 6.0 (Built-in) and inside a 2,071-asset project, in about 80 seconds headless. Changing one value in one file is just as safe as a plain edit. DotAsset pays off as the change grows and as it touches prefabs, scenes and references.
+Most writes go through Unity's own API. `RemapScript`, `RenameField` and `RenameSerializeReferenceType` rewrite the YAML text and let Unity import it again, which needs Asset Serialization Mode set to Force Text.
 
 ## Exit codes
 
 | Code | Meaning |
 | :-: | :-- |
 | 0 | Success, or a dry run that would succeed |
-| 1 | Failed: a target could not be written (nothing of it was saved, a Migrate run rolls back the rest too), or Unity failed before the run started |
-| 2 | Refused: unknown run or argument, bad spec, misspelt key, or an editor that cannot take the task |
-| 3 | Audits only: the run succeeded and the report lists issues |
-| 4 | Unknown: the wrapper was interrupted, timed out or lost Unity after a run that could write (an Import, or an Edit or Migrate with `-apply`) started. A run that cannot write is 1. `--result <task>` reads the editor's result later |
+| 1 | A target failed, or Unity failed before the run started |
+| 2 | Refused: unknown run or argument, bad spec, or an editor that cannot take the task |
+| 3 | Audits only: the run worked and found issues |
+| 4 | Unknown: a run that could write started, and the wrapper lost track of it. Check `--result <task>` before you retry |
 
-`--json` prints the full result as well: every log line, the outputs, the failed targets. Every result, export and audit report carries `FormatVersion`, which goes up only on a breaking change, see [Stability](Docs/AI-Guide.md#stability). On code 4 the wrapper prints `outcome: unknown, task <id>`: check with `python dotasset.py --result <id>`, which returns the run's own code once the editor has finished it and 4 while it still runs, before retrying anything that writes.
+`--json` prints the full result. [Stability](Docs/AI-Guide.md#stability) says what scripts can rely on.
 
-## For AI agents
+## Tested Unity versions
 
-| Doc | Content |
-| :-- | :-- |
-| [Docs/AI-Guide.md](Docs/AI-Guide.md) | Entry point: decision table, call templates, how to read results, pitfalls |
-| [Docs/Export.md](Docs/Export.md) | Every export and its JSON, the value and reference formats |
-| [Docs/Import.md](Docs/Import.md) | The `CreateAsset` spec |
-| [Docs/Edit.md](Docs/Edit.md) | Every Edit spec, every hierarchy and controller op |
-| [Docs/Migrate.md](Docs/Migrate.md) | Moves, deletes, reference and script remaps, field renames |
-| [Docs/Audit.md](Docs/Audit.md) | Rule tables and the fix-spec workflow |
+DotAsset is a preview until 1.0.0. Until then a minor release can change arguments and formats, and [Version.md](Version.md) marks each breaking change. Every release passes the smoke test three times in a row on these versions, with the editor closed and open:
 
-## How it works
+| Unity | Version tested | Result | Date |
+| :-- | :-- | :-- | :-- |
+| 6.6 | 6000.6.7f1 | passes | 2026-11-12 |
+| 6.3 LTS | 6000.3.27f1 | passes | 2026-11-12 |
+| 6.0 LTS | 6000.0.85f1 | passes | 2026-11-12 |
+| 2022.3 LTS | 2022.3.18f1 | passes | 2026-11-12 |
 
-```
-                         ┌───────── editor open ──────────┐
-python dotasset.py ──┬──▶│ Library/DotAsset/Queue/pending │──▶ TaskQueue (main thread) ──┐
-                     │   └────────────────────────────────┘                              │
-                     │                                                                   ├─▶ RunDispatcher ─▶ command ─▶ RunResult JSON
-                     │   ┌──────── editor closed ─────────┐                              │
-                     └──▶│ Unity -batchmode               │──▶ Cli.Run ──────────────────┘
-                         │   -executeMethod               │
-                         │   DotAsset.Cli.Run             │
-                         └────────────────────────────────┘
-```
+[Docs/Development.md](Docs/Development.md) lists what that test checks.
 
-- The editor writes a heartbeat (`Queue/.alive`, its pid and state) every 2 seconds. The wrapper trusts the pid only when it belongs to a live Unity process, so a heartbeat left by a crash is ignored.
-- When Unity holds the project (`Temp/UnityLockfile` locked) but no heartbeat is up yet, the editor is still starting or compiling. The wrapper waits for the heartbeat instead of starting a second Unity that would fail on the lock.
-- Headless runs of one project take turns through `Queue/batch.lock`, held for the whole run and released by the OS if the wrapper dies, so parallel callers queue up instead of racing for the project.
-- Work you have open and have not saved is never written over: every run that writes refuses a scene, a Prefab Mode prefab or any other asset (a material, controller or prefab edited in the Inspector) with unsaved changes and says why.
-- Queue states: `ready`, `busy`, `compiling`, `importing`, `playmode`, `reloading`, `starting`, `paused`. Tasks wait until the editor is `ready`.
-- Both routes return the same `RunResult` (exit code, summary, every log line, outputs), and the wrapper prints it the same way.
+## Limits
 
-Commands are plain classes: derive from `DotAssetCommand`, name the class `<RunName>Command`, and it is registered — including from your own editor assemblies. The name picks the group, checked in this order: `*Export`, `*Import` / `Create*`, `Edit*`, `Audit*`, everything else Migrate. Prefixes match letters, not words: `EditorTidy` is listed and documented as an Edit run, so name a Migrate run `TidyEditor` instead. A name ending in `Export` takes the export arguments (`-outdir`, `-full`, `-maxarray`, `-maxstring`) whatever its prefix. An Import run writes without `-apply` and must say so: override `WritesWithoutApply` to return true. A command may also override `Group` to state the group it means. When either disagrees with the name, the command is not registered: running it is refused with the reason, and `--list` names it under `Rejected`.
+- Runs start from the command line or an agent. The DotAsset window shows the queue and logs.
+- Unity must be able to open the project. A project that does not compile cannot run without a window.
+- Only Windows is tested. The wrapper has macOS and Linux code paths that nothing confirms.
+- `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips and scenes. It cannot make Input Actions, Timelines, physics materials, render textures or most other native types.
+- No run edits Input Actions, the tracks of a Timeline, or project settings such as tags and layers.
+- `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls.
+
+**Known problems in 0.13.2**, found after its release:
+
+- `EditAsset` on a file in `ProjectSettings/` reports success, but Unity writes the file only when it closes, and no journal is kept. Do not use it there.
+- `RemapReference` reports success on UXML, USS and Shader Graph files but does not change them. `MoveAsset` breaks links that a UXML or USS file holds as a path.
+- With `--agent`, a dry run lists changed values and files, but not added, removed or deleted objects. Leave `--agent` out to see those.
+- A `--serve` host does not notice files you add or change on disk, such as a new script. Restart it with `--quit` and `--serve`.
 
 ## Compared with other tools
 
-| Tool | Checked | Editor closed | Writes | Best for |
-| :-- | :-- | :-: | :-- | :-- |
-| **DotAsset** | | ✓ (headless) | Fixed runs: dry run by default, all or nothing per asset, journaled so `UndoRun` takes a run back, unknown keys refused, never over unsaved work in the editor | Reference-aware migrations (remap references and scripts, moves, deletes that check users), audits with fix specs, repeatable asset edits, in CI or by an agent |
-| [Unity CLI](https://unity.com/blog/meet-the-unity-cli) with `com.unity.pipeline` (Unity 6+) | Tested 2026-10-30 (beta.13), docs 2026-11-01 (beta.14), DotAsset's adapter tested 2026-11-02 (beta.15), release notes and Pipeline 0.9 safety docs 2026-11-05 (beta.16), Pipeline 0.10 command list 2026-11-09, release notes 2026-11-10 (beta.17, not installed here), Pipeline 1.0.0 changelog 2026-11-12 (stable since 2026-11-11, DotAsset's adapter not yet run against it) | Partial: `unity cmd` talks to a running Unity with the Pipeline, an editor or a batch instance | About 200 editor commands (217 listed in beta.15). Destructive and overwriting commands take `confirm` and `dry_run` (a preview), asset writes are not undone by Ctrl+Z. `batch` of up to 200 ops on one undo (rollback covers Undo, not asset files; its dry run validates only), `eval` for any C#, custom `[CliCommand]`s, `unity mcp` for agents (`--tools` and `--exclude-tools` pick which tools it lists since beta.14) | Editor installs, builds, tests, Project Auditor, general editor work |
-| [IvanMurzak/Unity-MCP](https://github.com/IvanMurzak/Unity-MCP) | Docs and source 2026-11-10 (1.9.0), release notes 2026-11-12 (1.11.0) | Batch mode (`-batchmode -nographics` with `-UNITY_MCP_KEEP_CONNECTED=true`) | Editor tools, including Prefab Mode open and save, asset move and delete (no reference checks documented). Since 1.0.0 most editor work goes through `rql-query` and `rql-mutate`, which has a `dry_run` preview. An `rql-mutate` write saves all dirty assets and scenes, not only its own | Agent work in an open editor, or a batch-mode Unity in CI |
-| [CoplayDev/unity-mcp](https://github.com/CoplayDev/unity-mcp) | Docs and source 2026-11-10 (v10.3.0) | ✗ | 50 editor tools: assets (create, duplicate, move, rename, delete), prefabs, materials, ScriptableObjects, textures, scenes, scripts, builds, packages, tests, `execute_code`, `batch_execute`. `manage_scriptable_object` takes a `dry_run` for `modify`. `batch_execute` is "not transactional": earlier commands are not rolled back when a later one fails | Interactive work in an open editor |
-| [AnkleBreaker unity-mcp-plugin](https://github.com/AnkleBreaker-Studio/unity-mcp-plugin) | Docs 2026-11-05 (2.41.4) | ✗ | 338 editor routes, named undo groups for writes that register Undo (not filesystem changes) | Interactive work in an open editor |
-| [Unity AI Assistant](https://docs.unity3d.com/Packages/com.unity.ai.assistant@2.21/changelog/CHANGELOG.html) | Changelog 2026-11-05 (2.21.0-pre.2) | – | Agent changes in the editor. Git-backed checkpoints restore project files to an earlier point, listing the files before the restore (since 2.11), the nearest thing to `UndoRun` | Asking for changes inside the editor, with a checkpoint to go back to |
-| [unity-cli-loop](https://github.com/hatayama/unity-cli-loop) | Docs 2026-11-05 (v3.21.3), release v3.23.1 seen 2026-11-10 | ✗ | Compile, run tests, read logs, run dynamic C#, screenshots (Unity 2022.3+), no asset migrations | An agent's edit, compile and test loop in an open editor |
-| [UniCli](https://github.com/yucchiy/UniCli) | Docs 2026-10 | ✗ | 80+ editor commands (GameObjects, scenes, prefabs, materials, builds, tests, packages, `Eval`), refuses dirty scenes by default | Driving the whole editor from a terminal: compile, test, build, inspect |
-| YAML parsers (e.g. [unityparser](https://pypi.org/project/unityparser)) | Docs 2026-10 | ✓ (no Unity at all) | Raw YAML, no validation, no reimport | Reading or patching files without Unity |
+Checked 2026-12-23 from documentation and source code. The other tools were not run.
 
-✗ means not documented as of the date under Checked, not tested and found absent. – means not checked.
+| Tool | Free | Editor closed | Best for |
+| :-- | :-: | :-: | :-- |
+| **DotAsset** | ✓ | ✓ | Asset migrations and audits with a dry run and undo |
+| Unity CLI with `com.unity.pipeline` (official) | ✓ | ✓ | Builds, tests, general editor commands |
+| MCP servers (IvanMurzak, CoplayDev, AnkleBreaker) | ✓ | some | Interactive agent work in the editor |
+| unity-cli-loop, UniCli | ✓ | some | Compile, test and debug loops |
+| Asset Usage Detector | ✓ | – | Finding and replacing references |
+| Maintainer 2, Find Reference 2, Asset Hunter PRO | paid | – | Browsing references and unused assets |
+| Odin Validator, RefSafe Pro, Editor Doctor Pro | paid | some | Many more validation checks |
+| Relink, Reserialize | paid | ✓ | Guided repair after a rename |
 
-Scene and prefab editing, headless runs and agent access are now common. What DotAsset adds is narrower: asset changes that run without anyone at the editor, show a dry run first, keep a journal that `UndoRun` takes back, work headless, and repoint references, including a Missing Script repointed by its old script GUID. Editor tools such as [Find Reference 2](https://assetstore.unity.com/packages/tools/utilities/find-reference-2-59092) (finding references and unused assets) and [GUID Fixer & Meta File Modifier](https://assetstore.unity.com/packages/tools/utilities/guid-fixer-meta-file-modifier-230484) (fixing missing references by GUID) cover parts of this by hand inside the editor. The Unity CLI and Pipeline package are still in beta. The Unity CLI and `unity mcp` were also tested on a real editor: see [Docs/Unity-CLI-and-MCP.md](Docs/Unity-CLI-and-MCP.md).
+– means not documented. For some jobs DotAsset is a free alternative to paid tools: missing scripts, unused assets, replacing references, renamed fields. It does not replace any of them as a whole. [Docs/Comparison.md](Docs/Comparison.md) has the details, feature by feature.
 
-They combine well: an agent can drive the editor through the Unity CLI, an MCP server or UniCli (builds, tests, the Console), and call DotAsset for asset changes that must be safe and repeatable, with the editor open or closed. With `com.unity.pipeline` installed, DotAsset also answers `unity command dotasset run` itself, see [Docs/AI-Guide.md](Docs/AI-Guide.md).
+They combine well: let the Unity CLI or an MCP server compile, test and build, and call DotAsset for asset changes.
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 | :-- | :-- |
-| `python` opens the Microsoft Store | Windows ships an alias, not Python. Install Python 3.8+ or call a real interpreter by path |
-| A task waits and never runs | The editor's queue only takes tasks when it is `ready` (not compiling, importing, in play mode or paused). `--status` shows the state |
-| `CreateAsset` cannot create a scene, or `EditScene` cannot open one | The editor shows an unsaved Untitled scene. Open or save a scene first |
-| `--launch` times out | Compile errors, a Safe Mode prompt or a license dialog hold the editor. The error names the Editor.log to check |
-| `no Unity <version> found` | Pass `--unity <path to the editor>` or set `DOTASSET_UNITY` |
-| `--quit` is refused | A scene or Prefab Mode has unsaved changes: save them, or `--quit --force` to discard them. Or this caller did not start that editor (`--launch`, `--serve`, same `--caller`): it stays open, `--not-mine` closes it anyway |
-| `another DotAsset headless run has the project, waiting` | Headless runs of one project take turns, each waits up to `--timeout` for the one before. For many runs in a row, `--launch` the editor once: queued runs skip Unity's start-up |
+| `python` opens the Microsoft Store | It is a Windows alias. Install Python 3.8+ or call a real interpreter by path |
+| `no Unity <version> found` | Pass `--unity <path>` or set `DOTASSET_UNITY` |
+| A task waits and never runs | The editor is compiling, importing, paused, in play mode or showing a dialog. Check `--status` |
+| `another DotAsset headless run has the project, waiting` | Runs without a window take turns. For many runs, start `--serve` once |
+| `--launch` times out | Compile errors, a Safe Mode prompt or a license dialog. The error names the log |
+| A scene cannot be created or opened | The editor shows an unsaved Untitled scene. Save it first |
+| `--quit` is refused | Unsaved changes, or another caller started that editor. Check before `--force` or `--not-mine` |
 
-## Development
+## Documentation
 
-```
-Package/                  the UPM package (com.alexmah.dotasset)
-  Editor/Core/            dispatcher, task queue, headless entry, value codec, sessions
-  Editor/<Group>/         one <RunName>Command.cs per run
-  Scripts~/dotasset.py    the wrapper
-Docs/                     agent-facing docs, one per group plus AI-Guide.md, SKILL.md and Unity-CLI-and-MCP.md
-tests/                    wrapper tests and naming-rule checks, tests/smoke/ the end-to-end test
-examples/                 agent tasks done with DotAsset, e.g. npc_scenario.py
-tools/gen_meta.py         writes missing .meta files
-tools/compile_check.py    compiles the package with each test project's Unity compiler
-```
-
-- `python -m unittest discover -s tests` runs the wrapper tests against a fake editor and a fake Unity
-- `python tests/smoke/run_smoke.py --project <project> --clean` runs every group end to end in a real project, under `Assets/DotAssetSmoke`. Run it with the editor closed, then again after `--launch`. What it checks is under [Status](#what-the-smoke-test-checks)
-- `python tests/editmode/run_editmode.py --project <project>` runs the EditMode tests in a project that has `com.unity.test-framework`
-- `python tools/compile_check.py` compiles the package with each test project's Unity compiler, plus .NET Framework 4.8 and .NET Standard 2.1
-- `python tools/gen_meta.py` after adding a file (a git-installed package ignores files without a `.meta`)
-- A new run is one class: derive from `DotAssetCommand`, name it `<RunName>Command`, put it in the folder its name's group resolves to. The code rules are in [.claude/CLAUDE.md](.claude/CLAUDE.md)
-
-## Status
-
-DotAsset is a preview until 1.0.0, see [Version.md](Version.md) for each release. Tested Unity versions, each with the smoke test both with the editor closed and open:
-
-| Unity | Version tested | Result | Date |
-| :-- | :-- | :-- | :-- |
-| 6.6 | 6000.6.7f1 | passes | 2026-11-09 |
-| 6.3 LTS | 6000.3.27f1 | passes | 2026-11-09 |
-| 6.0 LTS | 6000.0.85f1 | passes | 2026-11-09 |
-| 2022.3 LTS | 2022.3.18f1 | passes | 2026-11-09 |
-
-The smoke test passes three times in a row on each, both routes, before a release is tagged (v0.13.2: 30 of 30). Each release also passes the smoke test in a 2,071-asset project (1,000 textures, 500 materials, 500 prefabs, 20 scenes with 100 instances each), where project-wide runs take 3.5 to 6 seconds headless and under 2 seconds with the editor open. Patches within a tested version are expected to work, Unity keeps the API stable within a version. Rerun the smoke test when moving to a new Unity version. The wrapper has its own unit tests (both routes, startup wait, fallback, quoting, timeouts, exit codes including the unknown outcome and `--result`, log clean-up), see [Development](#development). EditMode tests run every command in process on assets they create (each Export read back, each Edit run dry run then applied, each Migrate run checked on disk, each Audit run finding a seeded issue that its fix spec then fixes), plus the YAML rewriters on fixture text, `ValueCodec`, the argument parser and the registry's checks, in Unity's Test Framework: `python tests/editmode/run_editmode.py --project <project with com.unity.test-framework>`.
-
-### What the smoke test checks
-
-Every write is read back through an export. An exit code alone never counts as a pass.
-
-| Area | Checked |
-| :-- | :-- |
-| Setup | The project runs this repository's DotAsset version, with every run registered in the group its name gives |
-| Import | `CreateAsset` builds a material, a prefab with components, a prefab variant with an override, an Animator Controller with states and a transition, and a scene with a prefab instance. Running the same spec again skips what exists and changes nothing |
-| Export | Every export names its type and version in its header. `AssetReferenceExport` lists the prefab as a user of its material, and `TypeCatalogExport` lists `Rigidbody.m_Mass` with its default. Writing an export's properties back leaves the export identical |
-| Edit | `EditPrefab` adds, sets and removes. `EditScene` adds a Light and overrides an instance. `EditMaterial` and `EditAsset` set a render queue. `EditAnimatorController` adds a transition and renames a parameter, along with every condition that reads it. `ArrayOps` Append, Insert and Remove land where they should. A Particle System's start lifetime and emission rate are set through their module paths |
-| Dry runs | Every Edit and Migrate run without `-apply` leaves the files as they were. A dry run in the open editor leaves nothing behind for the next run to save. A run that saves, moves, deletes and creates without `-apply` is refused, and every file is left as it was |
-| Registration | An Import run that does not declare `WritesWithoutApply` is left out of the registry: running it is refused with the reason, and the catalog lists it under `Rejected` |
-| All or nothing | An edit with one bad op fails the target and saves none of it. A misspelt argument (`-aply`) is refused |
-| Migrate | `DuplicateAsset` copies, `RemapReference` swaps the reference, `MoveAsset` keeps it working, `ResaveAsset` rewrites the files without changing what they hold, and `DeleteAsset` deletes an unused asset but refuses one still in use. `RemapScript` moves a prefab's component to another script by GUID with its field value kept, `RenameField` renames a field in a prefab, its variant, a prefab nesting it and a scene, overrides included, `RenameSerializeReferenceType` brings back `[SerializeReference]` data after its class moved into a namespace, found first by R5, `RebindAnimation` moves a clip's curves to a renamed path and its children, leaving other paths alone, and `RenameShaderProperty` renames a material's saved color and back with the value kept |
-| Audit | Each audit gets a seeded issue to find: a reference to a deleted material (R1), a Missing Script written into a prefab (R2), a keyword the shader does not declare (M5), a texture named like a normal map but not imported as one (T1), and an orphan prefab with its material (U1) next to materials a `Resources` and an `Editor` folder keep. The audit's own fix spec, run dry and then with `-apply`, must clear it, and `RemoveMissingScripts` must leave the prefab's other components alone |
-| Read only | A full set of exports over the edited assets changes no byte on disk |
-| Unsaved work | With the editor open, a material, a controller and a prefab are given unsaved changes. Every run that writes refuses them, the files stay byte-identical, and the changes are still there to save afterwards. The changes are made by small helper runs the smoke test installs as `Packages/com.alexmah.dotasset.smoke` in the test project, compiled at the next Unity start |
-| Your project | The run fails if anything in `Assets/` outside `Assets/DotAssetSmoke`, in `ProjectSettings/` or in `Packages/` changed (its own helper package and `packages-lock.json` aside), or if it leaves a Unity log behind. It stops at the first failure (`--keep-going` runs the rest, `--only "edit asset,delete"` runs just the named steps after `create`) and removes its folder however the run ends, Ctrl+C included |
-
-The texture, Missing Script, `RebindAnimation`, `RemapScript`, `RenameField` and `[SerializeReference]` steps write files to disk. Headless, the host restarts so Unity reads them. With the editor open, the smoke helper refreshes the editor and waits until the new scripts have compiled.
-
-With the editor open, the smoke test opens `Smoke.unity` in your editor, runs `EditScene` on it dry and with `-apply` (one undo group), and then reopens the scenes you had. It does the same with `RemoveMissingScripts` on an open scene that holds a Missing Script, and checks the scene's other components stay. Please open issues with the Console output.
+- [AI-Guide](Docs/AI-Guide.md): which run to use, call templates, pitfalls
+- [Export](Docs/Export.md), [Import](Docs/Import.md), [Edit](Docs/Edit.md), [Migrate](Docs/Migrate.md), [Audit](Docs/Audit.md): specs and formats
+- [Unity CLI and MCP](Docs/Unity-CLI-and-MCP.md): what Unity's own tools did when tested
+- [Comparison](Docs/Comparison.md): other tools, free and paid
+- [Development](Docs/Development.md): how it works, how it is tested, writing your own run
 
 ## Contributors
 
@@ -328,7 +250,7 @@ With the editor open, the smoke test opens `Smoke.unity` in your editor, runs `E
 
 ## Credits
 
-The design of the five groups, the closed loop and the dual pipeline comes from [uasset-workbench](https://github.com/hchia93/uasset-workbench) by [hchia93](https://github.com/hchia93). DotAsset for Unity is a separate project, written for Unity, and is not maintained by or affiliated with the uasset-workbench author.
+The five groups, the closed loop and the dual pipeline (open editor or headless) come from [uasset-workbench](https://github.com/hchia93/uasset-workbench) by [hchia93](https://github.com/hchia93). DotAsset for Unity is a separate project, written for Unity, and is not maintained by or affiliated with the uasset-workbench author.
 
 ## Disclaimer
 

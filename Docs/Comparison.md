@@ -82,4 +82,4 @@ The features of Find Reference 2 are taken from its [vendor page](https://vietla
 - Validation rules that run while a team works: Odin Validator.
 - Renaming a C# method that buttons call: Rider.
 
-DotAsset is a preview until 1.0.0. It is tested on Windows only, on Unity 2022.3, 6.0, 6.3 and 6.6. Runs without a window need a licensed Unity installation. Keep your project in version control.
+DotAsset is a preview until 1.0.0. It is tested on Windows only, on Unity 2022.3, 6.0, 6.3 and 6.7. Runs without a window need a licensed Unity installation. Keep your project in version control.

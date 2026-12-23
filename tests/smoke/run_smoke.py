@@ -699,6 +699,22 @@ def check_unity_cli(base, tmp):
         return "job batch did not refuse dotasset run\n" + (r.stdout + r.stderr)[-2000:]
     if fingerprint(base) != before:
         return "the failed run or the refused batch changed files under " + ROOT
+    # An audit that finds issues worked: the CLI exits 0 and the JSON says 3. Red.mat gets a stray keyword for it.
+    keyword = "_DOTASSET_CLI"
+    for key, value in (("EnableKeywords", 3), ("DisableKeywords", None)):
+        seed = spec("cli_" + key, {"Targets": [{"AssetPath": ROOT + "/Red.mat", key: [keyword]}]}, tmp)
+        problem = expect(base, "EditMaterial " + key, ["EditMaterial", "--args", '-spec="%s" -apply' % seed], 0)
+        if problem:
+            return problem
+        if value is None:
+            break
+        r, res = unity_cli(base, "dotasset", "run", "--name", "AuditMaterial", "--assets", ROOT + "/Red.mat")
+        if r.returncode != 0 or not res or res.get("ExitCode") != 3:
+            return "an AuditMaterial with issues through the CLI: exit %s, expected 0 with \"ExitCode\": 3\n%s" % (
+                r.returncode, (r.stdout + r.stderr)[-2000:])
+        reports = [os.path.join(project_of(base), o) for o in res.get("Outputs") or [] if not o.endswith(".fix.json")]
+        if not reports or not os.path.isfile(reports[-1]):
+            return "the CLI audit names no report file that exists: %s" % res.get("Outputs")
     return None
 
 

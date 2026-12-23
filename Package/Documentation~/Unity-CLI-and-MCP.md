@@ -88,9 +88,9 @@ Since DotAsset 0.11.0 the two meet: with `com.unity.pipeline` installed, `unity 
 
 How to call it is in [AI-Guide.md](AI-Guide.md#through-the-unity-cli). Tested 2026-12-23 with Pipeline 1.2.0 and CLI 1.4.0, on Unity 6000.3 and 6000.7, in the open editor and a `--serve` host (the dialog case in the editor on 6000.3 only).
 
-- A run that exits 0 returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command (the CLI exits non-zero) with `exit <code>, <summary>` and the run's lines as the message.
+- A run that exits 0 or 3 returns the result JSON (`--result-only` prints just that), the same as `--json`, and the command exits 0: an audit that found issues worked, read `ExitCode` 3 in the JSON and the report under `Outputs`. A failed or refused run fails the command (the CLI exits non-zero) with `exit <code>, <summary>` and the run's lines as the message.
 - The CLI's exit codes are its own, not DotAsset's:
-  - 6: the run did not exit 0, whether it failed, was refused or found issues
+  - 6: the run failed or was refused. An audit that found issues is no error
   - 14: the run outlasted `--timeout`, the message says "did not complete within its N s timeout". It goes on: a `CreateAsset` of 600 materials given `--timeout 1` still wrote all of them
   - 18: a dialog is open in the editor, the message names it. The call waits for its timeout first, and may still run after you close the dialog
   - 13: the editor has no `dotasset` command (the package or `com.unity.pipeline` 0.9+ is missing)
@@ -98,7 +98,6 @@ How to call it is in [AI-Guide.md](AI-Guide.md#through-the-unity-cli). Tested 20
   - 2: a bad CLI argument, or a missing or misspelled parameter
 - 17 (unavailable) did not come up: `dotasset list --timeout 5`, sent while an `eval` kept a `--serve` host busy for 20 s, waited and exited 0 after 18 s.
 - `unity --help` marks with `*` the codes where the same command can succeed when run again, 12, 14, 17 and 18 among them. For a write that is no go-ahead: after 14 or 18 the run may still write, so read its log first. 6 is not marked, read the log there too.
-- An audit with issues fails the command (CLI exit 6). The message carries `exit 3` and an `output` line per file written (the report and its fix spec).
 - MCP clients see `dotasset_run` marked destructive, because it takes `confirm`, and `dotasset_list` read-only. The destructive marking covers the Export and Audit runs too, which never write.
 - Runs are reported after the open scenes they saved have settled, and wait for a queued run that is still settling.
 - `unity command job batch` refuses `dotasset run` (`not_batchable`, it is async, exit 6): DotAsset writes files that Undo cannot revert, so run it on its own, before or after the batch. With `--result-only` the refusal reads only "Unknown error", `--format json` shows the reason.

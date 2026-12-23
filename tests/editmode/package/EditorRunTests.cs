@@ -46,6 +46,15 @@ namespace DotAsset.Tests
             Assert.IsTrue(task.IsCompleted, "the run did not end within 10 seconds");
         }
 
+        [TestCase(0, true)]
+        [TestCase(1, false)]
+        [TestCase(2, false)]
+        [TestCase(3, true)]
+        public void AnAuditWithIssuesWorked(int code, bool worked)
+        {
+            Assert.AreEqual(worked, EditorRun.Worked(new RunResult { ExitCode = code }));
+        }
+
         [UnityTest]
         public IEnumerator WaitsForARunStillSettling()
         {

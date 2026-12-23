@@ -35,6 +35,12 @@ namespace DotAsset
             return await settled.Task;
         }
 
+        // Whether the run did its work. An audit that found issues did, its result is what the caller asked for.
+        public static bool Worked(RunResult result)
+        {
+            return result.ExitCode == (int)ExitCode.Success || result.ExitCode == (int)ExitCode.IssuesFound;
+        }
+
         // The run as one text, for a caller that can only report a failure as a message: the summary, then its
         // lines and outputs.
         public static string Describe(RunResult result)

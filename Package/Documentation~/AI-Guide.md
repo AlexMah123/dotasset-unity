@@ -160,7 +160,7 @@ unity command dotasset run --name PrefabExport --assets "Assets/Prefabs/Player.p
 | `confirm` | `true` adds `-apply` to an Edit or Migrate run, which without it only plans. `-apply` in `args` writes the same way, so a dry run leaves both out. Other runs ignore it: Import runs write either way, Export and Audit runs never write |
 | `timeout` | whole seconds the CLI waits, default 1800 (`--timeout 1.5` is refused, exit 2). A run that outlasts it still finishes and writes, so read its log before you rerun it |
 
-A run that exits 0 returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command with `exit <code>, <summary>` and the run's lines as the message. The CLI's exit codes are its own, not DotAsset's, so read the message. After a failed or timed-out run that could write, read the run's log before you run it again. Exit codes, `job batch`, MCP marking and what has no CLI form: [`dotasset run` through the CLI](Unity-CLI-and-MCP.md#dotasset-run-through-the-cli).
+A run that exits 0 or 3 (an audit with issues) returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command with `exit <code>, <summary>` and the run's lines as the message. The CLI's exit codes are its own, not DotAsset's, so read the message. After a failed or timed-out run that could write, read the run's log before you run it again. Exit codes, `job batch`, MCP marking and what has no CLI form: [`dotasset run` through the CLI](Unity-CLI-and-MCP.md#dotasset-run-through-the-cli).
 
 ### As an MCP server
 
@@ -235,7 +235,7 @@ What a script can rely on from 0.12.0 on:
 | Renaming a C# field loses its data | See [Which one after a change](Migrate.md#which-one-after-a-change) |
 | `MoveAsset` warns that a script mentions the path | Fix `Resources.Load` strings and hard-coded paths by hand |
 | `DeleteAsset` refuses | The warnings list what still uses the asset. Fix that first, `-force` does not cover unsaved work. See [DeleteAsset](Migrate.md#deleteasset) |
-| Treating exit code 3 as failure | The audit worked and found something. [Through the Unity CLI](Unity-CLI-and-MCP.md#dotasset-run-through-the-cli) it fails the command, read the message |
+| Treating exit code 3 as failure | The audit worked and found something. On every route it is a result, not an error: read `ExitCode` and the report |
 | Exports and reports in version control | `Library/` is ignored by Unity's default `.gitignore`. Copy what you need to keep |
 | Finding the latest export by listing the folder | Read the path from `Outputs` (`--json`). Only the newest 10 exports per asset and 20 reports per audit are kept, except those written with `-outdir` or `-report` |
 | Several headless calls at once | They take turns (`another DotAsset headless run has the project, waiting`). For many runs, `--launch` or `--serve` once |

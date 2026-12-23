@@ -287,6 +287,72 @@ namespace DotAsset.Tests
             Assert.AreEqual(HostRefresh.Held.Unproven, HostRefresh.Look(false, out reason), "unsaved import settings are");
         }
 
+        // TextMeshPro marks the texture of an imported font dirty when it draws text. What a texture, font or model
+        // importer built is never saved back to its file either, their import settings are.
+        [TestCase("Built.png")]
+        [TestCase("Built.ttf")]
+        [TestCase("Built.obj")]
+        public void ADirtyMarkOnAnImportedFileIsNotUnsavedWork(string name)
+        {
+            string path = Imported(name);
+            string reason;
+            Assert.AreEqual(HostRefresh.Held.Nothing, HostRefresh.Look(false, out reason), reason);
+            EditorUtility.SetDirty(AssetImporter.GetAtPath(path));
+            Assert.AreEqual(HostRefresh.Held.Unproven, HostRefresh.Look(false, out reason), "unsaved import settings are");
+            StringAssert.StartsWith(path + " has unsaved changes", reason);
+        }
+
+        [Test]
+        public void AFileWrittenAfterTextWasDrawnIsSeenByTheNextRun()
+        {
+            Imported("Built.ttf");
+            string copy = Folder + "/Written.mat";
+            File.WriteAllText(Absolute(copy), Text(Red));
+            JObject result = Next("MaterialExport", "", copy);
+            Assert.AreEqual(0, (int)result["ExitCode"], Lines(result));
+            Assert.AreEqual(0, (int)result["Warnings"], Lines(result));
+        }
+
+        [Test]
+        public void ADirtyNativeAssetIsUnsavedWork()
+        {
+            string reason;
+            foreach (string path in new[] { Red, Crate, Door })
+            {
+                UnityEngine.Object asset = AssetDatabase.LoadMainAssetAtPath(path);
+                EditorUtility.SetDirty(asset);
+                Assert.AreEqual(HostRefresh.Held.Unproven, HostRefresh.Look(false, out reason), path);
+                StringAssert.StartsWith(path + " has unsaved changes", reason);
+                EditorUtility.ClearDirty(asset);
+            }
+        }
+
+        // A file of the kind its extension says, imported, with every object the importer made marked dirty.
+        static string Imported(string name)
+        {
+            string path = Folder + "/" + name;
+            switch (Path.GetExtension(name))
+            {
+                case ".png":
+                    WritePng(path);
+                    break;
+                case ".ttf":
+                    File.Copy(Font.GetPathsToOSFonts().First(f => f.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase)), Absolute(path));
+                    break;
+                default:
+                    File.WriteAllText(Absolute(path), "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+                    break;
+            }
+            AssetDatabase.ImportAsset(path);
+            UnityEngine.Object[] built = AssetDatabase.LoadAllAssetsAtPath(path);
+            Assert.IsNotEmpty(built);
+            foreach (UnityEngine.Object o in built)
+            {
+                EditorUtility.SetDirty(o);
+            }
+            return path;
+        }
+
         [Test]
         public void ASavedAssetIsNoLongerInTheWay()
         {

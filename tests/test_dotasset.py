@@ -238,6 +238,7 @@ class Base(unittest.TestCase):
         self.project = make_project(os.path.join(self.tmp, "Proj"))
         self._orig_is_unity = ops.is_unity_process
         ops.is_unity_process = lambda pid: pid == os.getpid() and getattr(self, "editor_alive", True)
+        ops.SETTLE = 0  # a fake editor has no window to wait for
         self.fake_unity = os.path.join(self.tmp, "Unity")
         if sys.platform == "win32":
             # Windows cannot run a shebang script, so a .cmd shim hands it to this interpreter
@@ -462,6 +463,62 @@ class EditorControl(Base):
                 if os.path.exists(os.path.join(queue, name)):
                     os.remove(os.path.join(queue, name))
         self.assertEqual(seen, [False, True])
+
+    def keep(self, events, gone=()):
+        """Runs a FocusKeeper for the editor with pid 7 over (time, window, pid) events, returns what got the focus back.
+        The windows in gone are closed or minimized."""
+        given, now = [], [0.0]
+        with mock.patch.object(ops, "front_window", lambda: now[1:] and now[1] or (100, 1)), \
+                mock.patch.object(ops, "give_focus", given.append), mock.patch.object(ops.time, "time", lambda: now[0]), \
+                mock.patch.object(ops, "can_take_focus", lambda window: window not in gone, create=True):
+            keeper = ops.FocusKeeper()
+            for at, window, pid in events:
+                now[:] = [at, (window, pid)]
+                keeper.check(7)
+        return given
+
+    def test_launch_gives_the_focus_back_when_the_editor_takes_it(self):
+        self.assertEqual(self.keep([(0.1, 100, 1), (0.2, 700, 7), (0.3, 100, 1), (0.4, 701, 7)]), [100, 100])
+
+    def test_launch_gives_the_focus_to_the_window_the_user_went_to(self):
+        self.assertEqual(self.keep([(1.0, 200, 2), (1.5, 200, 2), (1.6, 700, 7)]), [200])
+
+    def test_launch_does_not_give_the_focus_to_another_starting_editor(self):
+        # Two launches at once: the splash of the other one, pid 8, has the focus for a moment only.
+        self.assertEqual(self.keep([(1.0, 800, 8), (1.02, 800, 8), (1.03, 700, 7)]), [100])
+
+    def test_launch_gives_the_focus_to_an_earlier_window_when_the_last_is_gone(self):
+        self.assertEqual(self.keep([(1.0, 200, 2), (1.5, 200, 2), (1.6, 700, 7)], gone=(200,)), [100])
+
+    def test_launch_gives_the_focus_to_a_new_window_when_all_others_are_gone(self):
+        self.assertEqual(self.keep([(1.0, 200, 2), (1.1, 700, 7)], gone=(100,)), [200])
+
+    @unittest.skipIf(sys.platform != "win32", "windows of a process are Windows only")
+    def test_launch_does_not_wait_for_a_busy_editor_to_minimize(self):
+        # Unity answers nothing while it loads. A launch that waits for it cannot give the focus back meanwhile.
+        # On the host's desktop, so nobody sees the window.
+        out = os.path.join(self.tmp, "seconds.txt")
+        child = ("import ctypes, os, sys, threading, time; sys.path.insert(0, sys.argv[1]); import dotasset; ready = threading.Event()\n"
+                 "def busy():\n"
+                 "    ctypes.windll.user32.CreateWindowExW(0, 'Static', 'busy', 0x10CF0000, 0, 0, 200, 200, None, None, None, None)\n"
+                 "    ready.set(); time.sleep(4)\n"
+                 "threading.Thread(target=busy, daemon=True).start(); ready.wait(10); started = time.time()\n"
+                 "found = dotasset.minimize_windows(os.getpid())\n"
+                 "open(sys.argv[2], 'w').write('%s %.1f' % (found, time.time() - started))\n")
+        proc = ops.start_detached([sys.executable, "-c", child, os.path.dirname(os.path.abspath(ops.__file__)), out], False, True)
+        deadline = time.time() + 30
+        while proc.poll() is None and time.time() < deadline:
+            time.sleep(0.1)
+        with open(out) as f:
+            found, seconds = f.read().split()
+        self.assertEqual(found, "True")
+        self.assertLess(float(seconds), 1)
+
+    @unittest.skipIf(sys.platform != "win32", "consoles of their own are Windows only")
+    def test_a_program_behind_the_editor_opens_no_console_window(self):
+        # A program without a console gives the ones it starts a new window. With a hidden one they share it.
+        proc = ops.start_detached([sys.executable, "-c", "import ctypes, sys; sys.exit(5 if ctypes.windll.kernel32.GetConsoleCP() else 6)"], False)
+        self.assertEqual(proc.wait(30), 5)
 
     def test_launch_after_an_ended_orphan_opens_the_saved_scenes(self):
         # The v0.11.0 matrix failure: a killed wrapper's Unity emptied the scene setup on exit, --launch opened Untitled.

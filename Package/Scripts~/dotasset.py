@@ -15,7 +15,7 @@ Usage:
   python dotasset.py --status        what the editor's queue is doing
   python dotasset.py --result TASK   the result of a task the wrapper gave up waiting for (exit 4 while it still runs)
   python dotasset.py --launch [--visible]  open the project in the editor and wait until it takes tasks. The
-                                       editor starts minimized and never takes the focus unless --visible
+                                       editor starts minimized and gives the focus back at once unless --visible
   python dotasset.py --quit [--force]  close the editor that has the project open, refused while a scene has
                                        unsaved changes unless --force
   python dotasset.py --open-scene A.unity[,B.unity] [--force]  open scenes in that editor, refused the same way.
@@ -818,7 +818,7 @@ def explain_unity_log(path):
 def kill_tree(proc):
     try:
         if sys.platform == "win32":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, **hidden_console())
         else:
             proc.kill()
     except OSError:
@@ -1173,7 +1173,8 @@ def start_on_own_desktop(cmd):
     info.lpDesktop = "WinSta0\\" + HOST_DESKTOP
     process = PROCESS_INFORMATION()
     line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd))
-    flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    # CREATE_NO_WINDOW, not DETACHED_PROCESS: the terminal of a console program the host starts opens on the user's desktop.
+    flags = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     if not kernel32.CreateProcessW(None, line, None, None, False, flags, None, None, ctypes.byref(info), ctypes.byref(process)):
         log("could not start the host on its own desktop (Windows error %d), it starts on yours and its window may take the focus" % ctypes.get_last_error())
         user32.CloseDesktop(wintypes.HANDLE(desktop))
@@ -1183,11 +1184,12 @@ def start_on_own_desktop(cmd):
 
 
 def start_detached(cmd, visible=True, hidden=False):
-    """Starts the editor so it outlives this script and the terminal that ran it. Not visible: it starts minimized
-    and never takes the focus. Hidden: for the batchmode host, whose windows Unity 6 activates even when minimized."""
+    """Starts the editor so it outlives this script and the terminal that ran it. Not visible: it starts minimized,
+    FocusKeeper gives the focus back. Hidden: for the batchmode host, whose windows Unity 6 activates even when minimized."""
     kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
     if sys.platform == "win32":
-        kwargs["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        # A hidden console of its own, not none: a program without one gives every console program it starts a window.
+        kwargs["creationflags"] = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         if hidden:
             proc = start_on_own_desktop(cmd)
             if proc is not None:
@@ -1203,24 +1205,105 @@ def start_detached(cmd, visible=True, hidden=False):
     return subprocess.Popen(cmd, **kwargs)
 
 
-def minimize_windows(pid):
-    """Minimizes the visible top-level windows of a process without activating them. Unity opens its splash and
-    main window itself and ignores the start flags, so the launch wait calls this every second. Windows only."""
+class FocusKeeper:
+    """Gives the focus back to the user's window when one of the starting editor takes it. Unity's splash does, and
+    does not react to minimize_windows while the project loads, so it held the focus for 3 to 6 seconds."""
+
+    # Seconds a window has the focus before it counts as the user's: the splash of another editor that starts at the
+    # same time does not, its own launch takes the focus from it at once.
+    SETTLED = 0.3
+
+    def __init__(self):
+        self.seen = front_window()[0]
+        self.since = time.time()
+        # The windows the user worked in, the last one first: it may be closed when the editor takes the focus.
+        self.windows = [self.seen] if self.seen else []
+
+    def check(self, pid):
+        """Call it every few milliseconds while the editor with this pid starts. True when that had the focus."""
+        window, owner = front_window()
+        if window is None:
+            return False
+        if owner == pid:
+            for candidate in self.windows + [self.seen]:
+                if candidate and can_take_focus(candidate):
+                    give_focus(candidate)
+                    break
+            return True
+        now = time.time()
+        if window != self.seen:
+            self.seen, self.since = window, now
+        elif now - self.since >= self.SETTLED:
+            self.windows = [window] + [w for w in self.windows if w != window]
+        return False
+
+
+SETTLE = 2.0
+
+
+def settle(proc, keeper):
+    """Unity can bring its main window to the front after its queue is ready. Returns once the editor stayed minimized
+    and without the focus for SETTLE seconds, or after 15."""
+    started = quiet = time.time()
+    n = 0
+    while time.time() - quiet < SETTLE and time.time() - started < 15 and proc.poll() is None:
+        if keeper.check(proc.pid) or n % 10 == 0 and minimize_windows(proc.pid):
+            quiet = time.time()
+        n += 1
+        time.sleep(0.01)
+
+
+def front_window():
+    """The window that has the focus and the pid of its process, (None, 0) without one. Windows only."""
     if sys.platform != "win32":
-        return
+        return None, 0
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
+    window, owner = user32.GetForegroundWindow(), wintypes.DWORD()
+    if not window:
+        return None, 0
+    user32.GetWindowThreadProcessId(wintypes.HWND(window), ctypes.byref(owner))
+    return window, owner.value
+
+
+def can_take_focus(window):
+    """Still open, visible and not minimized. Windows only."""
+    import ctypes
+    from ctypes import wintypes
+    user32, window = ctypes.windll.user32, wintypes.HWND(window)
+    return bool(user32.IsWindow(window) and user32.IsWindowVisible(window) and not user32.IsIconic(window))
+
+
+def give_focus(window):
+    """Windows only."""
+    import ctypes
+    from ctypes import wintypes
+    ctypes.windll.user32.SetForegroundWindow(wintypes.HWND(window))
+
+
+def minimize_windows(pid):
+    """Minimizes the visible top-level windows of a process without activating them. Unity opens its splash and
+    main window itself and ignores the start flags, so the launch wait calls this again and again. True when there
+    was one to minimize. Windows only."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def visit(hwnd, _):
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
         if owner.value == pid and user32.IsWindowVisible(hwnd) and not user32.IsIconic(hwnd):
-            user32.ShowWindow(hwnd, 7)  # SW_SHOWMINNOACTIVE
+            user32.ShowWindowAsync(hwnd, 7)  # SW_SHOWMINNOACTIVE. ShowWindow waits until a loading Unity answers.
+            found.append(hwnd)
         return True
 
     user32.EnumWindows(visit, 0)
+    return bool(found)
 
 
 def launch(args, project, serve=False):
@@ -1250,7 +1333,7 @@ def launch(args, project, serve=False):
 
 
 def launch_locked(args, project, queue_root, serve=False):
-    proc = None
+    proc = keeper = None
     what = "host" if serve else "editor"
     if live_editor(queue_root) is None and not project_locked(project):
         unity = find_unity(args.unity, project)
@@ -1264,6 +1347,7 @@ def launch_locked(args, project, queue_root, serve=False):
                    "-logFile", os.path.join(queue_root, "batch", "serve.unity.log")]
         else:
             cmd = [unity, "-projectPath", project]
+        keeper = FocusKeeper() if sys.platform == "win32" and not args.visible and not serve else None
         try:
             proc = start_detached(cmd, args.visible and not serve, serve)
         except OSError as e:
@@ -1281,10 +1365,12 @@ def launch_locked(args, project, queue_root, serve=False):
             log("%s state: %s" % (what, state))
             last_state = state
         if state == "ready":
-            log("the %s is ready (pid %s)" % (what, alive.get("Pid")))
             if proc is not None:
                 record_launch(queue_root, alive.get("Pid"), args.caller, serve)
-            elif not_mine(queue_root, alive, args.caller):
+            if keeper is not None:
+                settle(proc, keeper)
+            log("the %s is ready (pid %s)" % (what, alive.get("Pid")))
+            if proc is None and not_mine(queue_root, alive, args.caller):
                 log("it was open before this call, so --quit leaves it open (--not-mine closes it anyway)")
             return EXIT_SUCCESS
         if state == "paused":
@@ -1293,11 +1379,13 @@ def launch_locked(args, project, queue_root, serve=False):
         if proc is not None and alive is None and proc.poll() is not None:
             log("error: Unity exited with %s before its task queue came up. Check %s" % (proc.returncode, editor_log_hint()))
             return EXIT_FAILED
-        # A tenth of a second between window checks: a window Unity opens takes the focus until it is minimized.
-        for _ in range(10):
-            if proc is not None and not args.visible and not serve:
-                minimize_windows(proc.pid)
-            time.sleep(0.1)
+        # Unity tries to take the focus more than once while it starts.
+        for n in range(100):
+            if keeper is not None:
+                keeper.check(proc.pid)
+                if n % 10 == 0:
+                    minimize_windows(proc.pid)
+            time.sleep(0.01)
     log("error: the editor did not take tasks within %ds (last state: %s). Compile errors, a Safe Mode prompt or a license "
         "dialog can hold it, check %s" % (args.startup_wait, last_state or "no heartbeat", editor_log_hint()))
     return EXIT_FAILED
@@ -1806,7 +1894,7 @@ def run_command_line(argv):
     p.add_argument("--status", action="store_true", help="show what the editor's queue is doing")
     p.add_argument("--result", metavar="TASK", help="print the result of a task the wrapper gave up waiting for (exit 4 while it still runs)")
     p.add_argument("--launch", action="store_true", help="open the project in the editor and wait until it takes tasks")
-    p.add_argument("--visible", action="store_true", help="with --launch: show the editor window, by default it starts minimized and never takes the focus")
+    p.add_argument("--visible", action="store_true", help="with --launch: show the editor window, by default it starts minimized and the focus goes back to your window at once")
     p.add_argument("--serve", action="store_true", help="start a warm headless host: batchmode Unity that stays up and takes runs like an open editor, until --quit")
     p.add_argument("--quit", action="store_true", help="close the editor or headless host that has the project open")
     p.add_argument("--open-scene", help="open these scenes (comma-separated) in the editor that has the project open")

@@ -189,6 +189,23 @@ namespace DotAsset.Tests
             Assert.AreEqual(after, Text(wave), "an edit that changed nothing saved the clip");
         }
 
+        // voc-2: a reference to a deleted asset exports as null, so setting null read as nothing to change.
+        [Test]
+        public void EditAnimationClipSetsNullOverAMissingReference()
+        {
+            string wave = NewClip();
+            string green = Folder + "/Green.mat";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + green + @"', 'Properties': {}}]}"));
+            string curve = @"{'Targets': [{'AssetPath': '" + wave + @"', 'Ops': [{'Op': 'SetObjectCurve', 'Path': 'Body', 'Type': 'MeshRenderer',
+                'Property': 'm_Materials.Array.data[0]', 'Keys': [{'Time': 0, 'Value': '{0}'}]}]}]}";
+            Ok("EditAnimationClip", Spec(curve.Replace("{0}", green)) + " -apply");
+            string guid = AssetDatabase.AssetPathToGUID(green);
+            AssetDatabase.DeleteAsset(green);
+            StringAssert.Contains(guid, Text(wave), "the clip lost the reference on its own");
+            Ok("EditAnimationClip", Spec(curve.Replace("'{0}'", "null")) + " -apply");
+            StringAssert.DoesNotContain(guid, Text(wave), "the missing reference was not replaced by null");
+        }
+
         // voc-2: the array written by ArrayOps was never compared with what OnValidate made of it.
         [Test]
         public void EditAssetFailsWhenUnityChangesWhatArrayOpsWrote()

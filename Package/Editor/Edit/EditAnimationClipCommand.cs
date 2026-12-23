@@ -123,14 +123,14 @@ namespace DotAsset
                 ctx.BeginTarget();
                 using (var snapshot = new AssetSnapshot(clip))
                 {
-                    JObject before = AnimationClipExportCommand.Clip(clip, true);
+                    JObject before = State(clip);
                     var editor = new ClipEditor(clip);
                     if (!editor.Apply(target) || ctx.TargetFailed())
                     {
                         ctx.FailTarget(label, editor.Errors.Count > 0 ? editor.Errors[0] : ctx.TargetError);
                         continue;
                     }
-                    List<JObject> changes = Diff(clip.name, before, AnimationClipExportCommand.Clip(clip, true));
+                    List<JObject> changes = Diff(clip.name, before, State(clip));
                     if (changes.Count == 0)
                     {
                         ctx.Log.Info(label + ": the values are already there" + (ctx.DryRun ? string.Empty : ", not saved"));
@@ -257,6 +257,36 @@ namespace DotAsset
             }
             error = matches.Count == 0 ? "no clip named '" + name + "', the clips are " + names : matches.Count + " clips are named '" + name + "'";
             return null;
+        }
+
+        // The clip as the export prints it, except that a reference to a deleted asset reads {"Missing": true}. The
+        // export prints null for it, and setting null there would count as no change.
+        static JObject State(AnimationClip clip)
+        {
+            JObject state = AnimationClipExportCommand.Clip(clip, true);
+            SerializedProperty curves = new SerializedObject(clip).FindProperty("m_PPtrCurves");
+            for (int i = 0; curves != null && i < curves.arraySize; i++)
+            {
+                SerializedProperty curve = curves.GetArrayElementAtIndex(i);
+                string path = curve.FindPropertyRelative("path").stringValue;
+                string attribute = curve.FindPropertyRelative("attribute").stringValue;
+                SerializedProperty keys = curve.FindPropertyRelative("curve");
+                for (int k = 0; k < keys.arraySize; k++)
+                {
+                    if (!ObjectRefs.IsMissing(keys.GetArrayElementAtIndex(k).FindPropertyRelative("value")))
+                    {
+                        continue;
+                    }
+                    foreach (JToken c in (JArray)state["ObjectCurves"])
+                    {
+                        if ((string)c["Path"] == path && (string)c["Property"] == attribute && k < ((JArray)c["Keys"]).Count)
+                        {
+                            c["Keys"][k]["Value"] = new JObject { ["Missing"] = true };
+                        }
+                    }
+                }
+            }
+            return state;
         }
 
         // What changed, in AnimationClipExport's names: FrameRate, Settings.<field>, a curve's keys, Events.

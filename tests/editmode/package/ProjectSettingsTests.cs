@@ -425,5 +425,201 @@ namespace DotAsset.Tests
             Assert.AreEqual("Typed By Hand", PlayerSettings.companyName, "Unity loaded the file the run wrote over it");
             Assert.AreEqual("My Game", PlayerSettings.productName);
         }
+
+        const string Tags = "ProjectSettings/TagManager.asset";
+        const string Physics2DFile = "ProjectSettings/Physics2DSettings.asset";
+
+        static string Targets(params string[] targets)
+        {
+            return "{'Targets': [" + string.Join(",", targets) + "]}";
+        }
+
+        static string Of(string path, string keys)
+        {
+            return "{'AssetPath': '" + path + "', " + keys + "}";
+        }
+
+        static List<int> Ignored3D()
+        {
+            var pairs = new List<int>();
+            for (int a = 0; a < 32; a++)
+            {
+                for (int b = 0; b < 32; b++)
+                {
+                    if (Physics.GetIgnoreLayerCollision(a, b)) pairs.Add(a * 32 + b);
+                }
+            }
+            return pairs;
+        }
+
+        static List<int> Ignored2D()
+        {
+            var pairs = new List<int>();
+            for (int a = 0; a < 32; a++)
+            {
+                for (int b = 0; b < 32; b++)
+                {
+                    if (Physics2D.GetIgnoreLayerCollision(a, b)) pairs.Add(a * 32 + b);
+                }
+            }
+            return pairs;
+        }
+
+        [Test]
+        public void ALayerPairStopsColliding()
+        {
+            List<int> before = Ignored3D();
+            RunResult r = Ok("EditProjectSettings", Spec(Targets(Of(Physics3D, "'Collisions': [{'A': 8, 'B': 9, 'Collide': false}]"))) + " -apply");
+            Assert.IsTrue(Physics.GetIgnoreLayerCollision(8, 9), Lines(r));
+            Assert.IsTrue(Physics.GetIgnoreLayerCollision(9, 8), Lines(r));
+            CollectionAssert.AreEquivalent(before.Union(new[] { 8 * 32 + 9, 9 * 32 + 8 }), Ignored3D(), "another pair changed");
+            Ok("UndoRun", Undo(r));
+            CollectionAssert.AreEquivalent(before, Ignored3D());
+            AssertAsBefore();
+        }
+
+        [Test]
+        public void ALayerPairStopsColliding2D()
+        {
+            List<int> before = Ignored2D();
+            RunResult r = Ok("EditProjectSettings", Spec(Targets(Of(Physics2DFile, "'Collisions': [{'A': 8, 'B': 8, 'Collide': false}, {'A': 31, 'B': 'UI', 'Collide': false}]"))) + " -apply");
+            Assert.IsTrue(Physics2D.GetIgnoreLayerCollision(8, 8), Lines(r));
+            Assert.IsTrue(Physics2D.GetIgnoreLayerCollision(5, 31), Lines(r));
+            CollectionAssert.AreEquivalent(before.Union(new[] { 8 * 32 + 8, 31 * 32 + 5, 5 * 32 + 31 }), Ignored2D(), "another pair changed");
+            Ok("UndoRun", Undo(r));
+            AssertAsBefore();
+        }
+
+        [Test]
+        public void ASortingLayerKeepsItsIdWhenTheOrderChanges()
+        {
+            Ok("EditProjectSettings", Spec(Targets(Of(Tags, "'SortingLayers': ['Back', 'Default', 'Front']"))) + " -apply");
+            var ids = SortingLayer.layers.ToDictionary(l => l.name, l => l.id);
+            Assert.AreEqual(0, ids["Default"]);
+            Assert.AreNotEqual(0, ids["Back"]);
+            Assert.AreNotEqual(ids["Back"], ids["Front"]);
+            RunResult r = Ok("EditProjectSettings", Spec(Targets(Of(Tags, "'SortingLayers': ['Default', 'Front', 'Back']"))) + " -apply");
+            CollectionAssert.AreEqual(new[] { "Default", "Front", "Back" }, SortingLayer.layers.Select(l => l.name).ToArray(), Lines(r));
+            foreach (SortingLayer layer in SortingLayer.layers)
+            {
+                Assert.AreEqual(ids[layer.name], layer.id, layer.name);
+            }
+            r = Ok("EditProjectSettings", Spec(Targets(Of(Tags, "'SortingLayers': ['Default', 'Front']"))) + " -apply");
+            StringAssert.Contains("'Back' is left out", Lines(r));
+            Assert.AreEqual(1, r.Warnings, Lines(r));
+            RunResult missing = Run("EditProjectSettings", Spec(Targets(Of(Tags, "'SortingLayers': ['Front']"))) + " -apply");
+            Assert.AreEqual(1, missing.ExitCode, Lines(missing));
+            StringAssert.Contains("Default", Lines(missing));
+        }
+
+        [Test]
+        public void ABuiltInLayerIsRefused()
+        {
+            foreach (int index in new[] { 0, 1, 2, 4, 5 })
+            {
+                RunResult r = Run("EditProjectSettings", Spec(Targets(Of(Tags, "'Layers': {'" + index + "': 'Mine'}"))) + " -apply");
+                Assert.AreEqual(1, r.ExitCode, Lines(r));
+                StringAssert.Contains("layer " + index + " is Unity's", Lines(r));
+            }
+            foreach (string bad in new[] { "{'32': 'A'}", "{'x': 'A'}", "{'8': 3}", "{'8': 'A', '9': 'A'}", "{'8': 'UI'}" })
+            {
+                RunResult r = Run("EditProjectSettings", Spec(Targets(Of(Tags, "'Layers': " + bad))) + " -apply");
+                Assert.AreEqual(1, r.ExitCode, bad + Lines(r));
+            }
+            AssertAsBefore();
+        }
+
+        [Test]
+        public void TagsAreAddedAndRemoved()
+        {
+            string both = Spec(Targets(Of(Tags, "'AddTags': ['Enemy', 'Player', 'Pickup'], 'RemoveTags': ['NotThere']")));
+            Ok("EditProjectSettings", both + " -apply");
+            CollectionAssert.IsSubsetOf(new[] { "Enemy", "Pickup" }, InternalEditorUtility.tags);
+            Assert.AreEqual(1, InternalEditorUtility.tags.Count(t => t == "Player"));
+            RunResult again = Ok("EditProjectSettings", both + " -apply");
+            StringAssert.Contains("already there", Lines(again));
+            Ok("EditProjectSettings", Spec(Targets(Of(Tags, "'RemoveTags': ['Enemy']"))) + " -apply");
+            CollectionAssert.DoesNotContain(InternalEditorUtility.tags, "Enemy");
+            RunResult r = Run("EditProjectSettings", Spec(Targets(Of(Tags, "'RemoveTags': ['MainCamera']"))) + " -apply");
+            Assert.AreEqual(1, r.ExitCode, Lines(r));
+            r = Run("EditProjectSettings", Spec(Targets(Of(Tags, "'AddTags': [1]"))) + " -apply");
+            Assert.AreEqual(1, r.ExitCode, Lines(r));
+        }
+
+        [Test]
+        public void CollisionsSeeALayerFromTheSameSpec()
+        {
+            string spec = Spec(Targets(Of(Tags, "'Layers': {'9': 'Enemy'}"), Of(Physics3D, "'Collisions': [{'A': 'Enemy', 'B': 'Enemy', 'Collide': false}]")));
+            RunResult dry = Ok("EditProjectSettings", spec);
+            Assert.IsTrue(Planned(dry, "Property", "Layers.9"), Lines(dry));
+            Assert.IsTrue(Planned(dry, "Property", "Collisions.Enemy/Enemy"), Lines(dry));
+            AssertAsBefore();
+            Assert.IsFalse(Physics.GetIgnoreLayerCollision(9, 9));
+            RunResult r = Ok("EditProjectSettings", spec + " -apply");
+            Assert.AreEqual("Enemy", LayerMask.LayerToName(9));
+            Assert.IsTrue(Physics.GetIgnoreLayerCollision(9, 9), Lines(r));
+            StringAssert.Contains("Enemy/Enemy", Lines(r));
+            RunResult unknown = Run("EditProjectSettings", Spec(Targets(Of(Physics3D, "'Collisions': [{'A': 'Nobody', 'B': 'Enemy', 'Collide': false}]"))) + " -apply");
+            Assert.AreEqual(1, unknown.ExitCode, Lines(unknown));
+            StringAssert.Contains("Nobody", Lines(unknown));
+        }
+
+        [Test]
+        public void ScenesReplaceTheBuildList()
+        {
+            string menu = Folder + "/Menu.unity";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Scene', 'Path': '" + menu + @"'}]}"));
+            RunResult r = Ok("EditProjectSettings", Spec(Targets(Of(Build, "'Scenes': ['" + Scene + "', {'Path': '" + menu + "', 'Enabled': false}]"))) + " -apply");
+            CollectionAssert.AreEqual(new[] { Scene, menu }, EditorBuildSettings.scenes.Select(s => s.path).ToArray(), Lines(r));
+            CollectionAssert.AreEqual(new[] { true, false }, EditorBuildSettings.scenes.Select(s => s.enabled).ToArray());
+            Assert.AreEqual(AssetDatabase.AssetPathToGUID(menu), EditorBuildSettings.scenes[1].guid.ToString());
+            StringAssert.Contains("guid: " + AssetDatabase.AssetPathToGUID(menu), Text(Build));
+            Ok("UndoRun", Undo(r));
+            AssertAsBefore();
+            foreach (string bad in new[] { "['Assets/None.unity']", "['" + Red + "']", "[{'Path': '" + menu + "', 'On': true}]", "[5]" })
+            {
+                RunResult no = Run("EditProjectSettings", Spec(Targets(Of(Build, "'Scenes': " + bad))) + " -apply");
+                Assert.AreEqual(1, no.ExitCode, bad + Lines(no));
+            }
+            AssertAsBefore();
+        }
+
+        [Test]
+        public void ATypedKeyOnAnotherFileIsRefused()
+        {
+            foreach (var pair in new[]
+            {
+                new[] { Player, "'AddTags': ['A']", Tags },
+                new[] { Player, "'Layers': {'8': 'A'}", Tags },
+                new[] { Physics3D, "'SortingLayers': ['Default']", Tags },
+                new[] { Tags, "'Collisions': []", Physics3D },
+                new[] { Tags, "'Scenes': []", Build },
+            })
+            {
+                RunResult r = Run("EditProjectSettings", Spec(Targets(Of(pair[0], pair[1]))) + " -apply");
+                Assert.AreEqual(2, r.ExitCode, pair[1] + Lines(r));
+                StringAssert.Contains(pair[2], Lines(r));
+            }
+            AssertAsBefore();
+        }
+
+        [Test]
+        public void TheTypedExampleSavesNothingTwiceAndUndoes()
+        {
+            string menu = Folder + "/Menu.unity";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Scene', 'Path': '" + menu + @"'}]}"));
+            string spec = Spec(Targets(
+                Of(Tags, "'AddTags': ['Enemy'], 'RemoveTags': ['Old'], 'Layers': {'8': 'Ground', '9': 'Enemy'}, 'SortingLayers': ['Background', 'Default', 'Characters']"),
+                Of(Physics3D, "'Collisions': [{'A': 'Enemy', 'B': 'Enemy', 'Collide': false}]"),
+                Of(Physics2DFile, "'Collisions': [{'A': 'Ground', 'B': 'Enemy', 'Collide': false}]"),
+                Of(Build, "'Scenes': ['" + menu + "']")));
+            RunResult first = Ok("EditProjectSettings", spec + " -apply");
+            Assert.AreEqual(0, first.Errors, Lines(first));
+            RunResult second = Ok("EditProjectSettings", spec + " -apply");
+            Assert.IsFalse(second.Outputs.Any(o => o.EndsWith("journal.json")), Lines(second));
+            StringAssert.Contains("wrote 0 settings file(s)", Lines(second));
+            Ok("UndoRun", Undo(first));
+            AssertAsBefore();
+        }
     }
 }

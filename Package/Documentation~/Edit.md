@@ -188,6 +188,7 @@ An export shows `m_Mode` and `m_CallState` as names (`Void`, `RuntimeOnly`, `Edi
 | `AssetPath` | the asset file. Prefabs and scenes are refused, use `EditPrefab` / `EditScene`. So are imported assets (textures, models, audio): their objects are rebuilt from the source file on every import, change them with `EditImporter` |
 | `Sub`, `SubType` | a named sub-asset instead of the main object; `SubType` when names repeat |
 | `Properties`, `ArrayOps` | as above |
+| the typed keys below | tags, layers, sorting layers, collisions and the build list by name |
 
 A snapshot of the object is taken first and restored when the target fails or the run is dry. For a script's ScriptableObject the snapshot is its serialized JSON, so restoring it never runs `Awake` or `OnEnable`.
 
@@ -210,12 +211,40 @@ The property names are those of the export: `AssetExport ProjectSettings/Dynamic
 | --- | --- |
 | `AssetPath` | an `.asset` file directly under `ProjectSettings/`, each once per spec. Any other path is refused (exit 2). A file Unity does not load as an asset (`PackageManagerSettings.asset`, a `.json`) fails with `<path> is not a settings file Unity loads as an asset` |
 | `Properties`, `ArrayOps` | as above |
+| the typed keys below | tags, layers, sorting layers, collisions and the build list by name |
 
 - A file with unsaved changes, made in the Project Settings window or through a script, fails until they are saved (File > Save Project) or discarded.
 - A map (`applicationIdentifier`, `scriptingDefineSymbols`, `buildNumber`) is a list of `{"first": key, "second": value}`. Unity sorts it by key, so the order you write does not matter. A key given twice fails. To change an entry that exists, write the whole map, or its path from the export (`applicationIdentifier[0].second`).
 - `activeInputHandler` (0 old, 1 Input System package, 2 both) takes effect when the editor restarts. The run warns about it, and so does its undo.
 - `scriptingDefineSymbols` does not compile scripts by itself. Unity uses the new symbols the next time it compiles, after a script changes or when the editor restarts, and the same goes for the undo.
 - A project saved by an older Unity version may get fields this version added, with their defaults, as when Unity itself saves the file.
+
+### Tags, layers, collisions and the build list
+
+```json
+{
+  "Targets": [
+    { "AssetPath": "ProjectSettings/TagManager.asset", "AddTags": ["Enemy"], "RemoveTags": ["Old"],
+      "Layers": { "8": "Ground", "9": "Enemy" }, "SortingLayers": ["Background", "Default", "Characters"] },
+    { "AssetPath": "ProjectSettings/DynamicsManager.asset",
+      "Collisions": [ { "A": "Enemy", "B": "Enemy", "Collide": false } ] },
+    { "AssetPath": "ProjectSettings/EditorBuildSettings.asset",
+      "Scenes": [ "Assets/Scenes/Menu.unity", { "Path": "Assets/Scenes/Test.unity", "Enabled": false } ] }
+  ]
+}
+```
+
+They apply before `Properties` and `ArrayOps`, and a key on the wrong file refuses the run (exit 2) and names the right one.
+
+| Key | File | Meaning |
+| --- | --- | --- |
+| `AddTags`, `RemoveTags` | `TagManager.asset` | names. A tag already there, or already gone, changes nothing. Unity's own tags cannot be removed |
+| `Layers` | `TagManager.asset` | `{"8": "Ground"}`, `""` clears. Layers 0, 1, 2, 4 and 5 are Unity's and refused. A name on two layers fails |
+| `SortingLayers` | `TagManager.asset` | the whole list, back to front, with `Default` in it. A name that stays keeps its id. A layer left out is warned about: renderers on it lose it |
+| `Collisions` | `DynamicsManager.asset` (3D), `Physics2DSettings.asset` (2D) | `[{"A": "Enemy", "B": 8, "Collide": false}]`, a layer name or 0-31. Pairs not named stay. Names set by an earlier target of the same spec count |
+| `Scenes` | `EditorBuildSettings.asset` | replaces the whole list in order: paths, or `{"Path", "Enabled"}`. A path without a scene fails, and so does a Unity 6 project whose active build profile has its own scene list |
+
+The plan and the log name layers and pairs (`Layers.8`, `Collisions.Enemy/Enemy`). `AssetExport` of these files stays raw.
 
 ## EditMaterial
 

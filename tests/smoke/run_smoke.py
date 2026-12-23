@@ -1877,12 +1877,14 @@ def check_journal_undo(base, tmp):
 
 
 def check_project_settings(base, tmp):
-    """EditProjectSettings reaches the file, a new Unity process and the exports, and its undo gives the bytes back."""
+    """EditProjectSettings reaches the file, a new Unity process and the exports, and its undo gives the bytes back. A
+    layer it names is one EditScene can then put an object on."""
     player, physics = "ProjectSettings/ProjectSettings.asset", "ProjectSettings/DynamicsManager.asset"
+    tags, layer = "ProjectSettings/TagManager.asset", "SmokeLayer"
 
     def disk():
         out = []
-        for name in (player, physics):
+        for name in (player, physics, tags):
             with open(os.path.join(project_of(base), *name.split("/")), "rb") as f:
                 out.append(f.read())
         return out
@@ -1897,7 +1899,11 @@ def check_project_settings(base, tmp):
     path = spec("project_settings", {"Targets": [
         {"AssetPath": player, "Properties": {"productName": wanted[0]},
          "ArrayOps": [{"Property": "applicationIdentifier", "Append": {"first": "Android", "second": wanted[1]}}]},
-        {"AssetPath": physics, "Properties": {"m_Gravity": wanted[2]}}]}, tmp)
+        {"AssetPath": tags, "Layers": {"8": layer}},
+        {"AssetPath": physics, "Properties": {"m_Gravity": wanted[2]},
+         "Collisions": [{"A": layer, "B": layer, "Collide": False}]}]}, tmp)
+    on_layer = spec("project_settings_layer", {"Targets": [
+        {"AssetPath": ROOT + "/Smoke.unity", "Ops": [{"Op": "SetGameObject", "Path": "Crate", "Layer": layer}]}]}, tmp)
     problem = expect(base, "EditProjectSettings dry run", ["EditProjectSettings", "--args", '-spec="%s"' % path], 0)
     if problem or disk() != before:
         return problem or "the EditProjectSettings dry run changed a settings file"
@@ -1915,6 +1921,16 @@ def check_project_settings(base, tmp):
         now = values()
         if not problem and now != wanted:
             problem = "after a restart the settings are %s, expected %s" % (now, wanted)
+    if not problem:
+        r, res = call(base, ["EditScene", "--args", '-spec="%s" -apply' % on_layer])
+        scene_run = journal_of(res)
+        if r.returncode != 0 or not scene_run:
+            problem = run_failed("EditScene onto the new layer", r)
+        else:
+            crate = node(export_of("SceneExport", base, ROOT + "/Smoke.unity"), "Crate") or {}
+            if crate.get("Layer") != layer:
+                problem = "the scene's Crate is on layer %s, expected %s" % (crate.get("Layer"), layer)
+            problem = expect(base, "UndoRun of EditScene", ["UndoRun", "--args", "-run=%s -apply" % scene_run], 0) or problem
     undone = expect(base, "UndoRun of EditProjectSettings", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
     if not undone and (disk() != before or values() != were):
         undone = "UndoRun did not give the settings files their bytes and values back"

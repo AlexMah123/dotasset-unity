@@ -274,6 +274,10 @@ namespace DotAsset.Tests
                     AssetDatabase.AddObjectToAsset(config, path);
                     AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadMainAssetAtPath(path));
                     break;
+                case "Scenes/Menu.unity":
+                case "Scenes/Test.unity":
+                    Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Scene', 'Path': '" + path + @"'}]}"));
+                    break;
                 case "Prefabs/Crate.prefab":
                     Prefab(new GameObject("Crate"), path);
                     break;

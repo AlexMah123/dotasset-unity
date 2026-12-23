@@ -1650,6 +1650,28 @@ class PackageFiles(unittest.TestCase):
         self.assertEqual(name, "DotAsset.Editor.UnityCli")
         self.assertEqual([os.path.basename(s) for s in compile_check.sources(folder)], ["UnityCliCommands.cs"])
 
+    def test_compile_check_leaves_out_the_serialization_generator(self):
+        """Unity 6.7 adds a source generator whose code needs C# 9, the check compiles at 7.3."""
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        try:
+            import compile_check
+        finally:
+            sys.path.pop(0)
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        analyzers = ['-analyzer:"C:/Editor/Data/Tools/BuildPipeline/Unity.Analyzers/Unity.Analyzers.%s.dll"' % n
+                     for n in ("Common", "LongLiving")]
+        with open(os.path.join(tmp, "DotAsset.Editor.rsp"), "w", encoding="utf-8") as f:
+            f.write("\n".join(analyzers) + "\n")
+        out = os.path.join(tmp, "out")
+        os.makedirs(out)
+        done = subprocess.CompletedProcess([], 0, "", "")
+        with mock.patch.object(compile_check.subprocess, "run", return_value=done):
+            compile_check.build(tmp, ["csc", "@DotAsset.Editor.rsp"], "DotAsset.Editor", [], "unity", out, None)
+        kept = read(os.path.join(out, "DotAsset.Editor.rsp"))
+        self.assertNotIn("Unity.Analyzers.Common.dll", kept)
+        self.assertIn("Unity.Analyzers.LongLiving.dll", kept)
+
     def test_every_run_has_an_editmode_test(self):
         """Every run is executed in process by an EditMode test, through RunDispatcher.Run or RunFixture's helpers."""
         tests = os.path.join(ROOT, "tests", "editmode", "package")

@@ -24,6 +24,9 @@ EDITOR = os.path.join(REPO, "Package", "Editor")
 DAG = os.path.join("Library", "Bee", "1900b0aE.dag.json")
 NET48 = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
                      "Reference Assemblies", "Microsoft", "Framework", ".NETFramework", "v4.8")
+# Unity 6.7 adds this analyzer. Its source generator writes C# 9 code, which the 7.3 check cannot compile, and the
+# package needs none of it. It also raises UAL0010 and UAL0013, so only Unity's own log lists those.
+GENERATOR = "/Unity.Analyzers.Common.dll"
 OBSOLETE = ("CS0612", "CS0618", "CS0619", "CS0672")
 DIAGNOSTIC = re.compile(r"^(.*?)\((\d+),(\d+)\): (error|warning) (CS\d+|\w+): (.*)$")
 
@@ -166,6 +169,7 @@ def build(project, argv, assembly, files, profile, out, editor_dll):
             with open(os.path.join(project, a[1:]), encoding="utf-8-sig") as f:
                 lines = [l.strip() for l in f if l.strip()]
             keep = swap_framework([l for l in lines if not l.startswith(("-out:", "-refout:", "-langversion:"))
+                                   and not (l.startswith("-analyzer:") and l.rstrip('"').endswith(GENERATOR))
                                    and not (l.startswith('"') and l.endswith('.cs"'))], profile)
             if editor_dll:
                 keep = ['-r:"%s"' % editor_dll if re.match(r'^-r:".*[/\\]DotAsset\.Editor(\.ref)?\.dll"$', l) else l

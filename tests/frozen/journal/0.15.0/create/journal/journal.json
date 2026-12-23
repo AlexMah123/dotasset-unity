@@ -1,0 +1,16 @@
+{
+  "Id": "20261223-131638-533",
+  "Seq": 16583,
+  "RunName": "CreateAsset",
+  "Entries": [
+    {
+      "Path": "Assets/DotAssetRunTest/Kept/New.mat",
+      "Existed": false,
+      "Folder": false,
+      "Backup": null,
+      "HadMeta": false,
+      "MetaOnly": false,
+      "After": "269CEA519B317B48030A1E2E8432C015094A2F44"
+    }
+  ]
+}

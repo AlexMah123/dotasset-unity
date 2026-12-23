@@ -1,0 +1,34 @@
+{
+  "Id": "20261223-131639-118",
+  "Seq": 16583,
+  "RunName": "CreateAsset",
+  "Entries": [
+    {
+      "Path": "BuildSettings:",
+      "Existed": true,
+      "Folder": false,
+      "Backup": "1",
+      "HadMeta": false,
+      "MetaOnly": false,
+      "After": "scenes 95B040726621827C9FB0422CD7E52082BF807926"
+    },
+    {
+      "Path": "Assets/DotAssetRunTest/Kept/Listed.unity",
+      "Existed": false,
+      "Folder": false,
+      "Backup": null,
+      "HadMeta": false,
+      "MetaOnly": false,
+      "After": "29A75352313680721324E02A24FECEF3A46892AC"
+    },
+    {
+      "Path": "BuildSettings:Assets/DotAssetRunTest/Kept/Listed.unity",
+      "Existed": false,
+      "Folder": false,
+      "Backup": null,
+      "HadMeta": false,
+      "MetaOnly": false,
+      "After": "scenes 95B040726621827C9FB0422CD7E52082BF807926"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "Id": "20261223-131638-988",
+  "Seq": 16583,
+  "RunName": "EditImporter",
+  "Entries": [
+    {
+      "Path": "Assets/DotAssetRunTest/Kept/Note.txt",
+      "Existed": true,
+      "Folder": false,
+      "Backup": "2",
+      "HadMeta": true,
+      "MetaOnly": true,
+      "After": "D88957C1E897177D5DBA9A2A512E9FD036364B03"
+    }
+  ]
+}

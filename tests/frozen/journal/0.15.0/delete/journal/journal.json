@@ -1,0 +1,34 @@
+{
+  "Id": "20261223-131638-671",
+  "Seq": 16583,
+  "RunName": "DeleteAsset",
+  "Entries": [
+    {
+      "Path": "Assets/DotAssetRunTest/Kept/Old",
+      "Existed": true,
+      "Folder": true,
+      "Backup": "2",
+      "HadMeta": true,
+      "MetaOnly": false,
+      "After": "absent"
+    },
+    {
+      "Path": "Assets/DotAssetRunTest/Kept/Old/Red.mat",
+      "Existed": true,
+      "Folder": false,
+      "Backup": "3",
+      "HadMeta": true,
+      "MetaOnly": false,
+      "After": "absent"
+    },
+    {
+      "Path": "Assets/DotAssetRunTest/Kept/Single.mat",
+      "Existed": true,
+      "Folder": false,
+      "Backup": "4",
+      "HadMeta": true,
+      "MetaOnly": false,
+      "After": "absent"
+    }
+  ]
+}

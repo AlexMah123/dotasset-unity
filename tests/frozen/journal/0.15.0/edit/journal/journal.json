@@ -1,0 +1,16 @@
+{
+  "Id": "20261223-131638-421",
+  "Seq": 16583,
+  "RunName": "EditPrefab",
+  "Entries": [
+    {
+      "Path": "Assets/DotAssetRunTest/Kept/Box.prefab",
+      "Existed": true,
+      "Folder": false,
+      "Backup": "2",
+      "HadMeta": true,
+      "MetaOnly": false,
+      "After": "F2BFECDEE4C41FE47B64D952F437D461C0642E99"
+    }
+  ]
+}

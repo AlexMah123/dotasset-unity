@@ -28,8 +28,12 @@ namespace DotAsset
 
         public static readonly ReadOptions Unbounded = new ReadOptions { MaxArray = int.MaxValue, MaxString = int.MaxValue };
 
-        // Small enough that a dry run's plan stays short.
-        public static readonly ReadOptions Plan = new ReadOptions { MaxArray = 20, MaxString = 200, MaxDepth = 4 };
+        // Small enough that a dry run's plan stays short. For showing a value only: two values that differ past what
+        // it reads look the same, ValueCodec.FirstDifference compares them.
+        public static ReadOptions ForPlan(RefScope scope)
+        {
+            return new ReadOptions { Scope = scope ?? RefScope.None, MaxArray = 20, MaxString = 200, MaxDepth = 4 };
+        }
     }
 
     public sealed class WriteContext
@@ -287,6 +291,123 @@ namespace DotAsset
                 }
             }
             return new JObject { ["Mode"] = g != null ? g.mode.ToString() : "Blend", ["Colors"] = colors, ["Alphas"] = alphas };
+        }
+
+        // ------------------------------------------------------------------ compare
+
+        // The path of the first value that differs between two SerializedObjects of one target, at or below the given
+        // property, null when none does. Compares everything: whole arrays and strings, every depth, references by
+        // the object they point at. Only the branches that differ are walked.
+        public static string FirstDifference(SerializedProperty a, SerializedProperty b)
+        {
+            return FirstDifference(a, b, new HashSet<long>());
+        }
+
+        static string FirstDifference(SerializedProperty a, SerializedProperty b, HashSet<long> seen)
+        {
+            if (SerializedProperty.DataEquals(a, b))
+            {
+                return null;
+            }
+            if (a.propertyPath != b.propertyPath || a.propertyType != b.propertyType)
+            {
+                return a.propertyPath;
+            }
+            switch (a.propertyType)
+            {
+                case SerializedPropertyType.Generic:
+                    break;
+                case SerializedPropertyType.ManagedReference:
+                    if (a.managedReferenceId != b.managedReferenceId || a.managedReferenceFullTypename != b.managedReferenceFullTypename)
+                    {
+                        return a.propertyPath;
+                    }
+                    if (!seen.Add(a.managedReferenceId))
+                    {
+                        // Instances may point at each other in a circle, this one is being compared already.
+                        return null;
+                    }
+                    break;
+                case SerializedPropertyType.Float:
+                case SerializedPropertyType.Color:
+                case SerializedPropertyType.Vector2:
+                case SerializedPropertyType.Vector3:
+                case SerializedPropertyType.Vector4:
+                case SerializedPropertyType.Rect:
+                case SerializedPropertyType.Bounds:
+                case SerializedPropertyType.Quaternion:
+                case SerializedPropertyType.AnimationCurve:
+                case SerializedPropertyType.Gradient:
+                    // Their data can differ where the value does not: 0 and -0, a curve key's editor-only tangent mode.
+                    return SameNumbers(Read(a, ReadOptions.Unbounded), Read(b, ReadOptions.Unbounded)) ? null : a.propertyPath;
+                default:
+                    return a.propertyPath;
+            }
+            SerializedProperty childA = a.Copy();
+            SerializedProperty childB = b.Copy();
+            if (a.isArray)
+            {
+                // items, items.Array, items.Array.size, then the items. The depth of items.Array is that of items.
+                childA.Next(true);
+                childB.Next(true);
+                childA.Next(true);
+                childB.Next(true);
+                int size = a.arraySize;
+                if (size != b.arraySize)
+                {
+                    return childA.propertyPath;
+                }
+                for (int i = 0; i < size; i++)
+                {
+                    childA.Next(false);
+                    childB.Next(false);
+                    string path = FirstDifference(childA, childB, seen);
+                    if (path != null)
+                    {
+                        return path;
+                    }
+                }
+                return null;
+            }
+            bool any = false;
+            bool inA = childA.Next(true) && childA.depth > a.depth;
+            bool inB = childB.Next(true) && childB.depth > b.depth;
+            while (inA && inB)
+            {
+                any = true;
+                string path = FirstDifference(childA, childB, seen);
+                if (path != null)
+                {
+                    return path;
+                }
+                inA = childA.Next(false) && childA.depth > a.depth;
+                inB = childB.Next(false) && childB.depth > b.depth;
+            }
+            return any && inA == inB ? null : a.propertyPath;
+        }
+
+        // JToken.DeepEquals takes numbers closer than about 2e-15 for equal, 0 and 1e-20 are two values here.
+        static bool SameNumbers(JToken a, JToken b)
+        {
+            if (a.Type == JTokenType.Float && b.Type == JTokenType.Float)
+            {
+                return ((double)a).Equals((double)b);
+            }
+            var listA = a as JContainer;
+            var listB = b as JContainer;
+            if (listA == null || listB == null)
+            {
+                return JToken.DeepEquals(a, b);
+            }
+            return listA.Type == listB.Type && listA.Count == listB.Count && listA.Children().Zip(listB.Children(), SameNumbers).All(same => same);
+        }
+
+        // The part of a long string that starts shortly before the given character. It ends like a shortened
+        // string, so a spec that feeds it back is refused.
+        public static string Excerpt(string s, int at, int length)
+        {
+            int start = Math.Min(Math.Max(0, at - 20), s.Length);
+            return "[from character " + start + "]..." + s.Substring(start, Math.Min(length, s.Length - start)) + "...[truncated, " + s.Length + " chars]";
         }
 
         // ------------------------------------------------------------------ write

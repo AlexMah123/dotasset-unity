@@ -1894,6 +1894,19 @@ class PackageFiles(unittest.TestCase):
                 if name.endswith(".cs") and name not in ("DotAssetPaths.cs", "TaskQueue.cs"):
                     self.assertNotIn("File.Replace(", read(os.path.join(dirpath, name)), name)
 
+    def test_shortened_values_are_only_shown(self):
+        """The plan's shortened values hide what differs past them, so only the code that compares in full first
+        may read them, and nothing decides from them whether to save."""
+        calls = {}
+        for dirpath, _, files in os.walk(os.path.join(PACKAGE, "Editor")):
+            for name in files:
+                if name.endswith(".cs"):
+                    text = read(os.path.join(dirpath, name))
+                    found = text.count("ReadOptions.ForPlan(") + len(re.findall(r"\bMax(?:Array|String|Depth) = \d", text))
+                    if found and name != "ValueCodec.cs":
+                        calls[name] = found
+        self.assertEqual({"PropertyIO.cs": 1}, calls)
+
     def test_exit_codes_go_through_the_enum(self):
         """Exit codes come from ExitCode, never a bare int (CLAUDE.md code rules)."""
         bare = re.compile(r"\bExit\(\s*-?\d|\bExitCode\s*=\s*-?\d|\(ExitCode\)\s*-?\d")

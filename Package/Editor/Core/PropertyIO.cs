@@ -162,8 +162,9 @@ namespace DotAsset
         {
             int before = wc.Errors.Count;
             var so = new SerializedObject(target);
-            // Property path -> value before the write, only when the caller records changes.
-            var was = wc.Changes != null ? new List<KeyValuePair<string, JToken>>() : null;
+            // The values before the write, only when the caller records changes. Never updated, so it keeps them.
+            SerializedObject old = wc.Changes != null ? new SerializedObject(target) : null;
+            var touched = new List<string>();
             var written = new List<string>();
             if (properties != null)
             {
@@ -174,7 +175,7 @@ namespace DotAsset
                     {
                         break;
                     }
-                    Remember(was, prop);
+                    Remember(touched, prop);
                     if (!ValueCodec.Write(prop, kv.Value, wc))
                     {
                         break;
@@ -184,14 +185,14 @@ namespace DotAsset
             }
             if (wc.Errors.Count == before && arrayOps != null)
             {
-                if (was != null)
+                if (old != null)
                 {
                     var scratch = new WriteContext();
                     foreach (JToken op in arrayOps)
                     {
                         string key = Json.Str(op, "Property");
                         SerializedProperty array = key != null ? Find(so, key, scratch) : null;
-                        Remember(was, array);
+                        Remember(touched, array);
                     }
                 }
                 try
@@ -209,54 +210,82 @@ namespace DotAsset
                 // early so its fields can be written, which the caller's session or snapshot rolls back.
                 return false;
             }
-            if (was != null)
+            if (old != null)
             {
-                foreach (var kv in was)
+                foreach (string path in touched)
                 {
-                    SerializedProperty prop = so.FindProperty(kv.Key);
-                    JToken now = prop != null ? ValueCodec.Read(prop, ReadOptions.Plan, 0) : JValue.CreateNull();
-                    if (!JToken.DeepEquals(kv.Value, now))
+                    JObject change = Change(old, so, path, wc.Scope);
+                    if (change != null)
                     {
-                        wc.Changes.Add(new JObject { ["Property"] = kv.Key, ["Before"] = kv.Value, ["After"] = now });
+                        wc.Changes.Add(change);
                     }
                 }
-            }
-            var intended = new List<KeyValuePair<string, JToken>>();
-            foreach (string path in written)
-            {
-                intended.Add(new KeyValuePair<string, JToken>(path, ValueCodec.Read(so.FindProperty(path), ReadOptions.Plan, 0)));
             }
             Commit(so, wc.UseUndo);
             // Applying runs Unity's consistency checks and OnValidate, which can clamp or replace a value. Saving what
             // Unity made of it instead of what the spec asked for would be a silent change, so the target fails.
-            so.Update();
-            foreach (var kv in intended)
+            // Without an Update, so still holds what was written.
+            var applied = new SerializedObject(target);
+            foreach (string path in written)
             {
-                SerializedProperty prop = so.FindProperty(kv.Key);
-                JToken now = prop != null ? ValueCodec.Read(prop, ReadOptions.Plan, 0) : JValue.CreateNull();
-                if (!JToken.DeepEquals(kv.Value, now))
+                JObject change = Change(so, applied, path, wc.Scope);
+                if (change != null)
                 {
-                    wc.Fail(null, "Unity changed " + kv.Key + " on " + Describe(target) + " after the write (OnValidate or a range check): wrote "
-                        + kv.Value.ToString(Newtonsoft.Json.Formatting.None) + ", now " + now.ToString(Newtonsoft.Json.Formatting.None));
+                    wc.Fail(null, "Unity changed " + (string)change["Property"] + " on " + Describe(target) + " after the write (OnValidate or a range check): wrote "
+                        + change["Before"].ToString(Newtonsoft.Json.Formatting.None) + ", now " + change["After"].ToString(Newtonsoft.Json.Formatting.None));
                 }
             }
             return wc.Errors.Count == before;
         }
 
-        static void Remember(List<KeyValuePair<string, JToken>> was, SerializedProperty prop)
+        static void Remember(List<string> touched, SerializedProperty prop)
         {
-            if (was == null || prop == null)
+            if (prop != null && !touched.Contains(prop.propertyPath))
             {
-                return;
+                touched.Add(prop.propertyPath);
             }
-            foreach (var kv in was)
+        }
+
+        // {"Property", "Before", "After"} when the value at path differs between two SerializedObjects of one target,
+        // or null. The values are shortened. When the difference is past what they show, the entry is about the first
+        // value that differs, by its own path, and a long string is shown from there.
+        static JObject Change(SerializedObject was, SerializedObject now, string path, RefScope scope)
+        {
+            SerializedProperty a = was.FindProperty(path);
+            SerializedProperty b = now.FindProperty(path);
+            if (a == null && b == null)
             {
-                if (kv.Key == prop.propertyPath)
+                return null;
+            }
+            string first = a != null && b != null ? ValueCodec.FirstDifference(a, b) : path;
+            if (first == null)
+            {
+                return null;
+            }
+            ReadOptions opt = ReadOptions.ForPlan(scope);
+            JToken before = a != null ? ValueCodec.Read(a, opt) : JValue.CreateNull();
+            JToken after = b != null ? ValueCodec.Read(b, opt) : JValue.CreateNull();
+            if (a != null && b != null && JToken.DeepEquals(before, after))
+            {
+                path = first;
+                a = was.FindProperty(path);
+                b = now.FindProperty(path);
+                before = ValueCodec.Read(a, opt);
+                after = ValueCodec.Read(b, opt);
+                if (a.propertyType == SerializedPropertyType.String && JToken.DeepEquals(before, after))
                 {
-                    return;
+                    string x = a.stringValue;
+                    string y = b.stringValue;
+                    int at = 0;
+                    while (at < x.Length && at < y.Length && x[at] == y[at])
+                    {
+                        at++;
+                    }
+                    before = ValueCodec.Excerpt(x, at, opt.MaxString);
+                    after = ValueCodec.Excerpt(y, at, opt.MaxString);
                 }
             }
-            was.Add(new KeyValuePair<string, JToken>(prop.propertyPath, ValueCodec.Read(prop, ReadOptions.Plan, 0)));
+            return new JObject { ["Property"] = path, ["Before"] = before, ["After"] = after };
         }
 
         // [{"Property": "items", "Insert": 2, "Value": {...}}, {"Property": "items", "Append": {...}}, {"Property": "items", "Remove": 3}]

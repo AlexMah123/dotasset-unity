@@ -268,6 +268,9 @@ namespace DotAsset
         {
             JObject state = ImporterExportCommand.TextureSummary(t);
             state.Remove("Platforms");
+            // The summary shows these two for a sprite only, a spec can set them on any texture.
+            state["SpriteMode"] = t.spriteImportMode.ToString();
+            state["PixelsPerUnit"] = Json.F(t.spritePixelsPerUnit);
             foreach (string name in platforms)
             {
                 TextureImporterPlatformSettings ps = t.GetPlatformTextureSettings(name);

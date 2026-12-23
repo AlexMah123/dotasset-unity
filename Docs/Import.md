@@ -10,6 +10,8 @@ python dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
 
 Import writes without `-apply` (it is accepted and ignored): creating is not destructive, and an existing path is never overwritten. It is skipped with a warning and counted under `already existed`.
 
+The arguments are `-spec=<path>` and `-atomic`: when one entry fails, what the run already created is removed again.
+
 Entries run in order, so a later entry can use what an earlier one created. Each entry is all or nothing: a failing entry leaves no file behind and the run continues with the next. Folders that a `Path` needs are created.
 
 ```json
@@ -76,7 +78,7 @@ A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "las
 | Code | Meaning |
 | --- | --- |
 | 0 | every entry created or already existed |
-| 1 | at least one entry failed, the others were created |
+| 1 | at least one entry failed, the others were created (with `-atomic` they are removed again) |
 | 2 | the spec could not be read, or has an unknown key |
 
 The wrapper can also return 4, unknown: it lost track of a run that could still write. See [AI-Guide.md](AI-Guide.md#reading-results).

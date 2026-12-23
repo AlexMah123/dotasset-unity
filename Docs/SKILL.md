@@ -15,7 +15,7 @@ python dotasset.py <RunName> "<AssetList>" --args "<-key=value ...>" --agent
 
 - `dotasset.py` sits in the package's `Scripts~/` or the project root. Run it inside the project, or pass `--project DIR`.
 - It uses the open editor when there is one, headless Unity otherwise. `--launch` opens the editor, `--serve` starts a warm headless host for many runs in a row, `--quit` closes either.
-- Always pass `--agent`. A clean run prints one line, `exit <code> <summary>`. Lines that follow start with `error:`, `warning:`, `failed:`, `out:`, `plan:` or `log:`.
+- Always pass `--agent`. The result is the line `exit <code> <summary>`, which is not always the first line: with the editor or a `--serve` host, a `[dotasset] task:` line with the task id comes before it. Lines after it start with `error:`, `warning:`, `failed:`, `out:`, `plan:` or `log:`. The wrapper's own messages start with `[dotasset]` (`task:`, `hint:`, `error:`, `outcome:`, `interrupted`). When it gives up on a run there is no `exit` line, go by the process exit code.
 - `--list` prints every run, project-specific ones included. It runs `CommandCatalogExport`, whose JSON also gives each run's arguments.
 - With `com.unity.pipeline` installed, `unity command dotasset run --name <RunName> --args "..."` reaches the same runs (`--confirm true` for `-apply`). The wrapper is still needed for the closed editor, `--launch` and `--quit`, see `Docs/AI-Guide.md`.
 - `dotasset.py --mcp` serves the same runs as MCP tools (`dotasset_run`, `dotasset_list`) on any Unity version, see "As an MCP server" in `Docs/AI-Guide.md`.

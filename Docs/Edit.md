@@ -21,11 +21,11 @@ python dotasset.py EditPrefab --args '-spec="C:/temp/player.json" -apply'    # w
 
 Every property written is read back once Unity has applied it. When a value is not what the spec wrote, because `OnValidate`, a setter or a range check changed it, the target fails with both values and nothing of it is saved. Write a value the object keeps, or fix the `OnValidate`.
 
-A target whose values are already what the spec says is not saved: `EditPrefab`, `EditScene` and `EditAsset` log "the values are already there, not saved", so rerunning a spec leaves the files and their modification times alone.
+A target whose values are already what the spec says is not saved: `EditPrefab`, `EditScene` and `EditAsset` log "the values are already there, not saved", so rerunning a spec that only sets values leaves the files and their modification times alone. Ops that add are not repeatable: a second `AddGameObject`, `AddPrefabInstance`, `AddComponent` (where Unity allows two), `AddTransition` or `ArrayOps` `Append` / `Insert` adds another one, and `AddParameter`, `AddLayer`, `AddStateMachine` and `AddState` fail because it exists. After a lost result, export before you rerun.
 
-Every Edit run takes `-spec=<path>` and `-apply`, nothing else. The spec is `{"Targets": [ ... ]}`. Unknown keys in a target are refused (exit 2) before anything runs.
+Every Edit run takes `-spec=<path>`, `-apply` and `-atomic` (when one target fails, put back every file the run wrote). The spec is `{"Targets": [ ... ]}`. Unknown keys in a target are refused (exit 2) before anything runs.
 
-A spec value of the wrong type fails its target and names the key, e.g. `Active: "0" is not true or false`. It never falls back to the default. A true/false key takes `true` or `false` (also `"true"`, `"false"` and a number, 0 for false). A whole-number key such as `SiblingIndex`, `Index` or `RenderQueue` takes a whole number, also as a string (`3` or `"3"`, not `2.5` or `"last"`). A key that takes an object or a list (`Properties`, `Components`, `ArrayOps`, `Conditions`) refuses another shape, e.g. `Properties: ["_Color", "#FF0000"] is not an object`, and a `Position` takes two numbers. A key left out or set to `null` counts as not given. A text key such as `NewName` takes any value as text. `CreateAsset` checks its values the same way.
+A spec value of the wrong type fails its target and names the key, e.g. `Active: "0" is not true or false`. It never falls back to the default. A true/false key takes `true` or `false` (also `"true"`, `"false"` and a number, 0 for false). A whole-number key such as `SiblingIndex`, `Index` or `RenderQueue` takes a whole number, also as a string (`3` or `"3"`, not `2.5` or `"last"`). A key that takes an object or a list (`Properties`, `Components`, `ArrayOps`, `Conditions`) refuses another shape, e.g. `Properties: ["_Color", "#FF0000"] is not an object`, and a `Position` takes two numbers. For these keys, one left out or set to `null` counts as not given. A reference key (`Motion`, `AvatarMask`, a material's `Parent`, an object curve `Value`) takes `null` as clear, and other keys may refuse `null`, such as `Legacy` or a texture's `FilterMode` and `PixelsPerUnit`. `Legacy`, the true/false clip `Settings` and an event's `Int` take only the JSON type, not a string. A text key such as `NewName` takes any value as text. `CreateAsset` checks its values the same way.
 
 A number property written through `Properties` (a float or integer field, a material float) also takes `true` or `false`, saved as 1 or 0, so a toggle can be written either way.
 
@@ -180,7 +180,7 @@ A material inside a model (`.fbx`) is refused, it is rebuilt on every import. Ex
     { "AssetPath": "Assets/Art/Rock_n.png", "Texture": { "TextureType": "NormalMap" } },
     { "AssetPaths": ["Assets/UI"], "Texture": { "Mipmaps": false, "Compression": "Compressed",
       "Platforms": { "Android": { "MaxSize": 1024, "Format": "ASTC_6x6" } } } },
-    { "AssetPath": "Assets/Models/Hero.fbx", "Properties": { "meshes.globalScale": 0.01, "importAnimation": false } }
+    { "AssetPath": "Assets/Models/Hero.fbx", "Properties": { "m_GlobalScale": 0.01, "importAnimation": false } }
   ]
 }
 ```
@@ -206,7 +206,7 @@ A material inside a model (`.fbx`) is refused, it is rebuilt on every import. Ex
 | `Platforms` | `{"<platform>": {"Override" (default true), "MaxSize", "Format" (a TextureImporterFormat name), "Compression", "CompressionQuality", "CrunchedCompression"}}`. Platform names: `Standalone`, `Android`, `iPhone`, `WebGL`, ... |
 | `SourceSize` | read-only, ignored |
 
-`Properties` writes importer fields by serialized path, as `ImporterExport` lists them, for models, audio and anything else. A dry run restores the importer from a snapshot and does not reimport.
+`Properties` writes importer fields by serialized path, as `ImporterExport` lists them, for models, audio and anything else. These are not always the names in the `.meta` file: its `meshes.globalScale` is `m_GlobalScale` here. A dry run restores the importer from a snapshot and does not reimport.
 
 The dry run's plan lists each value it would change, before and after: `Texture.<key>` for texture keys, `Texture.Platforms.<platform>` for a platform block, the serialized path for `Properties`. An asset that already has every value is left alone, not reimported or journaled. The journal keeps only the `.meta` (the source file is never written), so `UndoRun` puts the old settings back and reimports.
 

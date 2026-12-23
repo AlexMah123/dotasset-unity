@@ -1,6 +1,6 @@
 # AI Guide
 
-The call manual for agents. Arguments, spec shapes, exit codes and JSON fields are defined in the group docs (`Export.md`, `Import.md`, `Edit.md`, `Migrate.md`, `Audit.md`); this page is the way in. For a short version to load as an agent skill, copy `SKILL.md` to `.claude/skills/dotasset/SKILL.md` in the Unity project.
+The call manual for agents. Arguments, spec shapes, exit codes and export and report fields are defined in the group docs (`Export.md`, `Import.md`, `Edit.md`, `Migrate.md`, `Audit.md`), the run result's fields under [Reading results](#reading-results). This page is the way in. For a short version to load as an agent skill, copy `SKILL.md` to `.claude/skills/dotasset/SKILL.md` in the Unity project.
 
 ## Decision table
 
@@ -59,7 +59,7 @@ DotAsset changes assets. It does not drive the editor. When the Unity CLI, an MC
 
 | Job | Use | Why |
 | --- | --- | --- |
-| Move, rename or delete assets, repoint references or scripts, keep values after a field or shader property rename | DotAsset Migrate | None of the others checked repoints references. A dry run first, a journal `UndoRun` takes back |
+| Move, rename or delete assets, repoint references or scripts, keep values after a field or shader property rename | DotAsset Migrate | Of the others checked, only Asset Usage Detector repoints references, from code in the editor (read in its source, not run). DotAsset does a dry run first, and keeps a journal `UndoRun` takes back |
 | Change prefabs, scenes, materials, importers or controllers in a way that can be repeated and reviewed | DotAsset Edit, after an export | A spec in a file, the same value format as the export, all or nothing per asset |
 | Find broken references, unused assets, wrong texture or material settings, then fix them | DotAsset Audit and its fix spec | The report names the fix run and writes its spec |
 | Code and performance analysis | Unity CLI `diagnostics run_audit` (Project Auditor) | DotAsset audits asset settings and references only |
@@ -86,7 +86,7 @@ The wrapper is `dotasset.py` (in the package's `Scripts~/`, or copied to the pro
 | `--graphics` | headless route without `-nographics` (GPU checks in `AuditMaterial` need it) |
 | `--quiet` | print only warnings, errors and the summary |
 | `--json` | also print the full result JSON |
-| `--agent` | compact output for agents, one fact per line: `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` and, on failure, `log:`. Info lines and wrapper progress are dropped, lists stop at 10. A clean run is one line |
+| `--agent` | compact output for agents, one fact per line: a `[dotasset] task:` line with the task id (editor or host route), `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` and, on failure, `log:`. The wrapper's own messages start with `[dotasset]` (`hint:`, `error:`, `outcome:`, `interrupted`), and a run it gives up on has no `exit` line. Info lines and wrapper progress are dropped, lists stop at 10 |
 | `--list`, `--status` | every run with its summary; what the editor's queue is doing |
 | `--result <task>` | the result of a task the wrapper gave up on (exit 4), once the editor finishes it. Exit 4 while it still runs, 2 when it was already read |
 | `--launch` | open the project in the editor (no window interaction needed) and wait until its queue is `ready`. Exit 0 when ready, also when an editor was already open. The editor starts minimized and never takes the focus, `--visible` shows it |
@@ -95,6 +95,8 @@ The wrapper is `dotasset.py` (in the package's `Scripts~/`, or copied to the pro
 | `--open-scene A.unity[,B.unity] [--force]` | open scenes in that editor: the first replaces what is open, the rest are added. Refused like `--quit`. The last line is `previously open: <paths>`, pass them back to `--open-scene` to restore the user's layout |
 
 `--list`, `--status`, `--result`, `--launch`, `--serve`, `--quit` and `--open-scene` are modes. Give one per call, without a run name, assets or `--args`: anything else is refused with exit 2, since it would not run. Only `--list` takes `--args`, for `CommandCatalogExport`.
+
+A `--serve` host, and an open editor without focus, do not notice files that another program wrote (a new script, a copied PNG), so a run does not see them yet. Stop the host with `--quit` and `--serve` again, or give the editor focus. A headless run without a host starts a new Unity, which imports them first.
 
 Ctrl+C withdraws a task the editor has not taken, and stops a headless Unity.
 
@@ -132,7 +134,7 @@ Spec paths are absolute or relative to the project root. Quote values that conta
 
 ### Through the Unity CLI
 
-In a project with `com.unity.pipeline` 0.9 or later (Unity 6.0+), DotAsset also answers the [Unity CLI](https://unity.com/blog/meet-the-unity-cli) and `unity mcp`, in the open editor or a warm `--serve` host. The adapter compiles only when that package is installed. Tested with Pipeline 0.9.1-exp.1 and CLI 1.0.0-beta.15. Pipeline 0.10.0-exp.1 keeps the API the adapter uses, and CLI beta.16 changes some exit codes (below), neither tested yet.
+In a project with `com.unity.pipeline` 0.9 or later (Unity 6.0+), DotAsset also answers the [Unity CLI](https://unity.com/blog/meet-the-unity-cli) and `unity mcp`, in the open editor or a warm `--serve` host. The adapter compiles only when that package is installed. Tested with Pipeline 0.9.1-exp.1 and CLI 1.0.0-beta.15. Pipeline 0.10.0-exp.1 keeps the API the adapter uses, and CLI beta.16 changes some exit codes, neither tested yet, nor are the stable 1.0 releases.
 
 ```bash
 unity command dotasset list                                                                   # every run, as --list
@@ -149,7 +151,7 @@ unity command dotasset run --name PrefabExport --assets "Assets/Prefabs/Player.p
 | `confirm` | `true` adds `-apply` to an Edit or Migrate run, which without it only plans. `-apply` in `args` writes the same way, so a dry run leaves both out. Other runs ignore it: Import runs write either way, Export and Audit runs never write |
 | `timeout` | whole seconds the CLI waits, default 1800 (`--timeout 1.5` is refused, exit 2). A run that outlasts it still finishes and writes, so read its log before you rerun it |
 
-A run that exits 0 returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command (the CLI exits non-zero) with `exit <code>, <summary>` and the run's lines as the message. The CLI's exit codes are its own, not DotAsset's: 6 when the run did not exit 0 or outlasted `--timeout` (not 14, the message says `504` and "did not complete within its N s timeout"), 13 when the editor has no `dotasset` command (the package or `com.unity.pipeline` 0.9+ is missing), 12 when no editor or host has the project open, 2 for a bad CLI argument. `unity --help` marks with `*` the codes where the same command can succeed when run again, 12 among them. 6 is not one: read the run's log first, a timed-out run may still be writing. These codes are beta.15's. The beta.16 release notes (2026-11-03) give a timeout its own code, 14, and add 17 (unavailable) and 18 (awaiting input), both 6 before, so treat 6, 14, 17 and 18 alike: a run that may have written, read its log. MCP clients see `dotasset_run` marked destructive, because it takes `confirm`. That marking covers the Export and Audit runs too, which never write. Runs are reported after the open scenes they saved have settled, and wait for a queued run that is still settling. `unity command job batch` refuses `dotasset run` (`not_batchable`, it is async): DotAsset writes files that Undo cannot revert, so run it on its own, before or after the batch. The wrapper's flags (`--launch`, `--quit`, `--status`, the headless route) have no CLI form. With the editor closed, use `dotasset.py`, or start a warm host with `dotasset.py --serve` and the CLI reaches that host as it reaches the editor.
+A run that exits 0 returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command with `exit <code>, <summary>` and the run's lines as the message. The CLI's exit codes are its own, not DotAsset's, so read the message. After a failed or timed-out run that could write, read the run's log before you run it again. Exit codes, `job batch`, MCP marking and what has no CLI form: [`dotasset run` through the CLI](Unity-CLI-and-MCP.md#dotasset-run-through-the-cli).
 
 ### As an MCP server
 
@@ -161,11 +163,13 @@ A run that exits 0 returns the result JSON (`--result-only` prints just that), t
 
 In Claude Code: `claude mcp add dotasset -- python C:/Work/Project/dotasset.py --project C:/Work/Project --mcp`.
 
-A tool result is the run's `--agent` output as text: `exit <code> <summary>`, then the `error:`, `warning:`, `failed:`, `out:`, `plan:` and `task:` lines. `isError` is true for every exit but 0 and 3, so an audit that found issues is no error, read its `exit 3` line. `confirm: true` adds `-apply` to an Edit or Migrate run only, and `-apply` in `args` writes too. `dotasset_list` returns one line per run, `RunName (Group): Summary. -arguments`. Calls are answered one at a time, in order. Keep `timeout` (default the wrapper's `--timeout`, 600 s) below the client's own tool timeout, for the same reason as on the command line. `--launch`, `--quit`, `--status` and `--result` are not tools, call them from a shell.
+A tool result is the run's `--agent` output as text: the `task:` line (editor or host route), `exit <code> <summary>`, then the `error:`, `warning:`, `failed:`, `out:` and `plan:` lines. `isError` is true for every exit but 0 and 3, so an audit that found issues is no error, read its `exit 3` line. `confirm: true` adds `-apply` to an Edit or Migrate run only, and `-apply` in `args` writes too. `dotasset_list` returns one line per run, `RunName (Group): Summary. -arguments`. Calls are answered one at a time, in order. Keep `timeout` (default the wrapper's `--timeout`, 600 s) below the client's own tool timeout, for the same reason as on the command line. `--launch`, `--quit`, `--status` and `--result` are not tools, call them from a shell.
 
 ## Reading results
 
 Every run prints its log, then `[dotasset] <summary>` and the path of its log file. Lines starting `error:` and `warning:` are the ones to read first.
+
+The result JSON (`--json`, `--result`, the Unity CLI route) holds `DotAssetVersion`, `FormatVersion`, `RunName`, `ExitCode`, `DryRun`, `Summary`, `Error`, `Warnings` and `Errors` (counts), `Seconds`, `LogFile`, `Outputs`, `FailedTargets` and `Lines` (the log). A dry run adds `Plan`, `PlanTruncated` and `PlanTotals`, and a run that stopped partway can add `Outcome` (`unknown`). When the wrapper itself gives up on a run, `--json` prints only `FormatVersion`, `ExitCode`, `Task`, `ResultPath` and, when a write is possible, `Outcome`.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -199,43 +203,34 @@ What a script can rely on from 0.12.0 on:
 
 | Pitfall | Do this |
 | --- | --- |
-| Starting Unity with `-batchmode` by hand while the editor is open | Always go through `dotasset.py`. Unity refuses a second instance on the same project, the wrapper routes to the open editor instead |
-| Calling the wrapper right after opening the editor | The wrapper sees the locked project, prints `waiting up to 300s` and waits for the queue heartbeat. Let it wait |
-| The task waits forever while the editor is open | The queue only runs when the editor is `ready`: not compiling, importing, in play mode, or showing a modal dialog. `dotasset.py --status` shows the state. On macOS an editor in the background can be throttled by App Nap; bring it forward or disable App Nap for Unity |
-| Edit run returns 0 but nothing changed | It was a dry run. Add `-apply` |
-| `-apply=false` or `-apply=no` | A switch (`-apply`, `-overwrite`, `-buildonly` and the others) takes `=true/1/yes` (on) or `=false/0/no` (off). Anything else is refused |
-| A path with `..`, `./` or `assets/` in lower case | Refused with exit 2 before anything is written, in the dry run too, from the AssetList, `-from`, `-to` and a spec alike. The journal keeps paths exactly as `Assets/...` and could not undo it. Give the plain path |
-| A quote left open in `--args` | Refused with exit 2, the run never guesses where the value ends |
-| A quote inside a quoted value | Write `\"`. Right before a space or the end of `--args` it closes the value instead, so `-scandir="Assets\Art\"` works while `-x="a \" b"` ends at `a \` and is refused as an unclosed quote. Keep a literal quote away from a following space |
-| Editing an asset in a package from the registry or git | Refused, those packages are read-only (Unity restores them): every Edit and Migrate run fails that target with exit 1 and a "read-only" reason, in the dry run too. Embed the package (move it into `Packages/`) first |
-| Editing a material inside a model | Refused, it comes from the importer. Extract it, or remap it with `EditImporter` |
-| Writing `m_GameObject`, `m_Children`, `m_PrefabInstance` and similar | Refused, Unity maintains them. Use the hierarchy ops |
-| `apply` without the dash in `--args` |  Refused with exit 2 as a stray argument, it does not act as `-apply` |
-| `-aply` or another typo | Refused with exit 2 and the list of accepted arguments, the run does not fall back to a dry run silently |
-| Writing `mass` instead of `m_Mass` | A key without `m_` is retried with it, so `mass` finds `m_Mass`. The error lists the real names when neither exists |
-| Two GameObjects with the same name under one parent | Paths need `Name[0]`, `Name[1]`. Exports write the index whenever names repeat |
-| Setting a value on an object inside a prefab instance | Allowed: it becomes an override, exactly as in the Inspector. Deleting such an object is refused; delete the instance, edit the source prefab, or `UnpackPrefab` first |
-| Expecting an export to show the inside of a prefab instance | Instances export as `Source` plus `Overrides`, added and removed objects. Export the source prefab for its contents, or add `-expand` |
-| Comparing an export to defaults | Component properties are the delta from a fresh component of that type, materials leave out values at the shader default. `-full` exports everything |
-| Writing back a truncated array | Arrays longer than `-maxarray` (100) end with `{"$truncated": <total>}` and are refused on write. Re-export with a higher `-maxarray`, or use `ArrayOps` |
-| `EditScene` on a scene with unsaved changes in the editor | Refused, the run would mix your changes with the user's. Save or discard first |
-| `EditScene` while the editor shows an Untitled scene | Unity cannot open a second scene next to an Untitled one. Save it first |
-| `EditPrefab` on a prefab open in Prefab Mode with unsaved changes | Refused for the same reason |
-| `Unity changed <property> ... after the write` | `OnValidate` or a range check replaced the value. Nothing was saved. Write a value the object keeps |
-| Any run that writes (`EditMaterial`, `EditAsset`, `EditAnimatorController`, `EditAnimationClip`, `EditImporter`, `EditPrefab`, `RemapReference`, `ResaveAsset`, `DeleteAsset`, `MoveAsset`) on an asset with unsaved changes in the editor | That target fails with "has unsaved changes in the editor", the file is untouched and the user's changes stay in the editor. Ask the user to save (File > Save Project) or discard them, then run again |
-| Editing a model (`.fbx`) as a prefab | Refused, its hierarchy comes from the importer. Create a variant with `CreateAsset` `PrefabVariant`, or change the import with `EditImporter` |
-| `RemapScript`, `RenameField` or the fast pass of `AuditMissingReference` reports nothing | They read YAML. Project Settings > Editor > Asset Serialization Mode must be Force Text |
-| Renaming a C# field loses its data | Add `[FormerlySerializedAs("oldName")]`, then `ResaveAsset -dependson=Assets/Scripts/X.cs -apply`, then the attribute can go |
-| `MoveAsset` warns that a script mentions the path | GUIDs keep serialized references, not strings. Fix `Resources.Load` paths and hard-coded asset paths in code by hand |
-| `DeleteAsset` refuses | Something under `-scandir`, or a project setting, Build Settings, a Build Profile, Addressables or an AssetBundle name, still references it: the warnings list what. References from code are not seen. Fix those first, or add `-force`. A scene open with unsaved changes, or the prefab in Prefab Mode with unsaved changes, is refused even with `-force`: ask the user to save or discard first. `ResaveAsset` refuses those too |
-| `DeleteAsset` with the editor open | An asset that an open scene or Prefab Mode with unsaved changes uses is refused, `-force` too, and the reason names the scene or prefab. Ask the user to save or discard first. Without `-scandir` the check reads `Assets` and every embedded or local package. A `-scandir` you give replaces that, so keep the packages in it: `-scandir=Assets/Art,Packages/<name>` |
-| Treating exit code 3 as failure | 3 means the audit worked and found something. Through the Unity CLI an audit with issues fails the command (CLI exit 6), and the message carries `exit 3` and an `output` line per file written (the report and its fix spec), so read the message, not the CLI's code |
+| Starting Unity with `-batchmode` by hand while the editor is open | Always go through `dotasset.py`, it routes to the open editor |
+| Calling the wrapper right after opening the editor | It prints `waiting up to 300s` and waits for the queue. Let it wait |
+| The task waits forever while the editor is open | The queue runs only when the editor is `ready` (not compiling, importing, in play mode or showing a modal dialog), see `--status`. On macOS, App Nap can throttle a background editor |
+| Edit or Migrate run returns 0 but nothing changed | It was a dry run. Add `-apply` |
+| `-apply=false`, `-apply=no` | A switch takes `=true/1/yes` or `=false/0/no`, anything else is refused |
+| `apply` without the dash, `-aply` or another typo | Refused with exit 2, the run never falls back to a dry run silently |
+| A path with `..`, `./` or `assets/` in lower case | Refused with exit 2 before anything is written. Give the plain `Assets/...` path |
+| Quotes in `--args` | An unclosed quote is refused. Inside a quoted value write `\"`, but right before a space or the end of `--args` it closes the value (so `-scandir="Assets\Art\"` works) |
+| Editing an asset in a package from the registry or git | Refused as read-only, in the dry run too. Embed the package (move it into `Packages/`) first |
+| Editing a material inside a model, or a model as a prefab | Refused, the importer owns them. See [EditMaterial](Edit.md#editmaterial), or use `EditImporter` or a `PrefabVariant` |
+| Writing `m_GameObject`, `m_Children` and similar | Refused, use the [hierarchy ops](Edit.md#hierarchy-ops) |
+| Writing `mass` instead of `m_Mass` | Works, a key without `m_` is retried with it. A wrong name fails with the real names |
+| Two GameObjects with the same name under one parent | Paths need `Name[0]`, `Name[1]`, see [Paths](Export.md#paths) |
+| Changing an object inside a prefab instance | A value becomes an override. Deleting is refused: delete the instance, edit the source prefab, or `UnpackPrefab` first |
+| An export does not show the inside of a prefab instance | Export the source prefab, or add `-expand` |
+| An export lists few properties | It is the delta from a fresh component or the shader default, `-full` exports everything |
+| Writing back a truncated array (`{"$truncated": <total>}`) | Refused. Export again with a higher `-maxarray` (default 100), or use [ArrayOps](Edit.md#arrayops) |
+| Unsaved changes in the editor (the asset, its scene or Prefab Mode), or an Untitled scene during `EditScene` | The target fails and the changes stay. Ask the user to save or discard them |
+| `Unity changed <property> ... after the write` | `OnValidate` or a range check replaced the value, nothing was saved. Write a value the object keeps |
+| `RemapScript`, `RenameField` or the fast pass of `AuditMissingReference` reports nothing | They read YAML: set Project Settings > Editor > Asset Serialization Mode to Force Text |
+| Renaming a C# field loses its data | See [Which one after a change](Migrate.md#which-one-after-a-change) |
+| `MoveAsset` warns that a script mentions the path | Fix `Resources.Load` strings and hard-coded paths by hand |
+| `DeleteAsset` refuses | The warnings list what still uses the asset. Fix that first, `-force` does not cover unsaved work. See [DeleteAsset](Migrate.md#deleteasset) |
+| Treating exit code 3 as failure | The audit worked and found something. [Through the Unity CLI](Unity-CLI-and-MCP.md#dotasset-run-through-the-cli) it fails the command, read the message |
 | Exports and reports in version control | `Library/` is ignored by Unity's default `.gitignore`. Copy what you need to keep |
-| Several headless calls at once | They take turns: a later call prints `another DotAsset headless run has the project, waiting` and starts when the one before ends. For many steps in a row, `--launch` the editor or `--serve` a headless host once instead, queued runs skip Unity's start-up |
-| `a headless DotAsset run (<Run>, Unity pid N) outlived the wrapper that started it` | A wrapper killed hard (not through its own timeout) left its headless Unity running. The next call waits up to `--timeout` for it to finish, then starts. If it is still running then, the call exits 2 naming the pid: wait longer, or end that Unity process and retry. Once it has ended, the next call (a run, `--launch` or `--serve`) puts back the scenes the editor reopens, which that Unity emptied on exit |
-| `another Unity holds the project (Temp/UnityLockfile) and it is not a DotAsset run` | A Unity that is neither an editor with DotAsset's queue nor a DotAsset headless run holds the project, for example an editor without the package. Close it and retry |
-| `--quit` after a run | `--quit` closes only an editor or host this caller started (`--launch`, `--serve`, same `--caller`). `--launch` exits 0 also when the editor was already open and says `--quit leaves it open`: that one is the user's. Do not add `--not-mine` without asking |
-| Finding the latest export by listing the folder | Read the path from the run's `Outputs` (`--json`). Only the newest 10 exports per asset and 20 reports per audit are kept, older ones are deleted unless written with `-outdir` or `-report` |
-| Showing the user a scene, or editing one in their open editor | `--open-scene <path>` opens it, refused while the user has unsaved changes. Its last line is `previously open: <paths>`, pass those back to `--open-scene` when done |
-| A headless run times out on a large project | The first headless start imports or refreshes the project and can take minutes. Raise `--timeout` (default 600 seconds), or keep the editor open so runs go to its queue |
-| The project does not compile | Headless runs cannot start; the wrapper prints the `error CS` lines from the Unity log. The editor route waits in `compiling` |
+| Finding the latest export by listing the folder | Read the path from `Outputs` (`--json`). Only the newest 10 exports per asset and 20 reports per audit are kept, except those written with `-outdir` or `-report` |
+| Several headless calls at once | They take turns (`another DotAsset headless run has the project, waiting`). For many runs, `--launch` or `--serve` once |
+| `a headless DotAsset run (<Run>, Unity pid N) outlived the wrapper that started it` | The next call waits up to `--timeout`, then exits 2 naming the pid: wait longer, or end that Unity process and retry. Once it has ended, the next call puts back the scenes it emptied |
+| `another Unity holds the project (Temp/UnityLockfile) and it is not a DotAsset run` | For example an editor without the package. Close it and retry |
+| `--quit` after a run, or `--open-scene` in the user's editor | `--quit` closes only what this caller started, ask before `--not-mine`. `--open-scene` prints `previously open: <paths>`, pass them back when done |
+| A headless run times out or cannot start | A first start imports the project: raise `--timeout` or keep an editor open. A project that does not compile cannot run headless, the wrapper prints the `error CS` lines |

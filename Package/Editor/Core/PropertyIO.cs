@@ -325,8 +325,12 @@ namespace DotAsset
         }
 
         // [{"Property": "items", "Insert": 2, "Value": {...}}, {"Property": "items", "Append": {...}}, {"Property": "items", "Remove": 3}]
+        // Adds to written what has to hold after the write: how long each array is and the values the ops gave.
         static void ApplyArrayOps(SerializedObject so, JArray ops, List<string> written, WriteContext wc)
         {
+            // Array path -> what each entry was given, null for one that was there. Kept in step with the array, a later
+            // op moves the entries behind its own.
+            var given = new Dictionary<string, List<JToken>>();
             foreach (JToken op in ops)
             {
                 string strays = Json.UnknownKeys(op, "Property", "Insert", "Value", "Append", "Remove");
@@ -362,8 +366,11 @@ namespace DotAsset
                     wc.Fail(array, "is not an array");
                     return;
                 }
-                // Compared after the write too, OnValidate can change what an entry holds or how many there are.
-                Remember(written, array);
+                List<JToken> entries;
+                if (!given.TryGetValue(array.propertyPath, out entries))
+                {
+                    given[array.propertyPath] = entries = new List<JToken>(new JToken[array.arraySize]);
+                }
                 if (Json.Has(op, "Remove"))
                 {
                     int index = Json.Int(op, "Remove", -1);
@@ -379,6 +386,7 @@ namespace DotAsset
                     {
                         array.DeleteArrayElementAtIndex(index);
                     }
+                    entries.RemoveAt(index);
                     continue;
                 }
                 int at;
@@ -423,6 +431,40 @@ namespace DotAsset
                 {
                     return;
                 }
+                entries.Insert(at, value);
+            }
+            foreach (var kv in given)
+            {
+                SerializedProperty array = so.FindProperty(kv.Key);
+                if (IsMap(array))
+                {
+                    Remember(written, array);
+                    continue;
+                }
+                written.Add(kv.Key + ".Array.size");
+                for (int i = 0; i < kv.Value.Count; i++)
+                {
+                    if (kv.Value[i] != null)
+                    {
+                        Given(array.GetArrayElementAtIndex(i), kv.Value[i], written);
+                    }
+                }
+            }
+        }
+
+        // The fields value names in prop. The others are OnValidate's to fill, an id for one.
+        static void Given(SerializedProperty prop, JToken value, List<string> written)
+        {
+            var fields = value as JObject;
+            if (fields == null || fields.Count == 0 || prop.propertyType != SerializedPropertyType.Generic || prop.isArray
+                || fields.Properties().Any(f => prop.FindPropertyRelative(f.Name) == null))
+            {
+                Remember(written, prop);
+                return;
+            }
+            foreach (var field in fields)
+            {
+                Given(prop.FindPropertyRelative(field.Key), field.Value, written);
             }
         }
     }

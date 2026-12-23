@@ -221,6 +221,30 @@ namespace DotAsset.Tests
             Assert.AreEqual(before, Text(data), lines);
         }
 
+        // OnValidate may fill in what the spec did not name, as an id. Only a value the spec asked for must hold.
+        [Test]
+        public void ArrayOpsLeaveWhatTheSpecDidNotNameToOnValidate()
+        {
+            string data = Folder + "/Ids.asset";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'ScriptableObject', 'Type': 'RunTestIds', 'Path': '" + data + @"', 'Properties': {}}]}"));
+            System.Func<string, string> ops = list => Spec(@"{'Targets': [{'AssetPath': '" + data + @"', 'ArrayOps': [" + list + "]}]}") + " -apply";
+            Ok("EditAsset", ops(@"{'Property': 'entries', 'Append': {'name': 'Sword', 'stats': {'cost': 5}}},
+                {'Property': 'entries', 'Append': {'id': 'axe', 'name': 'Axe'}},
+                {'Property': 'entries', 'Insert': 0, 'Value': {'name': 'Bow', 'id': 'bow', 'stats': {'cost': 7}}},
+                {'Property': 'entries', 'Remove': 2}"));
+            var ids = AssetDatabase.LoadAssetAtPath<RunTestIds>(data);
+            Assert.AreEqual("bow Bow 7 1 | id-Sword Sword 5 2", string.Join(" | ", ids.entries.Select(e => e.id + " " + e.name + " " + e.stats.cost + " " + e.stats.rank).ToArray()));
+
+            // What it asked for and did not get still fails, wherever later ops moved the entry.
+            string before = Text(data);
+            RunResult r = Run("EditAsset", ops(@"{'Property': 'entries', 'Append': {'name': 'Gem', 'id': 'gem', 'stats': {'cost': 5000}}},
+                {'Property': 'entries', 'Remove': 0}"));
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(1, r.ExitCode, lines);
+            StringAssert.Contains("entries.Array.data[1].stats.cost", lines);
+            Assert.AreEqual(before, Text(data), lines);
+        }
+
         // voc-2: URP validates a material as it is saved and copies _BaseColor into _Color, the run said nothing.
         [TestCase("EditMaterial")]
         [TestCase("CreateAsset")]
@@ -239,6 +263,9 @@ namespace DotAsset.Tests
             Assert.AreEqual(Color.white, AssetDatabase.LoadAssetAtPath<Material>(path).GetColor("_Color"), "URP kept _Color, nothing to warn about\n" + lines);
             Assert.IsTrue(r.Lines.Any(l => l.StartsWith("W ") && l.Contains("_Color")), lines);
             Assert.IsFalse(r.Lines.Any(l => l.StartsWith("W ") && l.Contains("_Smoothness")), lines);
+            Assert.IsNull(OpenWork.UnsavedIn(path), "the material is left unsaved, the next run would refuse it");
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            Assert.AreEqual(Color.white, AssetDatabase.LoadAssetAtPath<Material>(path).GetColor("_Color"), "the file holds another color than the editor had");
         }
 
         [Test]

@@ -18,7 +18,7 @@ A Unity project that agents work in without a Unity window. Run every command fr
 - While it is closed: `unity test --mode EditMode`, and
   `unity build --target StandaloneWindows64 --output Builds/Windows/Game.exe --no-tail`.
 - A task is done when the scripts compile, the tests pass and an export shows the change. Say so if one was not run.
-- A run warns `files written to disk were not imported`: `--quit`, then `--serve` again.
+- A run warns `files written to disk were not imported`: something holds unsaved work, and the warning names the file. `--quit`, then `--serve` again.
 
 ## Git
 

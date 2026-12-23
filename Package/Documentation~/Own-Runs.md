@@ -6,7 +6,16 @@ A run of your own does one job of your project, for example "multiply the health
 
 Put a run in an editor assembly of your project:
 
-- Any `Editor` folder without an `.asmdef`, for example `Assets/Editor/`, works as it is.
+- An `Editor` folder that is not below a folder with an `.asmdef`, for example `Assets/Editor/`, works as it is.
+- Below a folder with an `.asmdef`, `Editor` is only a name: its scripts belong to that assembly. [Game-Start.md](Game-Start.md) puts `Game.asmdef` into `Assets/Scripts`, so a run in `Assets/Scripts/Editor/` fails to compile with `CS0246` for `DotAsset`, and no run works until that is fixed. Give the folder its own `.asmdef`, such as `Assets/Scripts/Editor/Game.Editor.asmdef`:
+
+  ```json
+  {
+    "name": "Game.Editor",
+    "references": ["Game", "DotAsset.Editor"],
+    "includePlatforms": ["Editor"]
+  }
+  ```
 - In a folder with its own `.asmdef`, add a reference to `DotAsset.Editor` and set the platform to Editor only. If the `.asmdef` has Override References on, add `Newtonsoft.Json.dll` too.
 
 The types your run works on, such as your ScriptableObject classes, stay in runtime scripts, outside `Editor`.
@@ -45,7 +54,7 @@ Only Import runs write without `-apply`, and an Import run has to say so: overri
 
 ## Example: a type to work on
 
-Both runs below work on this ScriptableObject. It is a runtime script, `EnemyStats.cs`:
+The first two runs below work on this ScriptableObject. It is a runtime script, `EnemyStats.cs`:
 
 ```csharp
 using UnityEngine;
@@ -202,6 +211,99 @@ public sealed class EditEnemyStatsCommand : DotAssetCommand
 }
 ```
 
+## Example: a run that changes a prefab
+
+A prefab or a scene is changed through a session. A session holds one target, and nothing is written until its `Save`. `EditRigidbodyMassCommand.cs`, in an editor folder, takes its prefabs from the command line:
+
+```csharp
+using System.Collections.Generic;
+using System.Globalization;
+using DotAsset;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+// Multiplies the mass of every Rigidbody in the given prefabs. A dry run unless -apply is given.
+public sealed class EditRigidbodyMassCommand : DotAssetCommand
+{
+    public override string Summary
+    {
+        get { return "Multiplies the mass of every Rigidbody in the given prefabs by -multiply"; }
+    }
+
+    public override IEnumerable<string> Arguments
+    {
+        get { return new[] { "multiply" }; }
+    }
+
+    public override ExitCode Execute(RunContext ctx)
+    {
+        float factor;
+        if (!float.TryParse(ctx.Args.Get("multiply", ""), NumberStyles.Float, CultureInfo.InvariantCulture, out factor)
+            || ctx.Assets.Count == 0)
+        {
+            ctx.Log.Error("give prefab paths and -multiply=<number>, for example -multiply=1.5");
+            return ExitCode.Refused;
+        }
+        foreach (string path in ctx.Assets)
+        {
+            string error;
+            ctx.BeginTarget();
+            // The session loads a copy of the prefab. Leaving the using block without Save() drops every change.
+            using (PrefabSession session = PrefabSession.Open(path, out error))
+            {
+                if (session == null)
+                {
+                    ctx.FailTarget(path, error);
+                    continue;
+                }
+                var changes = new List<JObject>();
+                foreach (Rigidbody body in session.Root.GetComponentsInChildren<Rigidbody>(true))
+                {
+                    float before = body.mass;
+                    body.mass = before * factor;
+                    if (body.mass != before)
+                    {
+                        changes.Add(new JObject { ["Object"] = body.name, ["Property"] = "mass", ["Before"] = before, ["After"] = body.mass });
+                    }
+                }
+                if (changes.Count == 0)
+                {
+                    continue;
+                }
+                if (ctx.DryRun)
+                {
+                    ctx.PlanChanges(path, changes);
+                    continue;
+                }
+                // ReadyToSave says no when anything logged an error since BeginTarget. Save keeps the file in the journal.
+                if (!ctx.ReadyToSave(out error) || !session.Save(out error))
+                {
+                    ctx.FailTarget(path, error);
+                    continue;
+                }
+                ctx.WarnIfSavedWithErrors(path);
+                ctx.Log.Info("wrote " + path);
+            }
+        }
+        return ExitCode.Success;
+    }
+}
+```
+
+- `PrefabSession.Open` returns null, with the reason in `error`, for a missing file, a model, a prefab in a read-only package, and a prefab with unsaved changes (in Prefab Mode or edited in the Inspector).
+- `session.Root` is the root GameObject of a copy loaded out of sight. `Dispose` unloads it, so a dry run costs nothing and changes nothing.
+- `Save` returns false with the reason when the file was not written. It keeps the old file in the journal first, so you do not call `ctx.Keep`. It throws or fails in a dry run, so do not call it then.
+
+### The same with a scene
+
+`SceneSession.Open(path, ctx.RunName, out error)` takes the place of `PrefabSession.Open`, and `session.Scene.GetRootGameObjects()` the place of `session.Root`. The rest of the run stays. What differs:
+
+- A scene that is not open is opened for the run and closed again. Without `Save` the changes are gone.
+- A scene already open in the editor is changed in place. `Dispose` without `Save` takes back what Unity's undo recorded, so make every change through it: `Undo.RecordObject(obj, "...")` before you change an object, or `SerializedObject.ApplyModifiedProperties`, and `Undo.RegisterCreatedObjectUndo` for a new one. A change made without undo stays in the open scene, and the scene is not marked as changed.
+- `Open` refuses a scene with unsaved changes, and an open scene whose file another program changed (`... is open and was changed on disk`). `--open-scene <scene>` loads the disk version.
+- `Save` writes the scene at once. In an open editor the whole run is then one Ctrl+Z.
+- For an object of a prefab instance in a scene, Unity's documentation also asks for `PrefabUtility.RecordPrefabInstancePropertyModifications` after a change made in code.
+
 ## Calling them
 
 From the project folder (see [call templates](AI-Guide.md#call-templates) for the wrapper's options):
@@ -211,6 +313,7 @@ python dotasset.py --project . --list                                           
 python dotasset.py --project . EnemyStatsExport
 python dotasset.py --project . EditEnemyStats --args "-multiply=1.5"               # dry run, prints what would change
 python dotasset.py --project . EditEnemyStats --args "-multiply=1.5 -apply"        # writes
+python dotasset.py --project . EditRigidbodyMass Assets/Prefabs/Crate.prefab --args "-multiply=2"
 python dotasset.py --project . UndoRun --args "-run=last -apply"                   # puts it back
 ```
 
@@ -220,18 +323,20 @@ From 1.0.0 on, the names below follow the [stability rules](AI-Guide.md#stabilit
 
 | Class | Members |
 | --- | --- |
-| `DotAssetCommand` | `Name`, `Group`, `Summary`, `Arguments`, `TakesAssetList`, `WritesWithoutApply`, `Execute` |
-| `RunContext` | `RunName`, `Group`, `Assets`, `Args`, `Log`, `InEditor`, `Apply`, `DryRun`, `BeginTarget`, `TargetFailed`, `TargetError`, `FailTarget`, `Keep`, `BeforeSave`, `SaveFailed`, `PlanChanges`, `PlanFile`, `AddOutput`, `Progress` |
-| `RunArgs` | `Has`, `Get`, `GetInt`, `GetFloat`, `GetList` |
-| `RunLog` | `Info`, `Warn`, `Error` |
+| `DotAssetCommand` | `string Name`, `CommandGroup Group`, `string Summary`, `IEnumerable<string> Arguments`, `bool TakesAssetList`, `bool WritesWithoutApply`, `ExitCode Execute(RunContext ctx)` |
+| `RunContext` | `string RunName`, `CommandGroup Group`, `IReadOnlyList<string> Assets`, `RunArgs Args`, `RunLog Log`, `bool InEditor`, `bool Apply`, `bool DryRun`, `void BeginTarget()`, `bool TargetFailed()`, `string TargetError`, `void FailTarget(string target, string reason)`, `bool Keep(string target, string path, bool metaOnly = false)`, `bool ReadyToSave(out string error)`, `void BeforeSave(string path)`, `void BeforeSave(string path, params Object[] targets)`, `bool SaveFailed(string target)`, `void WarnIfSavedWithErrors(string target)`, `void PlanChanges(string target, List<JObject> changes)`, `void PlanFile(string action, string path, string detail)`, `void AddOutput(string absolutePath)`, `void Progress(int done, int total, string label)` |
+| `PrefabSession` | `static PrefabSession Open(string path, out string error)`, `GameObject Root`, `string Path`, `bool Save(out string error)`, `void Dispose()` |
+| `SceneSession` | `static SceneSession Open(string path, string label, out string error)`, `Scene Scene`, `bool Save(out string error)`, `void Dispose()` |
+| `RunArgs` | `bool Has(string key)`, `string Get(string key, string fallback = null)`, `int GetInt(string key, int fallback)`, `float GetFloat(string key, float fallback)`, `List<string> GetList(string key)` |
+| `RunLog` | `void Info(string message)`, `void Warn(string message)`, `void Error(string message)` |
 | `ExitCode` | `Success`, `Failed`, `Refused`, `IssuesFound` |
 | `CommandGroup` | `Export`, `Import`, `Edit`, `Migrate`, `Audit` |
-| `RunJournal` | `Keep` |
-| `DotAssetPaths` | `ReplaceText` |
+| `RunJournal` | `static void Keep(string path)` |
+| `DotAssetPaths` | `static void ReplaceText(string path, string text)` |
+
+`Object` is `UnityEngine.Object`, `JObject` is Newtonsoft's. Both types are part of the promise.
 
 **Not promised**, although public:
 
 - Members of these classes that are not in the table. They are for the code that starts a run and reads its result, for example the lists `Outputs`, `FailedTargets` and `Plan` of `RunContext`, its plan counters, `RunArgs.Parse` and `ExitCode.Unknown` (only the wrapper returns it).
-- Every other public class. It may change in any release.
-
-**Not decided yet:** `PrefabSession`, `SceneSession`, `AssetSnapshot`, and `ReadyToSave`, `Saved` and `WarnIfSavedWithErrors` of `RunContext`. A run may use them, but they can change in any release until this page says otherwise.
+- Every other public class, `AssetSnapshot` among them, and `RunContext.Saved`. They may change in any release.

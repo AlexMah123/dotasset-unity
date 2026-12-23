@@ -1960,7 +1960,8 @@ class OwnRunsPage(unittest.TestCase):
         page = read(os.path.join(PACKAGE, "Documentation~", "Own-Runs.md"))
         tests = os.path.join(ROOT, "tests", "editmode", "package")
         files = [("Runtime", "EnemyStats.cs"), ("OwnRuns", "EnemyStatsExportCommand.cs"),
-                 ("OwnRuns", "EditEnemyStatsCommand.cs")]
+                 ("OwnRuns", "EditEnemyStatsCommand.cs"),
+                 ("OwnRuns", "EditRigidbodyMassCommand.cs")]
         self.assertEqual(re.findall(r"^```csharp\n(.*?)^```$", page, re.M | re.S),
                          [read(os.path.join(tests, *f)) for f in files])
 

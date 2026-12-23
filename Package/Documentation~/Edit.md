@@ -77,6 +77,8 @@ Same spec and ops, `AssetPath` a `.unity`.
 
 A missing `Parent` in `AddGameObject` / `AddPrefabInstance` / `Reparent` means a scene root.
 
+The diff of a saved scene with a canvas can show more than the plan. Unity computes the RectTransform of a root canvas from the screen, and writes zeros for its scale, anchors, size and pivot when it saves the scene. It sets them again when it loads the scene. A second save changes nothing more.
+
 ## Hierarchy ops
 
 Shared by `EditPrefab`, `EditScene` and `CreateAsset`. `Path` and `Parent` are [GameObject paths](Export.md#paths). The first failing op stops the target. Every op, `Components` entry, condition and blend tree child is checked against the keys listed here. An unknown op, op key or `Components` key refuses the whole run (exit 2) before any target is touched. An unknown key in a condition or blend tree child fails that target (exit 1). A key that should hold a number but holds something else fails its op, it is never skipped.

@@ -262,6 +262,9 @@ namespace DotAsset.Tests
                     AssetDatabase.AddObjectToAsset(config, path);
                     AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadMainAssetAtPath(path));
                     break;
+                case "Prefabs/Crate.prefab":
+                    Prefab(new GameObject("Crate"), path);
+                    break;
                 case "Prefabs/Gun.prefab":
                     var gun = new GameObject("Gun", typeof(Gun));
                     Prefab(gun, path);

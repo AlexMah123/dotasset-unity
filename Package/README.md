@@ -8,4 +8,6 @@ With nobody at the machine, `dotasset.py --launch` opens the project in the edit
 
 With `com.unity.pipeline` 0.9 or later installed, the Unity CLI reaches the same runs: `unity command dotasset run --name <RunName> --args "..."`.
 
+The wrapper needs Python 3.8+. For an agent: copy `Documentation~/SKILL.md` to `.claude/skills/dotasset/`, or run `dotasset.py --mcp` as an MCP server.
+
 Documentation: `Documentation~/AI-Guide.md` in this package.

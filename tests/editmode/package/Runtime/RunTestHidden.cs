@@ -25,6 +25,9 @@ namespace DotAsset.Tests
         public AnimationCurve curve = new AnimationCurve();
         public RunTestLevel1 deep = new RunTestLevel1();
         [SerializeReference] public RunTestLink chain;
+        [SerializeReference] public RunTestEffect effect;
+        [SerializeReference] public RunTestEffect[] effects = new RunTestEffect[0];
+        public RunTestSlot[] slots = new RunTestSlot[0];
 
         // What an OnValidate does to a value out of range.
         public void Limit()
@@ -34,6 +37,13 @@ namespace DotAsset.Tests
                 numbers[i] = Math.Min(numbers[i], 1000);
             }
         }
+    }
+
+    [Serializable]
+    public class RunTestSlot
+    {
+        public int cost;
+        [SerializeReference] public RunTestEffect effect;
     }
 
     [Serializable]

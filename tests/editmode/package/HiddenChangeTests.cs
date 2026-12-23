@@ -183,6 +183,48 @@ namespace DotAsset.Tests
             Assert.AreEqual(50, (int)change["After"]);
         }
 
+        // Unity's own comparison finds no difference between two [SerializeReference] values when only their class differs,
+        // nor between structs and lists that hold them.
+        [TestCase("EditPrefab")]
+        [TestCase("EditScene")]
+        [TestCase("EditAsset")]
+        public void AnotherClassWithTheSameValues(string run)
+        {
+            string asset = NewTarget(run);
+            // What the spec sets, where the export then shows the class, and the class.
+            foreach (string[] step in new[]
+            {
+                new[] { "data.effect", "{'$type': 'RunTestBurn'}", "effect", "RunTestBurn" },
+                new[] { "data.effect", "{'$type': 'RunTestFreeze'}", "effect", "RunTestFreeze" },
+                new[] { "data.effect", "{'$type': 'RunTestBurn', 'x': 3}", "effect", "RunTestBurn" },
+                new[] { "data.effect", "{'$type': 'RunTestFreeze', 'x': 3}", "effect", "RunTestFreeze" },
+                new[] { "data.effect", "{'$type': 'RunTestBurn'}", "effect", "RunTestBurn" },
+                new[] { "data.effect", "null", "effect", null },
+                new[] { "data.effects", "[{'$type': 'RunTestBurn'}, {'$type': 'RunTestBurn'}]", "effects[1]", "RunTestBurn" },
+                new[] { "data.effects", "[{'$type': 'RunTestBurn'}, {'$type': 'RunTestFreeze'}]", "effects[1]", "RunTestFreeze" },
+                new[] { "data.effects[1]", "{'$type': 'RunTestBurn'}", "effects[1]", "RunTestBurn" },
+                new[] { "data.effects[1]", "null", "effects[1]", null },
+                new[] { "data.slots", "[{'cost': 1}, {'cost': 2, 'effect': {'$type': 'RunTestBurn'}}]", "slots[1].effect", "RunTestBurn" },
+                new[] { "data.slots", "[{'cost': 1}, {'cost': 2, 'effect': {'$type': 'RunTestFreeze'}}]", "slots[1].effect", "RunTestFreeze" },
+                new[] { "data.slots[0].effect", "{'$type': 'RunTestBurn'}", "slots[0].effect", "RunTestBurn" },
+            })
+            {
+                string set = step[0] + ": " + step[1];
+                JObject change = SavedOnce(run, asset, SetSpec(run, "'" + step[0] + "': " + step[1]));
+                Assert.IsFalse(JToken.DeepEquals(change["Before"], change["After"]), set + "\n" + change);
+                JToken value = ExportedData(run).SelectToken(step[2]);
+                Assert.IsNotNull(value, set);
+                Assert.AreEqual(step[3], value.Type == JTokenType.Null ? null : ((string)value["$type"]).Split('.').Last(), set);
+            }
+        }
+
+        static JToken ExportedData(string run)
+        {
+            JToken holder = run == "EditAsset" ? Export("AssetExport", Data, "-full")["Objects"].Single()
+                : Component(run == "EditScene" ? Export("SceneExport", Scene, "-full") : Export("PrefabExport", Rig, "-full"), "Rig", "RunTestHidden");
+            return holder["Properties"]["data"];
+        }
+
         // JToken.DeepEquals takes numbers this close for equal.
         [Test]
         public void AVerySmallNumber()

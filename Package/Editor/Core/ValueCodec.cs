@@ -305,7 +305,10 @@ namespace DotAsset
 
         static string FirstDifference(SerializedProperty a, SerializedProperty b, HashSet<long> seen)
         {
-            if (SerializedProperty.DataEquals(a, b))
+            // DataEquals leaves the class of a [SerializeReference] value out, here and in every struct and list around
+            // one. So where such a value can be, equal data is only a first answer and the walk goes on.
+            bool sameData = SerializedProperty.DataEquals(a, b);
+            if (sameData && !CanHoldManagedReference(a))
             {
                 return null;
             }
@@ -318,7 +321,8 @@ namespace DotAsset
                 case SerializedPropertyType.Generic:
                     break;
                 case SerializedPropertyType.ManagedReference:
-                    if (a.managedReferenceId != b.managedReferenceId || a.managedReferenceFullTypename != b.managedReferenceFullTypename)
+                    // With equal data another id alone is the same value, held by a new instance.
+                    if (a.managedReferenceFullTypename != b.managedReferenceFullTypename || (!sameData && a.managedReferenceId != b.managedReferenceId))
                     {
                         return a.propertyPath;
                     }
@@ -383,7 +387,21 @@ namespace DotAsset
                 inA = childA.Next(false) && childA.depth > a.depth;
                 inB = childB.Next(false) && childB.depth > b.depth;
             }
-            return any && inA == inB ? null : a.propertyPath;
+            return sameData || (any && inA == inB) ? null : a.propertyPath;
+        }
+
+        // False for a plain value and a list of plain values, so a long list of numbers is not walked.
+        static bool CanHoldManagedReference(SerializedProperty prop)
+        {
+            if (prop.isArray && prop.propertyType == SerializedPropertyType.Generic)
+            {
+                if (prop.arraySize == 0)
+                {
+                    return false;
+                }
+                prop = prop.GetArrayElementAtIndex(0);
+            }
+            return prop.propertyType == SerializedPropertyType.Generic || prop.propertyType == SerializedPropertyType.ManagedReference;
         }
 
         // JToken.DeepEquals takes numbers closer than about 2e-15 for equal, 0 and 1e-20 are two values here.

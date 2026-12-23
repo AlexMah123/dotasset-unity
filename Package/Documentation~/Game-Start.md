@@ -104,6 +104,8 @@ Both print nothing when they work. Read `.claude/skills/dotasset/SKILL.md` now: 
 
 ## 6. First run (60 s)
 
+`CLAUDE.md` tells every agent to add `--caller <your name>` to each `dotasset.py` call. Do that with every `dotasset.py` command on this page, which leaves it out to keep the lines short. The same caller then has to close what it started.
+
 ```bash
 python dotasset.py --list
 ```
@@ -147,8 +149,56 @@ python dotasset.py --quit
 
 1. `--serve` starts a Unity without a window that stays up. It ends with `the host is ready`.
 2. The second command prints `1`.
-3. The third prints `exit 0 AssetExport succeeded`. If it says `no asset at`, wait five seconds and repeat it. A warning about `LiberationSans.ttf` is expected here.
-4. `--quit` ends with `the project is free`. Do not skip it: it clears that warning.
+3. The third prints `exit 0 AssetExport succeeded`. If it says `no asset at`, wait five seconds and repeat it.
+4. `--quit` ends with `the project is free`.
+
+### Clean what the template brings (30 s, optional)
+
+`AuditMissingReference` and `AuditMaterial` find things in the untouched template: 9 scripts that do not exist in `DefaultVolumeProfile.asset`, 8 references to nothing in `PC_Renderer.asset` and `TMP Settings.asset`, and leftover values in two TextMeshPro materials. They are Unity's, not yours. Clean them once, and a later finding is about your game.
+
+Save this as `Specs/template.json`:
+
+```json
+{
+  "Targets": [
+    { "AssetPath": "Assets/Settings/PC_Renderer.asset",
+      "Properties": {
+        "probeVolumeResources.probeVolumeDebugShader": null,
+        "probeVolumeResources.probeVolumeFragmentationDebugShader": null,
+        "probeVolumeResources.probeVolumeOffsetDebugShader": null,
+        "probeVolumeResources.probeVolumeSamplingDebugShader": null,
+        "probeVolumeResources.probeSamplingDebugMesh": null,
+        "probeVolumeResources.probeSamplingDebugTexture": null,
+        "probeVolumeResources.probeVolumeBlendStatesCS": null
+      } },
+    { "AssetPath": "Assets/TextMesh Pro/Resources/TMP Settings.asset",
+      "Properties": { "m_defaultSpriteAsset": null } }
+  ]
+}
+```
+
+And this as `Specs/template-materials.json`:
+
+```json
+{
+  "Targets": [
+    { "AssetPath": "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Drop Shadow.mat",
+      "RemoveStaleProperties": true },
+    { "AssetPath": "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Outline.mat",
+      "RemoveStaleProperties": true }
+  ]
+}
+```
+
+```bash
+python dotasset.py RemoveMissingScripts Assets/Settings/DefaultVolumeProfile.asset --args "-apply" --agent
+python dotasset.py EditAsset --args "-spec=Specs/template.json -apply" --agent
+python dotasset.py EditMaterial --args "-spec=Specs/template-materials.json -apply" --agent
+python dotasset.py AuditMissingReference --agent
+python dotasset.py AuditMaterial --agent
+```
+
+Every one prints `exit 0`. An audit that finds something prints `exit 3`.
 
 ## 9. Controls
 
@@ -324,6 +374,68 @@ unity command test run --mode EditMode
 
 It lists three tests with `Passed` and exits 0. A failed test shows its message, and the exit code is 6.
 
+**PlayMode tests.** A PlayMode test plays the game. It needs an assembly of its own, without `includePlatforms`. `Assets/Tests/PlayMode/Game.PlayModeTests.asmdef`:
+
+```json
+{
+  "name": "Game.PlayModeTests",
+  "references": ["Game", "Unity.InputSystem", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}
+```
+
+A test can press keys for the player. Without a window the game never has the focus and drops the input, so the test changes two settings and puts them back. With only one of the two it fails. `Assets/Tests/PlayMode/PlayTests.cs`:
+
+```csharp
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+
+public class PlayTests
+{
+    [UnityTest]
+    public IEnumerator EscapeIsPause()
+    {
+        InputSettings settings = InputSystem.settings;
+        InputSettings.BackgroundBehavior background = settings.backgroundBehavior;
+        InputSettings.EditorInputBehaviorInPlayMode editor = settings.editorInputBehaviorInPlayMode;
+        settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+        settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        Keyboard keyboard = InputSystem.AddDevice<Keyboard>();
+        try
+        {
+            InputAction pause = InputSystem.actions.FindAction("Player/Pause");
+            pause.Enable();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            Assert.IsTrue(pause.IsPressed());
+        }
+        finally
+        {
+            InputSystem.RemoveDevice(keyboard);
+            settings.backgroundBehavior = background;
+            settings.editorInputBehaviorInPlayMode = editor;
+        }
+    }
+}
+```
+
+With Unity up, a PlayMode run has to be started and then asked for:
+
+```bash
+unity recompile
+unity command test run --mode PlayMode --async-tests
+unity command test status
+```
+
+The second command returns at once and prints a line starting with `operation:`. Without `--async-tests` it is refused. Repeat the third every few seconds: it prints `status: running`, then `status: completed` with the results. It exits 6 when a test failed. With Unity closed, `unity test --mode PlayMode` runs them in one command and exits 0, or 8 when one fails.
+
 **f. Put a word on the screen.** `Specs/label.json`:
 
 ```json
@@ -347,7 +459,7 @@ python dotasset.py EditScene --args "-spec=Specs/label.json -apply" --agent
 
 The dry run prints `plan: 4 changes in 1 target`, the second command `exit 0 EditScene succeeded`. Run the second one once only: after that the spec fails with `2 GameObjects are named 'Screen'`.
 
-After Unity has drawn text, runs warn again that `LiberationSans.ttf has unsaved changes`. Nothing is lost, but new files are not imported before a run while it lasts. To clear it, `--quit` and `--serve` again.
+When Unity draws letters for the first time, it writes them into `Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset`. So that file shows in `git status` while Unity is up, and goes back once Unity has quit. There is nothing to do about it.
 
 **g. Close Unity.** Building needs the project for itself:
 
@@ -424,6 +536,12 @@ The project is ready. Its `CLAUDE.md` holds the rules for the work that follows.
 
 "Open" means `python dotasset.py --serve`, which shows no window. An editor window works too.
 
+To read the failed tests from `test-results.xml`:
+
+```bash
+python -c "import xml.etree.ElementTree as E; [print(t.get('fullname'), t.findtext('failure/message')) for t in E.parse('test-results.xml').iter('test-case') if t.get('result') == 'Failed']"
+```
+
 ## Upgrade DotAsset
 
 1. Change the tag at the end of the `com.alexmah.dotasset` line in `Packages/manifest.json`.
@@ -437,8 +555,8 @@ The project is ready. Its `CLAUDE.md` holds the rules for the work that follows.
 | `is already open in a running Editor` | `python dotasset.py --quit`, then repeat the command |
 | `No Pipeline instance found` | No Unity is open. `python dotasset.py --serve`, then repeat |
 | `--quit` is refused, `was started by caller ...` | Somebody else started that Unity. If it was you, add the same `--caller` as for `--serve` |
-| `files written to disk were not imported before this run` | `--quit`, then `--serve`. If it names a file in `Assets/Settings`, do the second command of step 6 with Unity closed |
-| `type '...' not found, ... is on disk but Unity has not imported it` | The same as the line above, then repeat the run |
+| `files written to disk were not imported before this run` | Something holds unsaved work, and the warning names it. `--quit`, then `--serve`. If it names a file in `Assets/Settings`, do the second command of step 6 with Unity closed |
+| `... is on disk but Unity has not imported it` | `unity recompile`, then repeat the run. Do the same before `unity command dotasset run`, which imports nothing first |
 | `the scripts do not compile` | Fix the error it names, then `unity recompile` |
 | A licence or sign-in error | Stop and ask the owner |
 

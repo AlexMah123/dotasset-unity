@@ -1,0 +1,49 @@
+name: Bug report
+description: A run failed, or did something other than what the manual says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Remove private paths, project names and other details you do not want public from everything you paste.
+  - type: input
+    id: unity
+    attributes:
+      label: Unity version
+      placeholder: 6000.3.27f1
+    validations:
+      required: true
+  - type: input
+    id: dotasset
+    attributes:
+      label: DotAsset version
+      description: The version Window > Package Manager shows, or the tag in the git URL
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The whole command line, with the editor open or closed
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: Spec
+      description: The spec file, when the run takes one
+      render: json
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Run the command again with --json and paste what it prints. Use a dry run for a run that writes
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true

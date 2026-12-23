@@ -3,3 +3,5 @@ __pycache__/
 .DS_Store
 .claude/dashboard/
 .claude/review/
+.claude/worktrees/
+CLAUDE.local.md

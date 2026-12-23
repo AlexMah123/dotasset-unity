@@ -9,6 +9,7 @@ Run: python -m unittest discover -s tests -v
 import argparse
 import base64
 import importlib.util
+import glob
 import json
 import os
 import re
@@ -1888,6 +1889,17 @@ class PackageFiles(unittest.TestCase):
                     json.loads(body)
                 except ValueError:
                     json.loads("{" + body + "}")  # a fragment such as "ArrayOps": [...]
+
+
+class ProjectInstructions(unittest.TestCase):
+    def test_claude_md_names_real_paths(self):
+        # A <placeholder> stands for any name. Commands, comment marks and Library/ (made at run time) are no paths
+        text = re.sub(r"```.*?```", "", read(os.path.join(ROOT, ".claude", "CLAUDE.md")), flags=re.S)
+        paths = [t for t in re.findall(r"`([^`\n]+)`", text)
+                 if "/" in t and " " not in t and not t.startswith(("/", "?", "Library/"))]
+        self.assertGreater(len(paths), 5)
+        missing = [p for p in paths if not glob.glob(os.path.join(ROOT, *re.sub(r"<[^>]*>", "*", p).split("/")))]
+        self.assertEqual(missing, [])
 
 
 class InstalledWrapper(Base):

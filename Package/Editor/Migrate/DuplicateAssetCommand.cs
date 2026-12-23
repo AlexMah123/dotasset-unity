@@ -79,7 +79,11 @@ namespace DotAsset
                     continue;
                 }
                 ctx.BeginTarget();
-                RunJournal.Keep(copy.Value);
+                if (!ctx.Keep(label, copy.Value))
+                {
+                    CreateAssetCommand.RemoveCreatedFolders(ctx);
+                    continue;
+                }
                 if (!AssetDatabase.CopyAsset(copy.Key, copy.Value))
                 {
                     CreateAssetCommand.RemoveCreatedFolders(ctx);

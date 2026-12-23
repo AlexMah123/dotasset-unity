@@ -321,7 +321,10 @@ namespace DotAsset
                     return true;
                 }
             }
-            RunJournal.Keep(path);
+            if (!RunContext.TryKeep(path, out error))
+            {
+                return false;
+            }
             string guid = AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
             if (string.IsNullOrEmpty(guid))
             {
@@ -398,7 +401,11 @@ namespace DotAsset
                 Object.DestroyImmediate(instance);
                 return false;
             }
-            RunJournal.Keep(path);
+            if (!RunContext.TryKeep(path, out error))
+            {
+                Object.DestroyImmediate(instance);
+                return false;
+            }
             AssetDatabase.CreateAsset(instance, path);
             // Saved now for the same reason as a new material.
             return SaveNew(ctx, instance, path, out error);
@@ -440,7 +447,11 @@ namespace DotAsset
                 Object.DestroyImmediate(mat);
                 return false;
             }
-            RunJournal.Keep(path);
+            if (!RunContext.TryKeep(path, out error))
+            {
+                Object.DestroyImmediate(mat);
+                return false;
+            }
             AssetDatabase.CreateAsset(mat, path);
             // Unity 6.6 can leave the new material marked dirty, which later writing runs take as unsaved work.
             return SaveNew(ctx, mat, path, out error);
@@ -535,7 +546,10 @@ namespace DotAsset
             bool success;
             try
             {
-                RunJournal.Keep(path);
+                if (!RunContext.TryKeep(path, out error))
+                {
+                    return false;
+                }
                 PrefabUtility.SaveAsPrefabAsset(root, path, out success);
             }
             catch (Exception e)
@@ -594,7 +608,10 @@ namespace DotAsset
             {
                 return false;
             }
-            RunJournal.Keep(path);
+            if (!RunContext.TryKeep(path, out error))
+            {
+                return false;
+            }
             AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(path);
             if (controller == null)
             {
@@ -662,7 +679,11 @@ namespace DotAsset
                 Object.DestroyImmediate(clip);
                 return false;
             }
-            RunJournal.Keep(path);
+            if (!RunContext.TryKeep(path, out error))
+            {
+                Object.DestroyImmediate(clip);
+                return false;
+            }
             AssetDatabase.CreateAsset(clip, path);
             return SaveNew(ctx, clip, path, out error);
         }
@@ -720,21 +741,23 @@ namespace DotAsset
                 {
                     return false;
                 }
-                RunJournal.Keep(path);
+                // Both kept before the save: an entry that fails leaves no scene behind.
+                bool list = addToBuild && !EditorBuildSettings.scenes.Any(s => s.path == path);
+                if (!RunContext.TryKeep(path, out error)
+                    || (list && !RunContext.TryKeep(RunJournal.BuildScenePrefix + DotAssetPaths.Normalize(path), out error)))
+                {
+                    return false;
+                }
                 if (!EditorSceneManager.SaveScene(scene, path))
                 {
                     error = "Unity refused to save " + path;
                     return false;
                 }
-                if (addToBuild)
+                if (list)
                 {
-                    var list = EditorBuildSettings.scenes.ToList();
-                    if (!list.Any(s => s.path == path))
-                    {
-                        RunJournal.KeepBuildScene(path);
-                        list.Add(new EditorBuildSettingsScene(path, true));
-                        EditorBuildSettings.scenes = list.ToArray();
-                    }
+                    var scenes = EditorBuildSettings.scenes.ToList();
+                    scenes.Add(new EditorBuildSettingsScene(path, true));
+                    EditorBuildSettings.scenes = scenes.ToArray();
                 }
                 return true;
             }

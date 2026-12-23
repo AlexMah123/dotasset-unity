@@ -80,7 +80,10 @@ namespace DotAsset
             try
             {
                 // Throws on cyclic nesting and on immutable folders, which a dry run never reaches.
-                RunJournal.Keep(Path);
+                if (!RunContext.TryKeep(Path, out error))
+                {
+                    return false;
+                }
                 PrefabUtility.SaveAsPrefabAsset(Root, Path, out success);
             }
             catch (Exception e)
@@ -185,7 +188,10 @@ namespace DotAsset
         public bool Save(out string error)
         {
             error = null;
-            RunJournal.Keep(Scene.path);
+            if (!RunContext.TryKeep(Scene.path, out error))
+            {
+                return false;
+            }
             if (!EditorSceneManager.SaveScene(Scene))
             {
                 error = "Unity refused to save " + Scene.path;

@@ -133,8 +133,11 @@ namespace DotAsset
                     continue;
                 }
                 ctx.BeginTarget();
-                RunJournal.Keep(from);
-                RunJournal.Keep(to);
+                if (!ctx.Keep(label, from) || !ctx.Keep(label, to))
+                {
+                    CreateAssetCommand.RemoveCreatedFolders(ctx);
+                    continue;
+                }
                 string result = AssetDatabase.MoveAsset(from, to);
                 if (!string.IsNullOrEmpty(result))
                 {

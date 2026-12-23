@@ -115,7 +115,10 @@ namespace DotAsset
                         continue;
                     }
                     EditorUtility.SetDirty(controller);
-                    RunJournal.Keep(AssetDatabase.GetAssetPath(controller));
+                    if (!ctx.Keep(path, AssetDatabase.GetAssetPath(controller)))
+                    {
+                        continue;
+                    }
                     ctx.BeforeSave(AssetDatabase.GetAssetPath(controller), controller);
                     AssetDatabase.SaveAssetIfDirty(controller);
                     if (ctx.SaveFailed(path))

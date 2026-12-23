@@ -191,7 +191,10 @@ namespace DotAsset
                     return true;
                 }
                 EditorUtility.SetDirty(importer);
-                RunJournal.KeepMeta(importer.assetPath);
+                if (!ctx.Keep(path, importer.assetPath, true))
+                {
+                    return false;
+                }
                 ctx.BeforeSave(importer.assetPath + ".meta");
                 importer.SaveAndReimport();
                 if (ctx.SaveFailed(path))

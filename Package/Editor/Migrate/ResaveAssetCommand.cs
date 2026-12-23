@@ -122,16 +122,11 @@ namespace DotAsset
             var options = metaOnly ? ForceReserializeAssetsOptions.ReserializeMetadata : ForceReserializeAssetsOptions.ReserializeAssetsAndMetadata;
             // Kept before the reserialize, not left to the save hook. An imported file (texture, model, audio) is only
             // read, its resave writes the .meta alone, so the journal copies just that.
-            foreach (string path in list)
+            list.RemoveAll(p => !ctx.Keep(p, p, metaOnly || IsForeign(p)));
+            if (list.Count == 0)
             {
-                if (metaOnly || IsForeign(path))
-                {
-                    RunJournal.KeepMeta(path);
-                }
-                else
-                {
-                    RunJournal.Keep(path);
-                }
+                // An empty list must not reach Unity.
+                return ExitCode.Failed;
             }
             var before = list.ToDictionary(p => p, WriteTimes);
             int errors = ctx.Log.ErrorMessages.Count;

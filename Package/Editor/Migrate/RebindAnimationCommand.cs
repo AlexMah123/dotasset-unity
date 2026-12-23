@@ -270,7 +270,10 @@ namespace DotAsset
                     {
                         EditorUtility.SetDirty(c.Clip);
                     }
-                    RunJournal.Keep(path);
+                    if (!ctx.Keep(path, path))
+                    {
+                        continue;
+                    }
                     ctx.BeforeSave(path, changes.Select(c => (UnityEngine.Object)c.Clip).ToArray());
                     // Saves the whole file, the sub-asset clips of a controller or timeline with it.
                     AssetDatabase.SaveAssetIfDirty(changes[0].Clip);

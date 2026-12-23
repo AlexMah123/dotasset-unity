@@ -143,7 +143,10 @@ namespace DotAsset
                         continue;
                     }
                     EditorUtility.SetDirty(clip);
-                    RunJournal.Keep(path);
+                    if (!ctx.Keep(label, path))
+                    {
+                        continue;
+                    }
                     ctx.BeforeSave(path, clip);
                     // Saves the whole file, a clip inside a controller or timeline included.
                     AssetDatabase.SaveAssetIfDirty(clip);

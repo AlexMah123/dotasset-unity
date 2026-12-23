@@ -167,7 +167,10 @@ namespace DotAsset
                     ctx.PlanFile("delete", path, inside.Count > 1 ? inside.Count + " assets" : null);
                     continue;
                 }
-                RunJournal.Keep(path);
+                if (!ctx.Keep(path, path))
+                {
+                    continue;
+                }
                 bool ok = ctx.Args.Has("permanent") ? AssetDatabase.DeleteAsset(path) : AssetDatabase.MoveAssetToTrash(path);
                 if (!ok)
                 {

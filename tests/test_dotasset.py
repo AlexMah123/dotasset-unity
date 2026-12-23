@@ -1809,6 +1809,17 @@ class PackageFiles(unittest.TestCase):
                         found[os.path.relpath(path, editor).replace(os.sep, "/")] = n
         self.assertEqual(found, {k: v[0] for k, v in self.FILE_WRITES.items()})
 
+    def test_a_run_keeps_a_target_through_the_context(self):
+        """keep-fail: a bare RunJournal.Keep throws when the journal cannot copy the file and ends the whole run as
+        unhandled. Runs, and what they write through, use RunContext.Keep or TryKeep, which fail the one target."""
+        editor = os.path.join(PACKAGE, "Editor")
+        paths = [os.path.join(editor, "Core", n) for n in ("EditSessions.cs", "YamlRewrite.cs")]
+        for group in ("Edit", "Migrate", "Import"):
+            paths += [os.path.join(editor, group, n) for n in os.listdir(os.path.join(editor, group)) if n.endswith(".cs")]
+        bare = [os.path.basename(p) for p in paths
+                if re.search(r"\bRunJournal\.Keep\w*\(", "\n".join(line.split("//")[0] for line in read(p).splitlines()))]
+        self.assertEqual(bare, [])
+
     def test_every_save_is_checked(self):
         """r9-1: SaveAssetIfDirty returns nothing, a write that never happened shows only in RunContext.Saved. Every call
         has a BeforeSave before it and a Saved or SaveFailed after it, in the same method."""

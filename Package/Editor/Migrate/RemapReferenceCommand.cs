@@ -396,7 +396,10 @@ namespace DotAsset
                     }
                     // The remap lives in the .meta. When Unity could not write it (another program holds it), the
                     // snapshot puts the importer back and the model is imported again with what the .meta still holds.
-                    RunJournal.KeepMeta(path);
+                    if (!RunContext.TryKeep(path, out error, true))
+                    {
+                        return false;
+                    }
                     ctx.BeforeSave(path + ".meta");
                     importer.SaveAndReimport();
                     if (!ctx.Saved(out error))
@@ -451,7 +454,10 @@ namespace DotAsset
                 {
                     EditorUtility.SetDirty(o);
                 }
-                RunJournal.Keep(path);
+                if (!RunContext.TryKeep(path, out error))
+                {
+                    return false;
+                }
                 ctx.BeforeSave(path, assetObjects);
                 AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadMainAssetAtPath(path));
                 if (!ctx.Saved(out error))

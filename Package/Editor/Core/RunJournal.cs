@@ -174,6 +174,20 @@ namespace DotAsset
         // The length of journal.log after the last entry that was written whole.
         long logLength;
 
+        // What the Keeps and project text writes of this run may wait for held files, together.
+        readonly DotAssetPaths.HeldWait heldWait = new DotAssetPaths.HeldWait();
+
+        // The wait of the run executing now for a write to path, null outside a run and for files under Library/.
+        internal static DotAssetPaths.HeldWait WaitFor(string path)
+        {
+            if (Current == null)
+            {
+                return null;
+            }
+            string rel = DotAssetPaths.ToProjectRelative(DotAssetPaths.Absolute(path));
+            return UnderRoots(rel) ? Current.heldWait : null;
+        }
+
         public RunJournal(string runName)
         {
             this.runName = runName;
@@ -442,7 +456,7 @@ namespace DotAsset
                 staged.Add(entry);
                 Directory.CreateDirectory(Dir);
                 string file = DotAssetPaths.Combine(Dir, entry.Backup);
-                DotAssetPaths.RetryWhileHeld(() => File.WriteAllText(file, SceneList().ToString(Newtonsoft.Json.Formatting.None)), null);
+                DotAssetPaths.RetryWhileHeld(() => File.WriteAllText(file, SceneList().ToString(Newtonsoft.Json.Formatting.None)), null, heldWait);
             });
         }
 
@@ -525,7 +539,7 @@ namespace DotAsset
                         throw;
                     }
                 }
-            }, null);
+            }, null, heldWait);
             logLength += bytes.Length;
         }
 
@@ -622,7 +636,7 @@ namespace DotAsset
         void CopyIn(string abs, string name)
         {
             Directory.CreateDirectory(Dir);
-            DotAssetPaths.RetryWhileHeld(() => File.Copy(abs, DotAssetPaths.Combine(Dir, name), true), null);
+            DotAssetPaths.RetryWhileHeld(() => File.Copy(abs, DotAssetPaths.Combine(Dir, name), true), null, heldWait);
         }
 
         bool CopyMeta(string abs, string name)

@@ -168,6 +168,43 @@ namespace DotAsset
             Log.Error(RunName + " failed for " + target + ". Reason: " + reason);
         }
 
+        // Keeps path in the journal before target is written (metaOnly for import settings). False, with the target
+        // failed, when the journal cannot copy the file: it must not be written then.
+        public bool Keep(string target, string path, bool metaOnly = false)
+        {
+            string error;
+            if (TryKeep(path, out error, metaOnly))
+            {
+                return true;
+            }
+            FailTarget(target, error);
+            return false;
+        }
+
+        // The same for a caller that fails the target itself. Only the journal's copy failure is caught, a refused
+        // write stays an exception.
+        internal static bool TryKeep(string path, out string error, bool metaOnly = false)
+        {
+            error = null;
+            try
+            {
+                if (metaOnly)
+                {
+                    RunJournal.KeepMeta(path);
+                }
+                else
+                {
+                    RunJournal.Keep(path);
+                }
+                return true;
+            }
+            catch (IOException e)
+            {
+                error = e.Message;
+                return false;
+            }
+        }
+
         // Records the property changes a dry run would make to target. Does nothing when the run writes.
         public void PlanChanges(string target, List<JObject> changes)
         {

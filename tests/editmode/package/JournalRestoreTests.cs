@@ -379,6 +379,158 @@ namespace DotAsset.Tests
             Assert.AreEqual(before, Read(a));
         }
 
+        // keep-fail: a file the journal cannot copy fails its target, the targets after it are still written.
+        [Test]
+        public void EditMaterialFailsOnlyTheHeldTargetAndUndoRestoresTheRest()
+        {
+            string a = Material("A");
+            string b = Material("B");
+            string c = Material("C");
+            string spec = Path.Combine(Path.GetTempPath(), "DotAssetRestore" + System.Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(spec, "{\"Targets\": [" + string.Join(", ", new[] { a, b, c }
+                .Select(p => "{\"AssetPath\": \"" + p + "\", \"RenderQueue\": 2470}").ToArray()) + "]}");
+            string[] before = { Read(a), Read(b), Read(c) };
+            try
+            {
+                RunResult edit = RunHolding(b, "EditMaterial", new string[0], "-spec=\"" + spec + "\" -apply -atomic=false");
+                AssertOnlyFailed(edit, b);
+                Assert.AreNotEqual(before[0], Read(a), "A was not written");
+                Assert.AreEqual(before[1], Read(b), "the held file was written");
+                Assert.AreNotEqual(before[2], Read(c), "C was not tried");
+                Undo(edit);
+            }
+            finally
+            {
+                File.Delete(spec);
+            }
+            CollectionAssert.AreEqual(before, new[] { Read(a), Read(b), Read(c) });
+        }
+
+        [Test]
+        public void DeleteAssetFailsOnlyTheHeldTargetAndUndoRestoresTheRest()
+        {
+            string a = Material("A");
+            string b = Material("B");
+            string c = Material("C");
+            RunResult delete = RunHolding(b, "DeleteAsset", new[] { a, b, c }, "-scandir=" + Folder + " -permanent -apply -atomic=false");
+            AssertOnlyFailed(delete, b);
+            Assert.IsFalse(File.Exists(DotAssetPaths.Absolute(a)), "A was not deleted");
+            Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(b)), "the held file was deleted");
+            Assert.IsFalse(File.Exists(DotAssetPaths.Absolute(c)), "C was not tried");
+            Undo(delete);
+            Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(a)) && File.Exists(DotAssetPaths.Absolute(c)));
+        }
+
+        [Test]
+        public void ResaveAssetFailsOnlyTheHeldTarget()
+        {
+            string a = Material("A");
+            string b = Material("B");
+            string c = Material("C");
+            RunResult resave = RunHolding(b, "ResaveAsset", new[] { a, b, c }, "-apply -atomic=false");
+            AssertOnlyFailed(resave, b);
+            StringAssert.Contains("resaved 2 asset(s)", string.Join("\n", resave.Lines.ToArray()));
+        }
+
+        // A new file has nothing to copy, so here the journal's own log is what cannot be written.
+        [Test]
+        public void CreateAssetFailsTheTargetsItsJournalCannotTake()
+        {
+            string first = Text("First.txt", "first");
+            string one = Folder + "/One.mat";
+            string two = Folder + "/Two.mat";
+            string spec = Path.Combine(Path.GetTempPath(), "DotAssetRestore" + System.Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(spec, "{\"Assets\": [{\"Kind\": \"Material\", \"Path\": \"" + one + "\"}, {\"Kind\": \"Material\", \"Path\": \"" + two + "\"}]}");
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            var ctx = new RunContext
+            {
+                RunName = "CreateAsset",
+                Group = CommandGroup.Import,
+                Assets = new List<string>(),
+                Args = RunArgs.Parse("-spec=\"" + spec.Replace('\\', '/') + "\""),
+                Log = new RunLog("JournalRestoreTests", false),
+            };
+            ExitCode code = ExitCode.Success;
+            try
+            {
+                WithJournal((journal, dir) =>
+                {
+                    RunJournal.Keep(first);
+                    using (new FileStream(DotAssetPaths.Combine(dir, "journal.log"), FileMode.Open, FileAccess.Read, FileShare.None))
+                    {
+                        code = new CreateAssetCommand().Execute(ctx);
+                    }
+                });
+            }
+            finally
+            {
+                File.Delete(spec);
+            }
+            Assert.AreEqual(ExitCode.Failed, code);
+            CollectionAssert.AreEqual(new[] { one, two }, ctx.FailedTargets);
+            Assert.IsFalse(File.Exists(DotAssetPaths.Absolute(one)) || File.Exists(DotAssetPaths.Absolute(two)), "a file in no journal was created");
+        }
+
+        // Five held files waited 2 s each, a run waits about 5 s in all.
+        [Test]
+        public void HeldFilesShareOneWaitPerRun()
+        {
+            string[] files = Enumerable.Range(1, 5).Select(i => Text("Held" + i + ".txt", "x")).ToArray();
+            string other = Text("Other.txt", "x");
+            var keeps = new System.Diagnostics.Stopwatch();
+            var replace = new System.Diagnostics.Stopwatch();
+            List<FileStream> held = files.Concat(new[] { other }).Select(Hold).ToList();
+            try
+            {
+                WithJournal((journal, dir) =>
+                {
+                    keeps.Start();
+                    foreach (string file in files)
+                    {
+                        Assert.Throws<IOException>(() => RunJournal.Keep(file));
+                    }
+                    keeps.Stop();
+                    replace.Start();
+                    Assert.Throws<IOException>(() => DotAssetPaths.ReplaceText(DotAssetPaths.Absolute(other), "y"));
+                    replace.Stop();
+                });
+            }
+            finally
+            {
+                held.ForEach(f => f.Dispose());
+            }
+            Assert.Less(keeps.Elapsed.TotalSeconds, 8, "Keep");
+            Assert.Less(replace.Elapsed.TotalSeconds, 1, "ReplaceText after the wait ran out");
+        }
+
+        static RunResult RunHolding(string held, string run, string[] assets, string args)
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            using (Hold(held))
+            {
+                return RunDispatcher.Run(run, assets, args, false);
+            }
+        }
+
+        static void AssertOnlyFailed(RunResult r, string target)
+        {
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(1, r.ExitCode, lines);
+            string[] failed = r.Lines.Where(l => l.Contains(" failed for ")).ToArray();
+            Assert.AreEqual(1, failed.Length, lines);
+            StringAssert.Contains(" failed for " + target + ". Reason: " + target + " could not be copied into the journal", failed[0], lines);
+        }
+
+        static void Undo(RunResult r)
+        {
+            string journal = r.Outputs.Select(o => o.Replace('\\', '/')).FirstOrDefault(o => o.EndsWith("/journal.json"));
+            Assert.IsNotNull(journal, string.Join("\n", r.Lines.ToArray()));
+            string dir = Path.GetDirectoryName(journal);
+            RunResult undo = RunDispatcher.Run("UndoRun", new string[0], "-run=" + Path.GetFileName(dir) + " -apply", false);
+            DeleteJournal(dir);
+            Assert.AreEqual(0, undo.ExitCode, string.Join("\n", undo.Lines.ToArray()));
+        }
+
         [Test]
         public void AFolderWithOneHeldFileIsNotJournaledAtAll()
         {

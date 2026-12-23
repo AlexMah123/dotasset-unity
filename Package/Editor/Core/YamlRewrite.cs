@@ -70,7 +70,10 @@ namespace DotAsset
                 }
                 try
                 {
-                    RunJournal.Keep(path);
+                    if (!ctx.Keep(path, path))
+                    {
+                        continue;
+                    }
                     DotAssetPaths.ReplaceText(abs, rewritten);
                     written.Add(path);
                 }

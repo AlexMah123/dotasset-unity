@@ -222,7 +222,7 @@ namespace DotAsset
                     {
                         File.Move(tmp, path);
                     }
-                }, path);
+                }, path, RunJournal.WaitFor(path));
             }
             finally
             {

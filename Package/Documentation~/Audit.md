@@ -59,7 +59,7 @@ When issues have a mechanical fix the audit writes `<report>.fix.json` next to t
 | `AuditTexture` | `EditImporter` | T1 T2 T3 T4 T5 T6 T8 |
 | `AuditMaterial` | `EditMaterial` | M4, and M5 with `-dropkeywords` |
 | `AuditUnusedAsset` | `DeleteAsset` | U1, as `{"Assets": [...]}`. `DeleteAsset` checks the references and the project-named roots again and refuses anything still used |
-| `AuditMissingReference` | `RemoveMissingScripts` | R2 on ordinary objects. Missing scripts added on prefab instances (variants included) are listed but left, with a warning. The report's `MissingScripts` lists each GUID for `RemapScript`, which fixes both |
+| `AuditMissingReference` | `RemoveMissingScripts` | R2 on ordinary objects. Missing scripts added on prefab instances (variants included) are listed but left, with a warning. The report's `MissingScripts` lists each GUID for `RemapScript`, which fixes all of them. An empty script reference has no GUID to remap |
 
 Read it, delete what should stay, run `FixRun` without `-apply`, then with it:
 
@@ -75,7 +75,7 @@ T4 (Read/Write) is in the fix spec too, though a script may need the pixels; rem
 | Rule | Severity | Finds |
 | --- | --- | --- |
 | R1 | Error | a reference to a GUID no asset has: the asset was deleted, or its `.meta` was lost |
-| R2 | Error | Missing Script: a component or ScriptableObject whose script GUID no script has |
+| R2 | Error | Missing Script: a component or ScriptableObject whose script GUID no script has, or whose script reference is empty (`m_Script: {fileID: 0}`) and that Unity cannot load. Unity saves some of its own editor classes with an empty reference too, those load and are not reported |
 | R3 | Error | `-deep`: a reference that loads as nothing. Catches deleted sub-objects inside assets that still exist, which the text pass cannot see. Repeats R1 hits |
 | R4 | Error | `-deep`: a prefab instance whose source prefab is missing |
 | R5 | Error | `[SerializeReference]` data saved under a type no compiled class has, after a class was renamed or moved. Unity reads it as null. A resave of a prefab that holds it would delete it, `ResaveAsset` refuses that |
@@ -85,9 +85,13 @@ T4 (Read/Write) is in the fix spec too, though a script may need the pixels; rem
 | `-scandir=<dirs>` | default `Assets` |
 | `-deep` | also load every asset and check each reference (slower) |
 
-The default pass reads the YAML of every `.prefab`, `.unity`, `.asset`, `.mat`, `.controller`, `.anim` and similar file without loading it, and checks every `{fileID, guid, type}` against the AssetDatabase. It needs Force Text serialization; without it the run warns and does the deep pass instead. Built-in resources are not reported. The deep pass skips scenes; for a scene, `SceneExport` and a grep for `"Missing": true` does the same.
+The default pass reads the YAML of every `.prefab`, `.unity`, `.asset`, `.mat`, `.controller`, `.anim` and similar file, and checks every `{fileID, guid, type}` against the AssetDatabase. It needs Force Text serialization; without it the run warns and does the deep pass instead. Built-in resources are not reported. The deep pass skips scenes; for a scene, `SceneExport` and a grep for `"Missing": true` does the same.
 
 R5 reads the type names in the YAML: `type: {class, ns, asm}` entries, the overrides of prefab variants and instances, and generic arguments. It reports the file that stores the data, not every variant that inherits it. Outside scenes, Unity confirms each hit, for which a prefab that names such a type is opened, so a type renamed with `[MovedFrom]` is not reported. Scenes are not opened, so for them such a type is reported too. The report's `MissingTypes` groups R5 by type with the files, compiled `Candidates` of the same class name (a type moved to another namespace or assembly), and a ready `RenameSerializeReferenceType` argument line.
+
+The text alone never makes an R2 with an empty reference. A file is loaded, and a scene opened, only when its text has an empty script reference.
+
+An R2 with an empty reference carries `Class`, the class name the file still holds, empty when it holds none. In a scene only components are checked, an object the scene stores without a GameObject is not seen.
 
 Issues carry `Guid`, `FileID`, `Field` (the YAML key) and `LocalId` (the object inside the file). The report's `MissingScripts` groups R2 by GUID with the files that use it and a ready `RemapScript` argument line.
 

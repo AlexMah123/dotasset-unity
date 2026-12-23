@@ -12,13 +12,15 @@ namespace DotAsset
 {
     // Finds references that point at nothing.
     //   R1  a GUID that no asset in the project has (the asset was deleted, or its .meta lost)
-    //   R2  a script GUID that no script has: a Missing Script component or ScriptableObject
+    //   R2  a script GUID that no script has, or an empty script reference on an object Unity cannot load: a Missing
+    //       Script component or ScriptableObject
     //   R3  a reference that loads as nothing (-deep, loads every asset): catches deleted sub-objects inside
     //       existing assets, which the text pass cannot see, and repeats R1 hits
     //   R4  a prefab instance whose source prefab is missing (-deep)
     //   R5  [SerializeReference] data whose type no compiled class has, read as null until RenameSerializeReferenceType
     //       repoints it. Hits outside scenes are confirmed by Unity, which also honours [MovedFrom]
-    // The text pass reads YAML (Force Text) and loads only what R5 has to confirm, the -deep pass loads each asset.
+    // The text pass reads YAML (Force Text) and loads, or opens, only the files where R2 or R5 needs Unity to
+    // confirm what the text says. The -deep pass loads each asset.
     // Fix spec: R2 entries grouped by GUID, for RemapScript or RemoveMissingScripts.
     // Usage: dotasset.py AuditMissingReference [Assets/Prefabs,...] --args "-scandir=Assets -deep"
     // Documentation~/Audit.md
@@ -41,16 +43,17 @@ namespace DotAsset
         {
             var report = new AuditReport(ctx);
             report.Rule("R1", "reference to a GUID no asset has");
-            report.Rule("R2", "Missing Script: script GUID no script has");
+            report.Rule("R2", "Missing Script: script GUID no script has, or an empty script reference on an object Unity cannot load");
             report.Rule("R3", "reference that loads as nothing: a deleted sub-object, or the R1 cases again when both passes run");
             report.Rule("R4", "prefab instance whose source prefab is missing");
             report.Rule("R5", "[SerializeReference] data whose type no compiled class has");
 
             Func<string, bool> yaml = p => AssetScan.HasExtension(p, AssetScan.YamlExtensions);
-            List<string> files = ctx.Assets.Count > 0 ? AssetScan.Expand(ctx.Assets, yaml, ctx.Log) : AssetScan.All(AssetScan.Roots(ctx.Args), yaml);
+            List<string> files = ctx.Assets.Count > 0 ? MissingScripts.Expand(ctx.Assets, yaml, ctx.Log) : AssetScan.All(AssetScan.Roots(ctx.Args), yaml);
             report.Checked = files.Count;
             var missingScripts = new Dictionary<string, List<string>>();
             var missingTypes = new Dictionary<string, List<string>>();
+            var emptyScripts = new List<string>();
             // Per run: in the editor the class outlives the run, and assets come and go between runs.
             guidExists.Clear();
 
@@ -62,7 +65,7 @@ namespace DotAsset
                     {
                         ctx.Progress(i, files.Count, files[i]);
                     }
-                    TextPass(ctx, files[i], report, missingScripts, missingTypes);
+                    TextPass(ctx, files[i], report, missingScripts, missingTypes, emptyScripts);
                 }
             }
             else
@@ -110,7 +113,10 @@ namespace DotAsset
                     });
                 }
                 report.Extra["MissingScripts"] = groups;
-                var fixFiles = missingScripts.Values.SelectMany(v => v).Distinct()
+            }
+            if (missingScripts.Count > 0 || emptyScripts.Count > 0)
+            {
+                var fixFiles = missingScripts.Values.SelectMany(v => v).Concat(emptyScripts).Distinct()
                     .Where(f => AssetScan.HasExtension(f, ".prefab", ".unity")).OrderBy(f => f).Select(f => (object)f).ToArray();
                 if (fixFiles.Length > 0)
                 {
@@ -126,7 +132,8 @@ namespace DotAsset
             return report.Finish();
         }
 
-        static void TextPass(RunContext ctx, string path, AuditReport report, Dictionary<string, List<string>> missingScripts, Dictionary<string, List<string>> missingTypes)
+        static void TextPass(RunContext ctx, string path, AuditReport report, Dictionary<string, List<string>> missingScripts, Dictionary<string, List<string>> missingTypes,
+            List<string> emptyScripts)
         {
             string text;
             try
@@ -144,6 +151,7 @@ namespace DotAsset
             }
             var reported = new HashSet<string>();
             MissingTypes(ctx, path, text, report, missingTypes);
+            Confirm(ctx, path, text, report, emptyScripts);
             var headers = DocHeader.Matches(text).Cast<Match>().ToList();
             foreach (Match m in Reference.Matches(text))
             {
@@ -188,6 +196,33 @@ namespace DotAsset
                     issue["Field"] = field;
                     issue["LocalId"] = doc;
                 }
+            }
+        }
+
+        // R2 for an empty script reference: the text only tells which files to ask Unity about.
+        static void Confirm(RunContext ctx, string path, string text, AuditReport report, List<string> emptyScripts)
+        {
+            var empty = text.IndexOf(MissingScripts.EmptyScript, StringComparison.Ordinal) < 0
+                ? new List<MissingScripts.Entry>() : MissingScripts.Entries(text).Where(e => e.Guid == null).ToList();
+            if (empty.Count == 0)
+            {
+                return;
+            }
+            if (path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
+            {
+                ComponentAudit.WithScene(ctx, path, roots => empty = MissingScripts.NotLoaded(roots, empty));
+            }
+            else
+            {
+                empty = MissingScripts.NotLoaded(path, empty);
+            }
+            foreach (MissingScripts.Entry entry in empty)
+            {
+                JObject issue = report.Add("R2", "Error", path, "Missing Script (empty script reference) on " + entry.Label
+                    + (entry.Class.Length > 0 ? ", its class was " + entry.Class : ", the file does not name its class"));
+                issue["LocalId"] = entry.LocalId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                issue["Class"] = entry.Class;
+                emptyScripts.Add(path);
             }
         }
 

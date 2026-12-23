@@ -61,13 +61,25 @@ namespace DotAsset
 
         void RunScene(Action<GameObject> check)
         {
-            Scene scene = SceneManager.GetSceneByPath(current);
+            WithScene(ctx, current, roots =>
+            {
+                foreach (GameObject root in roots)
+                {
+                    check(root);
+                }
+            });
+        }
+
+        // Calls read with the scene's root GameObjects. A scene that does not open is not checked, with a warning.
+        public static void WithScene(RunContext ctx, string path, Action<GameObject[]> read)
+        {
+            Scene scene = SceneManager.GetSceneByPath(path);
             bool wasListed = scene.IsValid() && !scene.isLoaded;
             bool openedByUs = false;
             if (!scene.IsValid() || !scene.isLoaded)
             {
                 string error;
-                scene = SceneSession.OpenForRun(current, out error);
+                scene = SceneSession.OpenForRun(path, out error);
                 if (!scene.IsValid())
                 {
                     ctx.Log.Warn(error + ", not checked");
@@ -77,14 +89,11 @@ namespace DotAsset
             }
             else if (scene.isDirty)
             {
-                ctx.Log.Warn(current + " has unsaved changes in the editor, the audit checks them");
+                ctx.Log.Warn(path + " has unsaved changes in the editor, the audit checks them");
             }
             try
             {
-                foreach (GameObject root in scene.GetRootGameObjects())
-                {
-                    check(root);
-                }
+                read(scene.GetRootGameObjects());
             }
             finally
             {

@@ -1,6 +1,6 @@
 # Unity CLI and MCP: what they do today
 
-What Unity's own CLI and MCP server do for asset changes, tested on a real editor, and where DotAsset fits next to them. Both Unity tools change quickly, so every finding carries the version it was tested on. Those versions are betas and previews: CLI 1.0.0 and `com.unity.pipeline` 1.0.0 came out in November 2026, and the findings have not been rechecked on them.
+What Unity's own CLI and MCP server do for asset changes, tested on a real editor, and where DotAsset fits next to them. Both Unity tools change quickly, so every finding carries the version it was tested on. Those versions are betas and previews. CLI 1.0.0 and `com.unity.pipeline` 1.0.0 came out in November 2026, and only [`dotasset run` through the CLI](#dotasset-run-through-the-cli) has been checked on the stable releases (2026-12-23, CLI 1.4.0, Pipeline 1.2.0).
 
 **Tested on:** 2026-10-30, Unity 6000.6.7f1, `com.unity.pipeline` 0.9.1-exp.1, Unity CLI 1.0.0-beta.13, Windows. A blank project with only the Pipeline package and the Input System added.
 
@@ -14,7 +14,7 @@ What Unity's own CLI and MCP server do for asset changes, tested on a real edito
 | Does a failed op make the CLI exit non-zero? | Not inside a batch: the batch exits 0 with `"success": true` |
 | Does `unity mcp` let you load only some tools? | No. Every tool is listed every time (about 26k tokens) |
 
-Since then (release notes read 2026-11-01, not tested): beta.14 (2026-10-21) adds `unity mcp --tools <list>` and `--exclude-tools <list>`, so an agent can load only some tools. Its notes mention no change to the other answers above.
+Since then (release notes read 2026-11-01, not tested): beta.14 (2026-10-21) adds `unity mcp --tools <list>` and `--exclude-tools <list>`, so an agent can load only some tools (`--tools` did so in CLI 1.4.0, tried 2026-12-23). Its notes mention no change to the other answers above.
 
 ## Calling commands
 
@@ -29,7 +29,7 @@ unity cmd asset write_text --path Assets/A.txt --contents "a"
 
 ## Exit codes
 
-Superseded: this table and the misspelled-parameter note above are from the beta.13 test of 2026-10-30. For `dotasset run`, retested 2026-11-02 on beta.15, see [`dotasset run` through the CLI](#dotasset-run-through-the-cli). The beta.16 release notes (2026-11-03, not tested) move a timeout to 14 and add 17 (unavailable) and 18 (awaiting input).
+Superseded: this table and the misspelled-parameter note above are from the beta.13 test of 2026-10-30. For `dotasset run`, retested 2026-12-23 on CLI 1.4.0, see [`dotasset run` through the CLI](#dotasset-run-through-the-cli).
 
 | Case | Exit code |
 | :-- | :-: |
@@ -82,24 +82,26 @@ Use the Unity CLI and `unity mcp` for general editor work: installs, builds, tes
 
 DotAsset does not add editor control (running C#, compiling, tests, builds, play mode, captures). Those stay with the Unity CLI and MCP servers. DotAsset grows by asset type and by migration instead.
 
-Since DotAsset 0.11.0 the two meet: with `com.unity.pipeline` installed, `unity command dotasset run` and `unity command dotasset list` call DotAsset in the open editor or a warm `--serve` host, and `unity mcp` lists them. `unity command job batch` refuses `dotasset run`, so no batch claims to revert a DotAsset write. Tested 2026-11-02 with Pipeline 0.9.1-exp.1 and CLI 1.0.0-beta.15, see [`dotasset run` through the CLI](#dotasset-run-through-the-cli).
+Since DotAsset 0.11.0 the two meet: with `com.unity.pipeline` installed, `unity command dotasset run` and `unity command dotasset list` call DotAsset in the open editor or a warm `--serve` host, and `unity mcp` lists them. `unity command job batch` refuses `dotasset run`, so no batch claims to revert a DotAsset write. Tested 2026-12-23 with Pipeline 1.2.0 and CLI 1.4.0, see [`dotasset run` through the CLI](#dotasset-run-through-the-cli).
 
 ## `dotasset run` through the CLI
 
-How to call it is in [AI-Guide.md](AI-Guide.md#through-the-unity-cli). Tested with Pipeline 0.9.1-exp.1 and CLI 1.0.0-beta.15.
+How to call it is in [AI-Guide.md](AI-Guide.md#through-the-unity-cli). Tested 2026-12-23 with Pipeline 1.2.0 and CLI 1.4.0, on Unity 6000.3 and 6000.7, in the open editor and a `--serve` host (the dialog case in the editor on 6000.3 only).
 
 - A run that exits 0 returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command (the CLI exits non-zero) with `exit <code>, <summary>` and the run's lines as the message.
 - The CLI's exit codes are its own, not DotAsset's:
-  - 6: the run did not exit 0 or outlasted `--timeout` (not 14, the message says `504` and "did not complete within its N s timeout")
+  - 6: the run did not exit 0, whether it failed, was refused or found issues
+  - 14: the run outlasted `--timeout`, the message says "did not complete within its N s timeout". It goes on: a `CreateAsset` of 600 materials given `--timeout 1` still wrote all of them
+  - 18: a dialog is open in the editor, the message names it. The call waits for its timeout first, and may still run after you close the dialog
   - 13: the editor has no `dotasset` command (the package or `com.unity.pipeline` 0.9+ is missing)
   - 12: no editor or host has the project open
-  - 2: a bad CLI argument
-- `unity --help` marks with `*` the codes where the same command can succeed when run again, 12 among them. 6 is not one: read the run's log first, a timed-out run may still be writing.
-- These codes are beta.15's. The beta.16 release notes (2026-11-03, not tested) give a timeout its own code, 14, and add 17 (unavailable) and 18 (awaiting input), both 6 before, so treat 6, 14, 17 and 18 alike: a run that may have written, read its log.
+  - 2: a bad CLI argument, or a missing or misspelled parameter
+- 17 (unavailable) did not come up: `dotasset list --timeout 5`, sent while an `eval` kept a `--serve` host busy for 20 s, waited and exited 0 after 18 s.
+- `unity --help` marks with `*` the codes where the same command can succeed when run again, 12, 14, 17 and 18 among them. For a write that is no go-ahead: after 14 or 18 the run may still write, so read its log first. 6 is not marked, read the log there too.
 - An audit with issues fails the command (CLI exit 6). The message carries `exit 3` and an `output` line per file written (the report and its fix spec).
-- MCP clients see `dotasset_run` marked destructive, because it takes `confirm`. That marking covers the Export and Audit runs too, which never write.
+- MCP clients see `dotasset_run` marked destructive, because it takes `confirm`, and `dotasset_list` read-only. The destructive marking covers the Export and Audit runs too, which never write.
 - Runs are reported after the open scenes they saved have settled, and wait for a queued run that is still settling.
-- `unity command job batch` refuses `dotasset run` (`not_batchable`, it is async): DotAsset writes files that Undo cannot revert, so run it on its own, before or after the batch.
+- `unity command job batch` refuses `dotasset run` (`not_batchable`, it is async, exit 6): DotAsset writes files that Undo cannot revert, so run it on its own, before or after the batch. With `--result-only` the refusal reads only "Unknown error", `--format json` shows the reason.
 - The wrapper's flags (`--launch`, `--quit`, `--status`, the headless route) have no CLI form. With the editor closed, use `dotasset.py`, or start a warm host with `dotasset.py --serve` and the CLI reaches that host as it reaches the editor.
 
 ## Not tested yet

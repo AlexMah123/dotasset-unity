@@ -138,7 +138,7 @@ Spec paths are absolute or relative to the project root. Quote values that conta
 
 ### Through the Unity CLI
 
-In a project with `com.unity.pipeline` 0.9 or later (Unity 6.0+), DotAsset also answers the [Unity CLI](https://unity.com/blog/meet-the-unity-cli) and `unity mcp`, in the open editor or a warm `--serve` host. The adapter compiles only when that package is installed. Tested with Pipeline 0.9.1-exp.1 and CLI 1.0.0-beta.15. Pipeline 0.10.0-exp.1 keeps the API the adapter uses, and CLI beta.16 changes some exit codes, neither tested yet, nor are the stable 1.0 releases.
+In a project with `com.unity.pipeline` 0.9 or later (Unity 6.0+), DotAsset also answers the [Unity CLI](https://unity.com/blog/meet-the-unity-cli) and `unity mcp`, in the open editor or a warm `--serve` host. The adapter compiles only when that package is installed. Tested 2026-12-23 with Pipeline 1.2.0 and CLI 1.4.0, on Unity 6000.3 and 6000.7.
 
 ```bash
 unity command dotasset list                                                                   # every run, as --list

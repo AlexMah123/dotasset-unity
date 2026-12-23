@@ -149,7 +149,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
   unity command dotasset run --name MoveAsset --args "-from=Assets/Demo/A.mat -to=Assets/Demo/B.mat"
   ```
 
-  It is a dry run until you add `--confirm true`. Tested with Unity CLI 1.0.0-beta.15 and `com.unity.pipeline` 0.9.1-exp.1, not yet with the stable releases.
+  It is a dry run until you add `--confirm true`. Tested 2026-12-23 with Unity CLI 1.4.0 and `com.unity.pipeline` 1.2.0.
 
 With the editor open, a run goes to the editor's task queue. With it closed, the wrapper starts Unity without a window. For many runs in a row, `--serve` keeps one such Unity up until `--quit`. `--launch` and `--open-scene` drive an editor when nobody is at the machine.
 

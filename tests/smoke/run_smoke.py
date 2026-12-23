@@ -629,7 +629,7 @@ def unity_cli(base, *argv, tail=("--result-only",)):
 
 
 def check_unity_cli(base, tmp):
-    # The adapter compiles only with com.unity.pipeline, which only the 6.3 project has: the others keep testing
+    # The adapter compiles only with com.unity.pipeline, which the 6.3 and 6.7 projects have: the others keep testing
     # the plain path. A dry run leaves the files as they were, confirm writes, a refused run fails the CLI with the
     # run's lines, and a batch refuses the run (async), so no transactional batch claims to revert its writes.
     with open(os.path.join(project_of(base), "Packages", "manifest.json"), encoding="utf-8") as f:
@@ -2375,6 +2375,7 @@ def run(args, tmp):
 # "restart", "outside process". Any other check is an EditMode test.
 NEEDS = {
     # "step name": "reason: one sentence",
+    "unity cli: list, run, batch": "outside process: the Unity CLI calls the adapter in the editor or the warm host.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2384,7 +2385,7 @@ OLDER = frozenset([
     "unknown arg refused", "bad number refused", "edit prefab dry", "dry run left it unchanged", "edit prefab apply",
     "bad op fails, saves nothing", "Unity changed it, saves nothing", "array ops", "particle system",
     "export round trip", "edit scene dry and apply", "edit the open scene", "missing script, open scene",
-    "settle: edit, reload", "edit material dry and apply", "unity cli: list, run, batch", "edit asset dry and apply",
+    "settle: edit, reload", "edit material dry and apply", "edit asset dry and apply",
     "no change, no write", "edit controller dry, apply", "exports leave assets as is", "-outdir and -report",
     "odd paths: spaces, ü", "read-only package refused", "duplicate", "dry run writes refused",
     "undeclared Import refused", "unsaved changes kept", "remap dry and apply", "move keeps references",

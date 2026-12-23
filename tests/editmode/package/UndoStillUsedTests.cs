@@ -182,6 +182,44 @@ namespace DotAsset.Tests
             Assert.IsFalse(EditorBuildSettings.scenes.Any(s => s.path == sub + "/S.unity"));
         }
 
+        // An Addressables entry of a folder names every file in it, also the one the run just created there.
+        [Test]
+        public void AnAddressablesFolderUsesNothingANamedAssetIsUsed()
+        {
+            const string config = "com.unity.addressableassets";
+            Object real;
+            if (EditorBuildSettings.TryGetConfigObject(config, out real))
+            {
+                Assert.Ignore("the project has Addressables of its own");
+            }
+            string made = Folder + "/Loaded/New.mat";
+            AssetDatabase.CreateFolder(Folder, "Loaded");
+            var group = ScriptableObject.CreateInstance<RunTestAddressables>();
+            group.m_SerializeEntries.Add(new RunTestAddressables.Entry { m_GUID = AssetDatabase.AssetPathToGUID(Folder + "/Loaded") });
+            AssetDatabase.CreateAsset(group, Folder + "/Group.asset");
+            var settings = ScriptableObject.CreateInstance<RunTestAddressables>();
+            settings.m_GroupAssets.Add(group);
+            AssetDatabase.CreateAsset(settings, Folder + "/Settings.asset");
+            EditorBuildSettings.AddConfigObject(config, settings, true);
+            try
+            {
+                string spec = Spec("{'Assets': [{'Kind': 'Material', 'Path': '" + made + "', 'Properties': {}}]}");
+                Ok("UndoRun", Undo(Ok("CreateAsset", spec)) + " -apply");
+                Assert.IsFalse(Exists(made));
+
+                RunResult create = Ok("CreateAsset", spec);
+                RunResult delete = Run("DeleteAsset", string.Empty, made);
+                Assert.AreEqual(1, delete.ExitCode, Lines(delete));
+                StringAssert.Contains("Addressables group Group", Lines(delete));
+                group.m_SerializeEntries.Add(new RunTestAddressables.Entry { m_GUID = AssetDatabase.AssetPathToGUID(made) });
+                AssertRefused(Undo(create), made + " is used by Addressables group Group");
+            }
+            finally
+            {
+                EditorBuildSettings.RemoveConfigObject(config);
+            }
+        }
+
         // An interrupted run and an unfinished rollback must get their files back whatever happened since.
         [TestCase("Interrupted")]
         [TestCase("RollbackIncomplete")]

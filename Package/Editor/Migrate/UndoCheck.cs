@@ -110,7 +110,7 @@ namespace DotAsset
             foreach (string path in lost)
             {
                 List<string> users = AssetScan.ReferencersOf(index, path)
-                    .Where(u => !own.Contains(u) && !AssetScan.Under(u, folders) && !NoUse(u, sceneList)).ToList();
+                    .Where(u => !own.Contains(u) && !AssetScan.Under(u, folders) && !NoUse(u, sceneList, folders)).ToList();
                 string holder;
                 if (unsaved.TryGetValue(path, out holder))
                 {
@@ -143,10 +143,13 @@ namespace DotAsset
         }
 
         // Where ProjectRoots names an asset without a use the undo would break: a copy carries the AssetBundle name of
-        // its original, a build profile is named for being one, and the scene list is put back by the undo itself.
-        static bool NoUse(string user, bool sceneList)
+        // its original, a build profile is named for being one, the scene list is put back by the undo itself, and an
+        // Addressables entry of a folder that stays names whatever a run creates in there.
+        static bool NoUse(string user, bool sceneList, List<string> folders)
         {
-            return user.StartsWith("AssetBundle ", StringComparison.Ordinal) || user == "Build Profiles" || (sceneList && user == "Build Settings");
+            string folder = ProjectRoots.FolderOf(user);
+            return (folder != null && !AssetScan.Under(folder, folders)) || user.StartsWith("AssetBundle ", StringComparison.Ordinal)
+                || user == "Build Profiles" || (sceneList && user == "Build Settings");
         }
 
         static void CheckReferences(RunContext ctx, string dir, List<RunJournal.Entry> files, HashSet<string> back, Dictionary<string, string> lost, bool warnOnly)

@@ -14,6 +14,8 @@ namespace DotAsset
     // names. No asset references them, so GetDependencies over the project never finds them.
     public static class ProjectRoots
     {
+        const string ByFolder = ", by its folder ";
+
         static readonly Regex Guid = new Regex(@"guid: ([0-9a-f]{32})", RegexOptions.Compiled);
 
         // asset path -> where the project names it
@@ -142,7 +144,14 @@ namespace DotAsset
             }
         }
 
-        // A folder stands for everything inside it.
+        // The folder this source names the asset by, or null when it names the asset itself.
+        public static string FolderOf(string source)
+        {
+            int at = source.IndexOf(ByFolder, StringComparison.Ordinal);
+            return at < 0 ? null : source.Substring(at + ByFolder.Length);
+        }
+
+        // A folder stands for everything inside it, a source that names the asset itself goes before that.
         static void Add(Dictionary<string, string> named, string path, string source)
         {
             if (string.IsNullOrEmpty(path) || !(path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal)))
@@ -155,13 +164,17 @@ namespace DotAsset
                 {
                     if (!named.ContainsKey(inside))
                     {
-                        named.Add(inside, source);
+                        named.Add(inside, source + ByFolder + path);
                     }
                 }
             }
-            else if (!named.ContainsKey(path))
+            else
             {
-                named.Add(path, source);
+                string earlier;
+                if (!named.TryGetValue(path, out earlier) || FolderOf(earlier) != null)
+                {
+                    named[path] = source;
+                }
             }
         }
     }

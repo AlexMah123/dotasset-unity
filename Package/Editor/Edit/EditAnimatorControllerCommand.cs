@@ -100,6 +100,10 @@ namespace DotAsset
                 try
                 {
                     var editor = new ControllerEditor(controller, ctx.Log);
+                    if (ctx.DryRun)
+                    {
+                        editor.Plan = new List<JObject>();
+                    }
                     if (!editor.Apply(ops) || ctx.TargetFailed())
                     {
                         ctx.FailTarget(path, editor.Errors.Count > 0 ? editor.Errors[0] : ctx.TargetError);
@@ -108,9 +112,16 @@ namespace DotAsset
                     if (ctx.DryRun)
                     {
                         ctx.Log.Info(path + ": " + ops.Count + " op(s) would apply");
-                        foreach (JToken op in ops)
+                        foreach (JObject entry in editor.Plan)
                         {
-                            ctx.PlanFile("op", path, Json.Str(op, "Op"));
+                            if (entry["Action"] != null)
+                            {
+                                ctx.PlanFile("op", path, (string)entry["Detail"]);
+                            }
+                            else
+                            {
+                                ctx.PlanChanges(path, new List<JObject> { entry });
+                            }
                         }
                         continue;
                     }
@@ -195,6 +206,9 @@ namespace DotAsset
             readonly RunLog log;
             public readonly List<string> Errors = new List<string>();
             string label;
+            // What a dry run plans, in the order the ops run: "op" entries for what is added, removed or renamed, and
+            // value changes under the spec's key names. Null when the run writes.
+            public List<JObject> Plan;
 
             public ControllerEditor(AnimatorController controller, RunLog log)
             {
@@ -310,6 +324,7 @@ namespace DotAsset
                         {
                             controller.RemoveParameter(index);
                             log.Info("removed parameter " + Json.Str(op, "Name"));
+                            Planned("removed parameter " + Json.Str(op, "Name"));
                         }
                         return;
                     }
@@ -338,6 +353,7 @@ namespace DotAsset
                                     return;
                                 }
                             }
+                            string removed = before[index].name;
                             controller.RemoveLayer(index);
                             // RemoveLayer leaves synced layers' indices as they were, shift those past the removed one.
                             AnimatorControllerLayer[] after = controller.layers;
@@ -356,6 +372,7 @@ namespace DotAsset
                                 controller.layers = after;
                             }
                             log.Info("removed layer " + index);
+                            Planned("removed layer " + removed);
                         }
                         return;
                     }
@@ -371,7 +388,7 @@ namespace DotAsset
                         AnimatorState state = FindState(op, "State", out owner);
                         if (state != null)
                         {
-                            SetStateFields(state, owner, op);
+                            SetStateFields(state, owner, Json.Str(op, "State"), op);
                         }
                         return;
                     }
@@ -381,8 +398,12 @@ namespace DotAsset
                         AnimatorState state = FindState(op, "State", out owner);
                         if (state != null)
                         {
+                            string path = Json.Str(op, "State");
+                            JObject old = DefaultValues(owner, path);
                             owner.RemoveState(state);
-                            log.Info("removed state " + Json.Str(op, "State"));
+                            log.Info("removed state " + path);
+                            Planned("removed state " + InLayer(op, path));
+                            Planned(MachineOf(op, path), old, DefaultValues(owner, path));
                         }
                         return;
                     }
@@ -392,8 +413,7 @@ namespace DotAsset
                         AnimatorState state = FindState(op, "State", out owner);
                         if (state != null)
                         {
-                            Undo.RecordObject(owner, "Default state");
-                            owner.defaultState = state;
+                            SetDefaultState(state, owner, Json.Str(op, "State"), op);
                         }
                         return;
                     }
@@ -454,6 +474,7 @@ namespace DotAsset
                     return;
                 }
                 controller.AddParameter(name, type);
+                Planned("added parameter " + name + " (" + type + ")");
                 if (Json.Has(op, "Default"))
                 {
                     SetDefault(name, Json.Get(op, "Default"));
@@ -477,6 +498,7 @@ namespace DotAsset
             void SetDefault(string name, JToken value)
             {
                 Undo.RecordObject(controller, "Parameter default");
+                JObject old = ParameterValues(name);
                 AnimatorControllerParameter[] ps = controller.parameters;
                 int index = Array.FindIndex(ps, p => p.name == name);
                 double d;
@@ -519,6 +541,7 @@ namespace DotAsset
                         return;
                 }
                 controller.parameters = ps;
+                Planned(name, old, ParameterValues(name));
             }
 
             // True with the value when the key holds a number. A key that is there but holds something else fails the op,
@@ -586,7 +609,9 @@ namespace DotAsset
                         uses += RenameIn(layer.stateMachine, name, newName);
                     }
                 }
-                log.Info("renamed parameter " + name + " to " + newName + ", " + uses + " use(s) updated");
+                string done = "renamed parameter " + name + " to " + newName + ", " + uses + " use(s) updated";
+                log.Info(done);
+                Planned(done);
             }
 
             int RenameIn(AnimatorStateMachine sm, string from, string to)
@@ -722,6 +747,7 @@ namespace DotAsset
                     return;
                 }
                 controller.AddLayer(name);
+                Planned("added layer " + name);
                 SetLayerFields(controller.layers.Length - 1, op);
                 log.Info("added layer " + name);
             }
@@ -740,6 +766,8 @@ namespace DotAsset
                 Undo.RecordObject(controller, "Layer");
                 AnimatorControllerLayer[] layers = controller.layers;
                 AnimatorControllerLayer layer = layers[index];
+                string oldName = layer.name;
+                JObject old = LayerValues(layer);
                 double d;
                 if (Number(op, "Weight", out d))
                 {
@@ -790,10 +818,12 @@ namespace DotAsset
                             }
                         }
                         layer.name = newName;
+                        Planned("renamed layer " + oldName + " to " + newName);
                     }
                 }
                 layers[index] = layer;
                 controller.layers = layers;
+                Planned(oldName, old, LayerValues(controller.layers[index]));
             }
 
             AnimatorStateMachine LayerMachine(JToken op)
@@ -903,6 +933,7 @@ namespace DotAsset
                     parent.AddStateMachine(leaf);
                 }
                 log.Info("added sub-state machine " + path);
+                Planned("added sub-state machine " + InLayer(op, path));
             }
 
             void AddState(JToken op)
@@ -934,13 +965,24 @@ namespace DotAsset
                 AnimatorState state = ValueCodec.Floats(op, "Position", 2, out pos)
                     ? owner.AddState(leaf, new Vector3(pos[0], pos[1], 0))
                     : owner.AddState(leaf);
-                SetStateFields(state, owner, op);
+                Planned("added state " + InLayer(op, path));
+                SetStateFields(state, owner, path, op);
                 log.Info("added state " + path);
             }
 
-            void SetStateFields(AnimatorState state, AnimatorStateMachine owner, JToken op)
+            void SetDefaultState(AnimatorState state, AnimatorStateMachine owner, string path, JToken op)
+            {
+                Undo.RecordObject(owner, "Default state");
+                JObject old = DefaultValues(owner, path);
+                owner.defaultState = state;
+                Planned(MachineOf(op, path), old, DefaultValues(owner, path));
+            }
+
+            void SetStateFields(AnimatorState state, AnimatorStateMachine owner, string path, JToken op)
             {
                 Undo.RecordObject(state, "State");
+                string where = InLayer(op, path);
+                JObject old = StateValues(state);
                 double d;
                 if (Json.Get(op, "Motion") != null)
                 {
@@ -951,7 +993,14 @@ namespace DotAsset
                     }
                     // A blend tree the state owned lives inside the controller file, drop it rather than leave it orphaned.
                     var oldTree = state.motion as BlendTree;
+                    // A tree built again reads the same and is still another object in the file.
+                    bool rebuilt = motion is BlendTree && motion != state.motion
+                        && JToken.DeepEquals(old["Motion"], AnimatorControllerExportCommand.Motion(motion));
                     state.motion = motion;
+                    if (rebuilt)
+                    {
+                        Planned("rebuilt the blend tree of " + where);
+                    }
                     if (oldTree != null && oldTree != motion && !AssetDatabase.IsMainAsset(oldTree)
                         && AssetDatabase.GetAssetPath(oldTree) == AssetDatabase.GetAssetPath(controller) && !UsedElsewhere(oldTree, state))
                     {
@@ -1014,20 +1063,33 @@ namespace DotAsset
                         Fail("a state named '" + newName + "' already exists there");
                         return;
                     }
+                    if (newName != state.name)
+                    {
+                        Planned("renamed state " + where + " to " + newName);
+                    }
                     state.name = newName;
                 }
+                Planned(where, old, StateValues(state));
                 if (Json.Bool(op, "Default", false))
                 {
-                    Undo.RecordObject(owner, "Default state");
-                    owner.defaultState = state;
+                    SetDefaultState(state, owner, path, op);
                 }
                 var properties = Json.Obj(op, "Properties");
                 if (properties != null)
                 {
-                    var wc = new WriteContext { UseUndo = true };
+                    var wc = new WriteContext { UseUndo = true, Changes = new List<JObject>() };
                     if (!PropertyIO.Write(state, properties, null, wc))
                     {
                         Fail(wc.Errors[0]);
+                    }
+                    else if (Plan != null)
+                    {
+                        foreach (JObject change in wc.Changes)
+                        {
+                            var entry = new JObject { ["Object"] = where };
+                            entry.Merge(change);
+                            Plan.Add(entry);
+                        }
                     }
                 }
             }
@@ -1212,6 +1274,7 @@ namespace DotAsset
                         t = source.AddTransition(dest);
                     }
                 }
+                Planned("added transition " + TransitionName(op));
                 SetTransitionFields(t, op);
                 log.Info("added transition " + from + " -> " + to);
             }
@@ -1352,6 +1415,7 @@ namespace DotAsset
                 AnimatorTransitionBase t = PickOne(op, candidates);
                 if (t != null)
                 {
+                    Planned("removed transition " + TransitionName(op));
                     remove(t);
                     log.Info("removed transition " + Json.Str(op, "From") + " -> " + Json.Str(op, "To"));
                 }
@@ -1360,6 +1424,7 @@ namespace DotAsset
             void SetTransitionFields(AnimatorTransitionBase t, JToken op)
             {
                 Undo.RecordObject(t, "Transition");
+                JObject old = TransitionValues(t);
                 double d;
                 if (Json.Has(op, "Name"))
                 {
@@ -1456,6 +1521,137 @@ namespace DotAsset
                     }
                     t.conditions = list.ToArray();
                 }
+                Planned(TransitionName(op), old, TransitionValues(t));
+            }
+
+            // ---------------------------------------------------------- plan
+
+            void Planned(string detail)
+            {
+                if (Plan != null)
+                {
+                    Plan.Add(new JObject { ["Action"] = "op", ["Detail"] = detail });
+                }
+            }
+
+            // One entry per value that differs. Both objects hold the whole values, nothing is shortened.
+            void Planned(string what, JObject before, JObject after)
+            {
+                if (Plan == null)
+                {
+                    return;
+                }
+                foreach (JProperty p in after.Properties())
+                {
+                    if (!JToken.DeepEquals(before[p.Name], p.Value))
+                    {
+                        Plan.Add(new JObject { ["Object"] = what, ["Property"] = p.Name, ["Before"] = before[p.Name], ["After"] = p.Value });
+                    }
+                }
+            }
+
+            // "Base Layer/Locomotion/Run", the op's layer and a path inside it.
+            string InLayer(JToken op, string path)
+            {
+                return controller.layers[LayerIndex(op)].name + "/" + path;
+            }
+
+            // The state machine that holds the state at path.
+            string MachineOf(JToken op, string path)
+            {
+                string machinePath, leaf;
+                SplitPath(path, out machinePath, out leaf);
+                string layer = controller.layers[LayerIndex(op)].name;
+                return machinePath.Length == 0 ? layer : layer + "/" + machinePath;
+            }
+
+            // "Base Layer/Closed -> Opened", with the index when the op had to pick one of several.
+            string TransitionName(JToken op)
+            {
+                string machine = Json.Str(op, "StateMachine");
+                string from = Json.Str(op, "From");
+                string name = InLayer(op, string.IsNullOrEmpty(machine) ? from : machine + "/" + from) + " -> " + Json.Str(op, "To");
+                return Json.Has(op, "Index") ? name + " [" + Json.Int(op, "Index", 0) + "]" : name;
+            }
+
+            JObject ParameterValues(string name)
+            {
+                AnimatorControllerParameter p = controller.parameters.First(x => x.name == name);
+                var values = new JObject();
+                switch (p.type)
+                {
+                    case AnimatorControllerParameterType.Float:
+                        values["Default"] = Json.F(p.defaultFloat);
+                        break;
+                    case AnimatorControllerParameterType.Int:
+                        values["Default"] = p.defaultInt;
+                        break;
+                    case AnimatorControllerParameterType.Bool:
+                        values["Default"] = p.defaultBool;
+                        break;
+                }
+                return values;
+            }
+
+            static JObject LayerValues(AnimatorControllerLayer layer)
+            {
+                return new JObject
+                {
+                    ["Weight"] = Json.F(layer.defaultWeight),
+                    ["Blending"] = layer.blendingMode.ToString(),
+                    ["IKPass"] = layer.iKPass,
+                    ["AvatarMask"] = layer.avatarMask != null ? AssetDatabase.GetAssetPath(layer.avatarMask) : null,
+                };
+            }
+
+            static JObject DefaultValues(AnimatorStateMachine sm, string path)
+            {
+                string machinePath, leaf;
+                SplitPath(path, out machinePath, out leaf);
+                string prefix = machinePath.Length == 0 ? string.Empty : machinePath + "/";
+                return new JObject { ["DefaultState"] = sm.defaultState != null ? prefix + sm.defaultState.name : null };
+            }
+
+            static JObject StateValues(AnimatorState s)
+            {
+                return new JObject
+                {
+                    ["Motion"] = AnimatorControllerExportCommand.Motion(s.motion),
+                    ["Speed"] = Json.F(s.speed),
+                    ["Tag"] = s.tag,
+                    ["WriteDefaultValues"] = s.writeDefaultValues,
+                    ["SpeedParameter"] = s.speedParameterActive ? s.speedParameter : null,
+                    ["TimeParameter"] = s.timeParameterActive ? s.timeParameter : null,
+                    ["Mirror"] = s.mirror,
+                    ["MirrorParameter"] = s.mirrorParameterActive ? s.mirrorParameter : null,
+                    ["CycleOffset"] = Json.F(s.cycleOffset),
+                    ["CycleOffsetParameter"] = s.cycleOffsetParameterActive ? s.cycleOffsetParameter : null,
+                    ["IKOnFeet"] = s.iKOnFeet,
+                };
+            }
+
+            static JObject TransitionValues(AnimatorTransitionBase t)
+            {
+                var values = new JObject { ["Name"] = t.name, ["Solo"] = t.solo, ["Mute"] = t.mute };
+                var st = t as AnimatorStateTransition;
+                if (st != null)
+                {
+                    values["HasExitTime"] = st.hasExitTime;
+                    values["ExitTime"] = Json.F(st.exitTime);
+                    values["Duration"] = Json.F(st.duration);
+                    values["FixedDuration"] = st.hasFixedDuration;
+                    values["Offset"] = Json.F(st.offset);
+                    values["Interruption"] = st.interruptionSource.ToString();
+                    values["OrderedInterruption"] = st.orderedInterruption;
+                    values["CanTransitionToSelf"] = st.canTransitionToSelf;
+                }
+                values["Conditions"] = new JArray(t.conditions.Select(c => (JToken)new JObject
+                {
+                    ["Parameter"] = c.parameter,
+                    ["Mode"] = c.mode.ToString(),
+                    ["Threshold"] = Json.F(c.threshold),
+                }).ToArray());
+                return values;
             }
         }
     }

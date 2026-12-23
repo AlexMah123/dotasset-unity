@@ -313,6 +313,18 @@ namespace DotAsset
             }
         }
 
+        // Target and the rest of the path of each override of the field.
+        static HashSet<string> OverridesOf(string body, string field)
+        {
+            var overrides = new Regex(@"- target: \{fileID: (-?\d+),\s+guid: ([0-9a-f]{32}),\s+type: \d+\}\r?\n\s*propertyPath: '?" + field + @"(\.[^'\r\n]*)?['\r\n]");
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Match m in overrides.Matches(body))
+            {
+                found.Add(m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value);
+            }
+            return found;
+        }
+
         // Renames the key in the documents of the scripts and the override paths that target one of their objects.
         // Returns the new text, or null with the reason in conflict when such a document already has the new key.
         internal static string Rewrite(string text, string from, string to, Regex scriptRef, Targets targets, out int hits, out string conflict)
@@ -320,7 +332,7 @@ namespace DotAsset
             var key = new Regex("^  " + from + ":", RegexOptions.Multiline);
             var clash = new Regex("^  " + to + ":", RegexOptions.Multiline);
             // Unity puts a path that ends in a bracket in quotes ('hp.Array.data[0]'), and older versions wrapped the target line.
-            var modification = new Regex(@"(- target: \{fileID: (-?\d+),\s+guid: ([0-9a-f]{32}),\s+type: \d+\}\r?\n\s*propertyPath: '?)" + from + @"(?=[.'\r\n])");
+            var modification = new Regex(@"(- target: \{fileID: (-?\d+),\s+guid: ([0-9a-f]{32}),\s+type: \d+\}\r?\n\s*propertyPath: '?)" + from + @"(?=(\.[^'\r\n]*)?['\r\n])");
             int count = 0;
             hits = 0;
             conflict = null;
@@ -344,9 +356,13 @@ namespace DotAsset
                     body = key.Replace(body, "  " + to + ":");
                     count++;
                 }
+                HashSet<string> renamed = modification.IsMatch(body) ? OverridesOf(body, to) : null;
                 body = modification.Replace(body, m =>
                 {
-                    if (targets.Contains(m.Groups[3].Value, long.Parse(m.Groups[2].Value)))
+                    // A resave with [FormerlySerializedAs] can have written the override again under the new name. That one
+                    // is the value in use, a second entry for the same path could win over it.
+                    if (!renamed.Contains(m.Groups[2].Value + m.Groups[3].Value + m.Groups[4].Value)
+                        && targets.Contains(m.Groups[3].Value, long.Parse(m.Groups[2].Value)))
                     {
                         count++;
                         return m.Groups[1].Value + to;

@@ -255,6 +255,28 @@ namespace DotAsset.Tests
             Assert.AreEqual(new[] { 7f, 8f }, Load(Fast).steps);
         }
 
+        // A resave with [FormerlySerializedAs] wrote the variant's override again under the new name, which then changed.
+        [Test]
+        public void AnOverrideAlreadyUnderTheNewNameKeepsItsValue()
+        {
+            Ok("CreateAsset", Spec(@"{'Assets': [
+                {'Kind': 'Prefab', 'Path': '" + Thing + @"', 'Root': 'Thing', 'Components': [{'Type': 'RunTestRenamed', 'Properties': {'pace': 3}}]},
+                {'Kind': 'PrefabVariant', 'Path': '" + Fast + @"', 'Base': '" + Thing + @"',
+                 'Ops': [{'Op': 'Set', 'Path': 'Fast', 'Component': 'RunTestRenamed', 'Properties': {'pace': 7}}]}]}"));
+            string text = Text(Fast);
+            string entry = Regex.Match(text, @"    - target: [^\n]*\n(?:        type: 3\}\r?\n)?      propertyPath: pace\r?\n      value: 7\r?\n      objectReference: [^\n]*\n").Value;
+            Assert.IsNotEmpty(entry, text);
+            string stale = entry.Replace("propertyPath: pace", "propertyPath: speed").Replace("value: 7", "value: 4");
+            foreach (string both in new[] { stale + entry, entry + stale })
+            {
+                Rewrite(Fast, Text(Fast), text.Replace(entry, both));
+                Assert.AreEqual(7f, Load(Fast).pace, "before");
+                Ok("RenameField", Args("speed", "pace") + " -apply");
+                Assert.AreEqual(1, Regex.Matches(Text(Fast), "propertyPath: pace").Count, Text(Fast));
+                Assert.AreEqual(7f, Load(Fast).pace);
+            }
+        }
+
         // RenameFieldTests.cs holds the old name as a string. RunTestRenamed.cs names speed only in its attribute.
         [TestCase("")]
         [TestCase(" -apply")]

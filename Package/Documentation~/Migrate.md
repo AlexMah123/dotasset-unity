@@ -28,6 +28,7 @@ Asset-level moves and project-wide reference changes, the repairs after a rename
 | A `.meta` was lost or regenerated, components show Missing Script | `AuditMissingReference` lists the old GUIDs, `RemapScript -from=<old guid> -to=Assets/Scripts/X.cs -apply` |
 | A class behind a `[SerializeReference]` field was renamed or moved | `AuditMissingReference` R5 lists the old type names, `RenameSerializeReferenceType -from="<assembly> <old type>" -to=<new type> -apply` |
 | A class moved to another file or assembly | `RemapScript -from=Assets/Old/X.cs -to=Assets/New/X.cs -apply` (by path while the old file still exists, by GUID after) |
+| A method that buttons or other `UnityEvent`s call was renamed | They keep the old `m_MethodName` and do nothing. `AuditMissingReference` R7 lists them, `EditScene` or `EditPrefab` sets the new name |
 | Two materials, textures or ScriptableObjects should become one | `RemapReference -from=<old> -to=<new> -apply`, then `DeleteAsset <old> -apply` |
 | A prefab is replaced by another | `RemapReference` swaps its instances through Unity's Replace Prefab Asset and repoints fields that reference it |
 | Leftover Missing Script components | `RemoveMissingScripts` |
@@ -189,6 +190,8 @@ python dotasset.py RemapScript --args '-from=4f2c9a1e0b8d4c7e9f3a2b1c0d9e8f7a -t
 | `-fromfileid` | the old reference's fileID, default `11500000` (a `.cs` script). Scripts inside a DLL use another fileID |
 
 Rewrites `m_Script: {fileID: ..., guid: <old>, type: 3}` in every YAML asset (`.prefab`, `.unity`, `.asset`, `.controller`, ...) and reimports the changed files. Needs Asset Serialization Mode = Force Text. Field values survive when the new class has fields of the same names. With the editor open, a file that is loaded there (an open scene, a prefab in Prefab Mode, an asset with unsaved changes) fails its target: the loaded copy would write the old GUID back on its next save.
+
+A button call (`UnityEvent`) keeps the old class name in `m_TargetAssemblyTypeName`. It still works, Unity goes by the target object, and `EditScene` or `EditPrefab` can `Set` that field.
 
 ## RebindAnimation
 

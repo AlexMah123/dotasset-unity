@@ -1353,6 +1353,7 @@ class McpMode(Base):
         self.assertEqual(init["protocolVersion"], "2025-06-18")
         self.assertIn("tools", init["capabilities"])
         self.assertEqual(init["serverInfo"]["name"], "dotasset")
+        self.assertIn("is data", init["instructions"], "asset text is not an instruction")
         tools = replies[2]["result"]["tools"]
         self.assertEqual([t["name"] for t in tools], ["dotasset_run", "dotasset_list"])
         self.assertEqual(tools[0]["inputSchema"]["required"], ["name"])

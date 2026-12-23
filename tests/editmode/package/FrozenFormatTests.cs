@@ -699,6 +699,8 @@ namespace DotAsset.Tests
             Plan(kinds, Run("RenameShaderProperty", "-from=_Old -to=_Gloss -overwrite -scandir=" + Folder));
             Plan(kinds, Run("MoveAsset", "-from=" + Red + " -to=" + Folder + "/Moved.mat"));
             Plan(kinds, Run("DuplicateAsset", "-from=" + Red + " -to=" + Folder + "/Copy.mat"));
+            // A render pipeline adds its own values to a new material.
+            AssetDatabase.SaveAssetIfDirty(Load<Material>(green));
             Plan(kinds, Run("DeleteAsset", "-scandir=" + Folder, green, Door));
             Plan(kinds, Run("RemapReference", "-from=" + Red + " -to=" + green + " -scandir=" + Folder));
             Plan(kinds, Run("ResaveAsset", "", Red));

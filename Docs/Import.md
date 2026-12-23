@@ -12,7 +12,7 @@ Import writes without `-apply` (it is accepted and ignored): creating is not des
 
 The arguments are `-spec=<path>` and `-atomic`: when one entry fails, what the run already created is removed again.
 
-Entries run in order, so a later entry can use what an earlier one created. Each entry is all or nothing: a failing entry leaves no file behind and the run continues with the next. Folders that a `Path` needs are created.
+Entries run in order, so a later entry can use what an earlier one created. Each entry is all or nothing: a failing entry leaves no file behind and the run continues with the next. Folders that a `Path` needs are created. A path under `ProjectSettings/` is refused (exit 2).
 
 ```json
 {

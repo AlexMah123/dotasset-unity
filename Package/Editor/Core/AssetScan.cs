@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
+using UnityEditor.AssetImporters;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -180,6 +181,77 @@ namespace DotAsset
         {
             AssetImporter importer = AssetImporter.GetAtPath(path);
             return importer != null && !NativeImporters.Contains(importer.GetType().Name);
+        }
+
+        // True for a file a ScriptedImporter reads (.uss, .uxml, .shadergraph, .shadersubgraph, .vfx). Its loaded
+        // objects are the import result, saving them writes nothing back.
+        public static bool IsImportedText(string path)
+        {
+            return AssetImporter.GetAtPath(path) is ScriptedImporter;
+        }
+
+        // The prefab a Missing Script in the prefab at path belongs to: path itself, or the base or nested prefab it is
+        // inherited from. Null when it has none, or path is no prefab.
+        public static string MissingScriptHolder(string path)
+        {
+            if (!HasExtension(path, ".prefab"))
+            {
+                return null;
+            }
+            string inherited = null;
+            // Loading one logs a warning per missing script, which says nothing about the run.
+            using (RunDispatcher.MuteEngineLog())
+            {
+                var root = AssetDatabase.LoadMainAssetAtPath(path) as GameObject;
+                if (root == null)
+                {
+                    return null;
+                }
+                foreach (GameObject go in HierarchyPath.DepthFirst(root))
+                {
+                    GameObject holder = go;
+                    int missing = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
+                    if (missing == 0)
+                    {
+                        continue;
+                    }
+                    GameObject source = PrefabUtility.GetCorrespondingObjectFromSource(holder);
+                    while (source != null && GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(source) >= missing)
+                    {
+                        holder = source;
+                        source = PrefabUtility.GetCorrespondingObjectFromSource(holder);
+                    }
+                    if (holder == go)
+                    {
+                        return path;
+                    }
+                    inherited = inherited ?? AssetDatabase.GetAssetPath(holder);
+                }
+            }
+            return inherited;
+        }
+
+        // Whether a message Unity logged names this path, and not a longer one that contains it (A.mat in A.mat.asset).
+        internal static bool Names(string message, string path)
+        {
+            for (int at = message.IndexOf(path, StringComparison.OrdinalIgnoreCase); at >= 0; at = message.IndexOf(path, at + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                int end = at + path.Length;
+                bool starts = at == 0 || !PartOfName(message[at - 1]);
+                // A dot goes on with the name only when a letter follows, otherwise it ends the sentence.
+                bool ends = end == message.Length || !(PartOfName(message[end]) || message[end] == '/'
+                    || (message[end] == '.' && end + 1 < message.Length && PartOfName(message[end + 1])));
+                if (starts && ends)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        static bool PartOfName(char c)
+        {
+            return char.IsLetterOrDigit(c) || c == '_' || c == '-';
         }
 
         public static bool IsForceText()

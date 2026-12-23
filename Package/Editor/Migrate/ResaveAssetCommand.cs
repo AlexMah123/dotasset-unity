@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEditor;
 using Object = UnityEngine.Object;
@@ -84,11 +85,10 @@ namespace DotAsset
             }
             // Code and folders have nothing to reserialize.
             paths.RemoveWhere(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || AssetDatabase.IsValidFolder(p));
-            // A resave rewrites the file from disk. One the editor holds unsaved changes for would leave the editor
-            // and the file disagreeing, and one side's changes lost.
+            bool metaOnly = ctx.Args.Has("metaonly");
             foreach (string p in paths.OrderBy(p => p, StringComparer.Ordinal).ToList())
             {
-                string refused = ReadOnly.Reason(p) ?? OpenWork.UnsavedIn(p);
+                string refused = Refusal(p, metaOnly);
                 if (refused != null)
                 {
                     ctx.FailTarget(p, refused);
@@ -119,7 +119,6 @@ namespace DotAsset
                 ctx.Log.Info(list.Count + " asset(s) would be resaved");
                 return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
             }
-            bool metaOnly = ctx.Args.Has("metaonly");
             var options = metaOnly ? ForceReserializeAssetsOptions.ReserializeMetadata : ForceReserializeAssetsOptions.ReserializeAssetsAndMetadata;
             // Kept before the reserialize, not left to the save hook. An imported file (texture, model, audio) is only
             // read, its resave writes the .meta alone, so the journal copies just that.
@@ -134,6 +133,8 @@ namespace DotAsset
                     RunJournal.Keep(path);
                 }
             }
+            var before = list.ToDictionary(p => p, WriteTimes);
+            int errors = ctx.Log.ErrorMessages.Count;
             RunJournal.MetaOnlySaves = true;
             try
             {
@@ -143,8 +144,54 @@ namespace DotAsset
             {
                 RunJournal.MetaOnlySaves = false;
             }
-            ctx.Log.Info("resaved " + list.Count + " asset(s)");
+            // Unity returns nothing and only logs what it could not save. A file it wrote all the same counts as saved.
+            List<string> logged = ctx.Log.ErrorMessages.Skip(errors).ToList();
+            int resaved = list.Count;
+            foreach (string path in list)
+            {
+                string error = logged.FirstOrDefault(m => AssetScan.Names(m, path));
+                if (error != null && WriteTimes(path) == before[path])
+                {
+                    ctx.FailTarget(path, "Unity did not write the file: " + error);
+                    resaved--;
+                }
+            }
+            ctx.Log.Info("resaved " + resaved + " asset(s)");
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
+        }
+
+        // Why path cannot be resaved, or null. Every check made before the save belongs here, the dry run makes them too.
+        static string Refusal(string path, bool metaOnly)
+        {
+            // A resave rewrites the file from disk. One the editor holds unsaved changes for would leave the editor
+            // and the file disagreeing, and one side's changes lost.
+            string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
+            if (refused != null || metaOnly)
+            {
+                // The checks below are about the asset file, which -metaonly does not write.
+                return refused;
+            }
+            return MissingScript(path);
+        }
+
+        // Unity saves no prefab with a Missing Script, also when the script is inherited from a base or nested prefab.
+        // Scenes and ScriptableObjects with one are saved.
+        static string MissingScript(string path)
+        {
+            string holder = AssetScan.MissingScriptHolder(path);
+            if (holder == null)
+            {
+                return null;
+            }
+            return path + " has a Missing Script, Unity does not save it. RemapScript or RemoveMissingScripts first"
+                + (holder == path ? string.Empty : ", on " + holder + " it comes from");
+        }
+
+        // When the file and its .meta were last written.
+        static string WriteTimes(string path)
+        {
+            string file = DotAssetPaths.Absolute(path);
+            return File.GetLastWriteTimeUtc(file).Ticks + "|" + File.GetLastWriteTimeUtc(file + ".meta").Ticks;
         }
 
         // Importers of formats Unity reads but never writes (PNG, FBX, WAV, MP4, TTF). Not IsForeignAsset, which is

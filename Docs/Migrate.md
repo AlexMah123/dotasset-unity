@@ -1,6 +1,6 @@
 # Migrate
 
-Asset-level moves and project-wide reference changes, the repairs after a rename or a script change. Every Migrate run is a dry run until `-apply`. A dry run returns its plan, one `{Action, Path, Detail}` entry per file it would `copy`, `move`, `delete`, `rewrite` or `resave` (`Plan` in `--json`, `plan:` lines otherwise, at most 500 entries, then `PlanTruncated`, while `PlanTotals` and the first `plan:` line count them all). A write that reaches the asset database or `Assets/` during a dry run anyway is refused, logged as `the dry run tried to <action> <path>`, and fails the run (exit 1).
+Asset-level moves and project-wide reference changes, the repairs after a rename or a script change. Every Migrate run is a dry run until `-apply`. A dry run returns its plan, one `{Action, Path, Detail}` entry per file it would `copy`, `move`, `delete`, `rewrite` or `resave` (`Plan` in `--json`, `plan:` lines otherwise, at most 500 entries, then `PlanTruncated`, while `PlanTotals` and the first `plan:` line count them all). A write that reaches the asset database or `Assets/` during a dry run anyway is refused, logged as `the dry run tried to <action> <path>`, and fails the run (exit 1). A path under `ProjectSettings/` is refused (exit 2), dry runs included.
 
 ## Runs
 
@@ -92,6 +92,8 @@ python dotasset.py ResaveAsset "Assets/Prefabs" --args "-type=GameObject -apply"
 
 Uses `AssetDatabase.ForceReserializeAssets`. Scripts and folders are skipped.
 
+A prefab with a Missing Script fails its target, in the dry run too: Unity does not save it, also when the script is inherited from a base or nested prefab, which the reason then names. Run `RemapScript` or `RemoveMissingScripts` first. Scenes with one are saved, and `-metaonly` does not write the prefab, so neither fails. Any other asset fails when Unity logs an error that names it and writes nothing.
+
 ## RemapReference
 
 ```bash
@@ -118,6 +120,7 @@ python dotasset.py RemapReference --args '-spec="C:/temp/remap.json" -apply'
 - `To` itself, and the prefabs and models `To` nests or is a variant of, are left pointing at `From` with a warning: repointing them would nest `To` inside itself. Other assets `To` references are remapped, a cycle of plain field references is fine. With several pairs this is decided per pair.
 - Children map by name and position among same-named siblings, components by type and position among that type.
 - `From` and `To` must be the same kind of asset.
+- A file a scripted importer makes from text (`.uss`, `.uxml`, `.shadergraph`, `.shadersubgraph`, `.vfx`) that uses `From` fails its target, in the dry run too: DotAsset cannot save changes to it yet. Change it by hand first, or leave it out with `-scandir`.
 
 ## RenameField
 

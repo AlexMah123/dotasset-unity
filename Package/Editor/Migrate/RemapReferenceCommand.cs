@@ -412,6 +412,16 @@ namespace DotAsset
 
             // Nothing is applied unless every reference in the file maps, so a failure leaves the asset untouched.
             Object[] assetObjects = AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o != null).ToArray();
+            if (AssetScan.IsImportedText(path))
+            {
+                // Counted only. The loaded object is an import result, a change to it never reaches the file.
+                if (!RemapObjects(assetObjects, map, unmapped, false, false, out count, out error))
+                {
+                    return false;
+                }
+                error = count > 0 ? path + " is imported from a text file, DotAsset cannot save changes to it yet" : null;
+                return count == 0;
+            }
             // Each object is snapshotted before the commit, and restored unless the whole file passes its checks.
             var snapshots = new List<AssetSnapshot>();
             try

@@ -178,6 +178,8 @@ namespace DotAsset
         readonly HashSet<string> kept = new HashSet<string>(StringComparer.Ordinal);
         // Numbers the backups. Not the entry count: a dropped path must not hand its name to the next one.
         int backups;
+        // The GUIDs in the files the run kept, as they were before it, for UndoCheck.
+        readonly HashSet<string> referencedBefore = new HashSet<string>(StringComparer.Ordinal);
         // The length of journal.log after the last entry that was written whole.
         long logLength;
 
@@ -294,6 +296,7 @@ namespace DotAsset
                     var entry = new Entry { Path = path, Existed = true, Backup = (++Current.backups).ToString() };
                     staged.Add(entry);
                     Current.CopyIn(DotAssetPaths.Absolute(path), entry.Backup);
+                    UndoCheck.AddReferences(path, false, Current.referencedBefore);
                 });
             }
         }
@@ -383,6 +386,7 @@ namespace DotAsset
                 {
                     staged.Add(new Entry { Path = path, Existed = true, Backup = earlier.Backup, HadMeta = earlier.HadMeta });
                     CopyIn(abs, earlier.Backup);
+                    UndoCheck.AddReferences(path, false, referencedBefore);
                 }
                 return;
             }
@@ -414,6 +418,7 @@ namespace DotAsset
                     CopyIn(abs, entry.Backup);
                 }
                 entry.HadMeta = CopyMeta(abs, entry.Backup);
+                UndoCheck.AddReferences(path, metaOnly, referencedBefore);
             }
         }
 
@@ -697,6 +702,7 @@ namespace DotAsset
                 e.After = HashToKeep(e.Path, wait);
             }
             entries.RemoveAll(e => SceneListUnchanged(Dir, e.Path, e.Backup, e.After));
+            UndoCheck.NoteBroken(Dir, referencedBefore);
             string file = DotAssetPaths.Combine(Dir, FileName);
             var json = new JObject
             {

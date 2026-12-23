@@ -5,7 +5,8 @@ using Newtonsoft.Json.Linq;
 namespace DotAsset
 {
     // Puts back every file an earlier writing run wrote, created, moved or deleted, from that run's journal. Refused
-    // as a whole when any of those files changed after the run, so an undo never throws away later work.
+    // as a whole when any of those files changed after the run, so an undo never throws away later work,
+    // and, without -force, when it would delete an asset others use by now or bring back a reference to one deleted since.
     // Usage: dotasset.py UndoRun --args "-run=last -apply"
     // Documentation~/Migrate.md
     public sealed class UndoRunCommand : DotAssetCommand
@@ -17,7 +18,7 @@ namespace DotAsset
 
         public override IEnumerable<string> Arguments
         {
-            get { return new[] { "run" }; }
+            get { return new[] { "run", "force" }; }
         }
 
         public override bool TakesAssetList
@@ -71,6 +72,12 @@ namespace DotAsset
                 {
                     ctx.FailTarget(e.Path == RunJournal.BuildSceneList ? "Build Settings scene list" : e.Path, reason);
                 }
+            }
+            if (ctx.FailedTargets.Count == 0)
+            {
+                // A run that died or a rollback that did not finish gets its files back whatever uses them.
+                bool recovery = (bool?)json["Interrupted"] == true || (bool?)json["RollbackIncomplete"] == true;
+                UndoCheck.Run(ctx, dir, entries, recovery || ctx.Args.Has("force"));
             }
             if (ctx.FailedTargets.Count > 0)
             {

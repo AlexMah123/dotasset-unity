@@ -86,6 +86,7 @@
     "ShaderExport -shader": true,
     "TypeCatalogExport -filter": true,
     "TypeCatalogExport -kind": true,
+    "UndoRun -force": true,
     "UndoRun -run": true
   },
   "audit-rules": {

@@ -47,6 +47,33 @@ namespace DotAsset.Tests
             Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(Red)), "the refused delete deleted Red.mat");
         }
 
+        // safe-1: a root is the whole project or a whole package, one wrong path away from losing it. Dry runs only:
+        // never give a root -apply in a test.
+        [TestCase("Assets", "the whole project")]
+        [TestCase("Packages", "the whole project")]
+        [TestCase("Packages/com.alexmah.dotasset.tests", "a whole package")]
+        public void DeleteAssetRefusesARoot(string root, string what)
+        {
+            RunResult r = Run("DeleteAsset", "-force -scandir=" + Folder, root);
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(1, r.ExitCode, lines);
+            StringAssert.Contains(root + " is " + what + ", delete the folders inside it", lines);
+            Assert.AreEqual(0, r.Plan.Count, "a refused root is still planned\n" + lines);
+        }
+
+        [Test]
+        public void DeleteAssetOfAFolderInsideAssetsUndoes()
+        {
+            string sub = Folder + "/Sub";
+            AssetDatabase.CreateFolder(Folder, "Sub");
+            NewMaterial(sub + "/Held.mat");
+            RunResult delete = Ok("DeleteAsset", "-scandir=" + Folder + " -permanent -apply", sub);
+            Assert.IsFalse(AssetDatabase.IsValidFolder(sub));
+            string journal = delete.Outputs.Select(o => o.Replace('\\', '/')).First(o => o.EndsWith("/journal.json"));
+            Ok("UndoRun", "-run=" + Path.GetFileName(Path.GetDirectoryName(journal)) + " -apply");
+            Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Material>(sub + "/Held.mat"));
+        }
+
         // R5-9: with no -scandir, a material in an embedded package that uses the texture counts as a user, so the
         // delete is refused and names it. Embedded and local packages are project files a delete can break.
         [Test]

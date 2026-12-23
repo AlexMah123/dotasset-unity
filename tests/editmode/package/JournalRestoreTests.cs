@@ -249,6 +249,68 @@ namespace DotAsset.Tests
             Assert.IsFalse(recovered, "a rolled back journal was finalized as interrupted");
         }
 
+        // safe-1: a journal changed by hand names a file outside the project. Only a temp file made here.
+        [Test]
+        public void RestoreRefusesAPathOutsideTheProject()
+        {
+            string journal = Path.Combine(Path.GetTempPath(), "DotAssetRestore" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(journal);
+            string outside = DotAssetPaths.Normalize(journal) + ".outside.txt";
+            File.WriteAllText(outside, "mine");
+            var entries = new List<RunJournal.Entry> { new RunJournal.Entry { Path = outside, Existed = false } };
+            List<string> problems;
+            bool stays;
+            try
+            {
+                problems = RunJournal.Restore(journal, entries, new RunLog("JournalRestoreTests", false));
+                stays = File.Exists(outside);
+            }
+            finally
+            {
+                File.Delete(outside);
+                Directory.Delete(journal, true);
+            }
+            Assert.IsTrue(stays, "the file outside the project was deleted");
+            Assert.AreEqual(1, problems.Count, string.Join("\n", problems.ToArray()));
+            StringAssert.Contains("not a project asset path", problems[0]);
+        }
+
+        [Test]
+        public void UndoRunRefusesAPathOutsideTheProject()
+        {
+            string id = "safe1-" + System.Guid.NewGuid().ToString("N");
+            string journal = DotAssetPaths.Combine(RunJournal.Root, id);
+            Directory.CreateDirectory(journal);
+            string outside = DotAssetPaths.Normalize(Path.Combine(Path.GetTempPath(), id + ".txt"));
+            File.WriteAllText(outside, "mine");
+            // After matches the file, so nothing but the path itself stands against the undo.
+            var json = new Newtonsoft.Json.Linq.JObject
+            {
+                ["Id"] = id,
+                ["Seq"] = 0,
+                ["RunName"] = "EditAsset",
+                ["Entries"] = new Newtonsoft.Json.Linq.JArray(Newtonsoft.Json.Linq.JObject.FromObject(
+                    new RunJournal.Entry { Path = outside, Existed = false, After = RunJournal.Hash(outside) })),
+            };
+            File.WriteAllText(DotAssetPaths.Combine(journal, RunJournal.FileName), json.ToString());
+            RunResult undo;
+            bool stays;
+            try
+            {
+                UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+                undo = RunDispatcher.Run("UndoRun", new string[0], "-run=" + id + " -apply", false);
+                stays = File.Exists(outside);
+            }
+            finally
+            {
+                File.Delete(outside);
+                DeleteJournal(journal);
+            }
+            Assert.IsTrue(stays, "the file outside the project was deleted");
+            Assert.AreEqual(1, undo.ExitCode, string.Join("\n", undo.Lines.ToArray()));
+            StringAssert.Contains("not a project asset path", string.Join("\n", undo.Lines.ToArray()));
+        }
+
         static void DeleteJournal(string dir)
         {
             if (!Directory.Exists(dir))

@@ -68,6 +68,12 @@ namespace DotAsset
             foreach (string raw in given)
             {
                 string path = DotAssetPaths.Normalize(raw).TrimEnd('/');
+                // Before every other check, -force included: the journal cannot take a root back.
+                if (IsRoot(path))
+                {
+                    ctx.FailTarget(path, path + (path.IndexOf('/') < 0 ? " is the whole project" : " is a whole package") + ", delete the folders inside it");
+                    continue;
+                }
                 if (!AssetDatabase.IsValidFolder(path) && AssetDatabase.GetMainAssetTypeAtPath(path) == null)
                 {
                     ctx.FailTarget(path, "nothing at that path");
@@ -171,6 +177,15 @@ namespace DotAsset
                 ctx.Log.Info((ctx.Args.Has("permanent") ? "deleted " : "moved to trash ") + path);
             }
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
+        }
+
+        // Assets, Packages or one package's folder, which for a file: package is a source folder outside the project.
+        static bool IsRoot(string path)
+        {
+            string[] parts = path.Split('/');
+            bool packages = string.Equals(parts[0], "Packages", StringComparison.OrdinalIgnoreCase);
+            return parts.Length == 1 ? packages || string.Equals(parts[0], "Assets", StringComparison.OrdinalIgnoreCase)
+                : parts.Length == 2 && packages;
         }
 
         static bool LoadedByName(string path)

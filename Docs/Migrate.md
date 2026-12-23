@@ -65,6 +65,8 @@ python dotasset.py DeleteAsset "Assets/Old/Unused.mat,Assets/Old/Props" --args "
 | `-permanent` | delete outright instead of moving to the OS trash |
 | `-spec=<file>` | `{"Assets": [...]}`, the fix spec of `AuditUnusedAsset`, in place of or beside AssetList |
 
+`Assets`, `Packages` and a package root (`Packages/<name>`, which for a `file:` package is a source folder outside the project) are refused, in the dry run too and with `-force`: `Assets is the whole project, delete the folders inside it` (or `is a whole package`), exit 1.
+
 A folder counts as referenced when something outside it uses something inside it. Assets deleted in the same run do not count as referencers of each other. The dry run lists every referencer.
 
 Wherever `-scandir` points, an asset the project names outside any asset is refused too: what project settings reference (the render pipeline and its global settings, preloaded assets, config objects such as Input System settings), enabled Build Settings scenes, Build Profiles and the scenes they list (Unity 6), Addressables entries and AssetBundle-tagged assets. The warning names the setting. An asset in a `Resources` or `StreamingAssets` folder is deleted with a warning: code may load it by name, which no reference shows.
@@ -213,6 +215,7 @@ Every writing run keeps the files it touches, as they were before it, in `Librar
 - Files the run wrote come back with their old content and `.meta`, files it created are deleted, moved files return to their old path with their GUID, deleted files come back.
 - A scene `CreateAsset` added to the Build Settings (`AddToBuild`) leaves the scene list again. Refused when the list changed after the run, including another active build profile on Unity 6. The dry run lists it as `remove from build`.
 - Refused as a whole, nothing restored, when any of those paths changed after the run (an edit by hand, a later run), is a scene open in the editor or the prefab in Prefab Mode, or has unsaved changes in the editor. A path already as it was before the run (put back by an undo that stopped partway, or a created file that is gone again) is not a change.
+- A journal with an entry that is not a path under `Assets/` or `Packages/` (or a Build Settings entry) is refused as a whole: `not a project asset path, the journal was changed by something else`.
 - A run is undone once. The dry run lists each path as `rewrite`, `restore` (absent now) or `delete` (created by the run).
 - The undo writes a journal of its own.
 - When other callers share the project, set `--caller` (or `DOTASSET_CALLER`) on every call, so `-run=last` refuses their runs. A caller that sets none cannot be told apart from another that sets none, so the run's id stays the safe choice.

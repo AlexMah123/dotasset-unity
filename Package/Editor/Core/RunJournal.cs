@@ -248,6 +248,26 @@ namespace DotAsset
             }
         }
 
+        // The folders whose files the journal keeps, and so the only ones a restore may write or delete in.
+        static readonly string[] Roots = { "Assets/", "Packages/" };
+
+        static bool UnderRoots(string path)
+        {
+            return Roots.Any(r => path.StartsWith(r, StringComparison.Ordinal));
+        }
+
+        // Why a journal entry's path is not one a run could have kept, or null. journal.json is a plain file: an edited
+        // one must not make an undo delete or overwrite a file anywhere else.
+        internal static string Foreign(string path)
+        {
+            if (path != null && (BuildSceneOf(path) != null
+                || (UnderRoots(path) && !Path.IsPathRooted(path) && DotAssetPaths.Unsafe(path) == null)))
+            {
+                return null;
+            }
+            return "not a project asset path, the journal was changed by something else";
+        }
+
         void Add(string path, bool metaOnly)
         {
             if (string.IsNullOrEmpty(path))
@@ -282,7 +302,7 @@ namespace DotAsset
             {
                 throw new InvalidOperationException(unsafePath);
             }
-            if (!path.StartsWith("Assets/", StringComparison.Ordinal) && !path.StartsWith("Packages/", StringComparison.Ordinal))
+            if (!UnderRoots(path))
             {
                 return;
             }
@@ -614,7 +634,8 @@ namespace DotAsset
             var problems = new List<string>();
             foreach (Entry e in list)
             {
-                string blocked = Blocked(e.Path, !AlreadyBack(dir, e), e.MetaOnly);
+                // Foreign first: AlreadyBack reads the file.
+                string blocked = Foreign(e.Path) ?? Blocked(e.Path, !AlreadyBack(dir, e), e.MetaOnly);
                 if (blocked != null)
                 {
                     problems.Add(e.Path + ": " + blocked);
@@ -731,6 +752,11 @@ namespace DotAsset
         // metaOnly only the .meta counts, the restore never writes the file itself.
         public static string Blocked(string path, bool readOnly = true, bool metaOnly = false)
         {
+            string foreign = Foreign(path);
+            if (foreign != null)
+            {
+                return foreign;
+            }
             var roots = new[] { path };
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {

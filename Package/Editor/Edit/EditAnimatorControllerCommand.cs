@@ -1167,7 +1167,7 @@ namespace DotAsset
                     return;
                 }
                 AnimatorStateMachine root = LayerMachine(op);
-                if (root == null)
+                if (root == null || !StateMachineFits(op, from))
                 {
                     return;
                 }
@@ -1233,6 +1233,18 @@ namespace DotAsset
                 return s;
             }
 
+            // "StateMachine" picks whose AnyState or Entry. A state is named by its full path in "From", a key that
+            // was ignored there left the caller editing a same-named state elsewhere.
+            bool StateMachineFits(JToken op, string from)
+            {
+                if (from == "AnyState" || from == "Entry" || !Json.Has(op, "StateMachine"))
+                {
+                    return true;
+                }
+                Fail("\"StateMachine\" goes with From \"AnyState\" or \"Entry\". Give the state's full path in \"From\", e.g. \"Combat/Idle\"");
+                return false;
+            }
+
             // The state a transition op's "From" names, in the op's layer.
             AnimatorState SourceState(JToken op, string from)
             {
@@ -1252,6 +1264,10 @@ namespace DotAsset
                     {
                         Fail("needs \"From\" and \"To\"");
                     }
+                    return null;
+                }
+                if (!StateMachineFits(op, from))
+                {
                     return null;
                 }
                 IEnumerable<AnimatorTransitionBase> all;

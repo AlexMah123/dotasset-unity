@@ -363,7 +363,7 @@ Every op takes `Layer` (name or index, default 0). States are paths inside the l
 | `SetState` | `State`, `NewName`, `Motion`, `Speed`, `Tag`, `WriteDefaultValues`, `SpeedParameter`, `TimeParameter`, `Mirror`, `MirrorParameter`, `CycleOffset`, `CycleOffsetParameter`, `IKOnFeet`, `Default`, `Properties` (raw serialized fields) |
 | `RemoveState` | `State` |
 | `SetDefaultState` | `State` |
-| `AddTransition` | `From` (state path, `AnyState`, `Entry`), `To` (state path, `Exit`), `StateMachine` (whose AnyState or Entry, default the layer's top machine), and any `SetTransition` field except `Index` |
+| `AddTransition` | `From` (state path, `AnyState`, `Entry`), `To` (state path, `Exit`), `StateMachine` (whose AnyState or Entry, default the layer's top machine, refused with a state in `From`, also by `SetTransition` and `RemoveTransition`), and any `SetTransition` field except `Index` |
 | `SetTransition` | `From`, `To`, `Index` (when several match), `Name`, `Solo`, `Mute`, `HasExitTime`, `ExitTime`, `Duration`, `FixedDuration`, `Offset`, `Interruption` (`None`, `Source`, `Destination`, `SourceThenDestination`, `DestinationThenSource`), `OrderedInterruption`, `CanTransitionToSelf`, `Conditions` (replaces all) |
 | `RemoveTransition` | `From`, `To`, `Index` |
 

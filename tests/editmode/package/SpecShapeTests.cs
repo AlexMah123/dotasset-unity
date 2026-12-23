@@ -133,5 +133,37 @@ namespace DotAsset.Tests
                 Assert.AreEqual(before, Text(Door), c[0]);
             }
         }
+
+        // voc-2: "StateMachine" picks whose AnyState or Entry. With a state in "From" it was ignored, and the root
+        // state of that name was edited instead of the one the caller meant.
+        [Test]
+        public void EditAnimatorControllerRefusesStateMachineForAStateSource()
+        {
+            Ok("EditAnimatorController", Spec(@"{'Targets': [{'AssetPath': '" + Door + @"', 'Ops': [
+                {'Op': 'AddState', 'Path': 'Idle'}, {'Op': 'AddState', 'Path': 'Run'}, {'Op': 'AddStateMachine', 'Path': 'Combat'},
+                {'Op': 'AddState', 'Path': 'Combat/Idle'}, {'Op': 'AddState', 'Path': 'Combat/Run'},
+                {'Op': 'AddTransition', 'From': 'Idle', 'To': 'Run'}]}]}") + " -apply");
+            string before = Text(Door);
+            foreach (string op in new[]
+            {
+                "{'Op': 'AddTransition', 'From': 'Idle', 'To': 'Run', 'StateMachine': 'Combat'}",
+                "{'Op': 'SetTransition', 'From': 'Idle', 'To': 'Run', 'StateMachine': 'Combat', 'Mute': true}",
+                "{'Op': 'RemoveTransition', 'From': 'Idle', 'To': 'Run', 'StateMachine': 'Combat'}",
+            })
+            {
+                foreach (string apply in new[] { "", " -apply" })
+                {
+                    RunResult r = Run("EditAnimatorController", Spec(@"{'Targets': [{'AssetPath': '" + Door + "', 'Ops': [" + op + "]}]}") + apply);
+                    Assert.AreEqual(1, r.ExitCode, op + apply + "\n" + Lines(r));
+                    StringAssert.Contains("goes with From \"AnyState\" or \"Entry\"", Lines(r), op + apply);
+                    Assert.AreEqual(before, Text(Door), op + apply);
+                }
+            }
+            Ok("EditAnimatorController", Spec(@"{'Targets': [{'AssetPath': '" + Door + @"', 'Ops': [
+                {'Op': 'AddTransition', 'From': 'AnyState', 'To': 'Combat/Run', 'StateMachine': 'Combat'},
+                {'Op': 'SetTransition', 'From': 'AnyState', 'To': 'Combat/Run', 'StateMachine': 'Combat', 'Mute': true},
+                {'Op': 'AddTransition', 'From': 'Entry', 'To': 'Combat/Run', 'StateMachine': 'Combat'},
+                {'Op': 'RemoveTransition', 'From': 'Entry', 'To': 'Combat/Run', 'StateMachine': 'Combat'}]}]}") + " -apply");
+        }
     }
 }

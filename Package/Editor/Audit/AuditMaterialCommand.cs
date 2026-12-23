@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -13,14 +14,16 @@ namespace DotAsset
     //   M2  the shader has compile errors
     //   M3  the shader is not supported here, e.g. a Built-in shader under URP or HDRP
     //   M4  saved values for properties the shader no longer declares
-    //   M5  enabled keywords the shader does not declare
-    // Fix spec: EditMaterial targets for M4 (RemoveStaleProperties) and M5 (DisableKeywords).
+    //   M5  enabled keywords the shader does not declare, with the declared ones it could be instead
+    // Fix spec: EditMaterial targets for M4 (RemoveStaleProperties) and, with -dropkeywords, M5 (DisableKeywords).
     // M1 to M3 need a shader choice, give one per material with EditMaterial's "Shader".
     // Usage: dotasset.py AuditMaterial [Assets/Materials] --args "-scandir=Assets"
     // Documentation~/Audit.md
     public sealed class AuditMaterialCommand : DotAssetCommand
     {
         static readonly string[] BuiltinOnly = { "Standard", "Standard (Specular setup)", "Legacy Shaders/", "Mobile/", "Nature/", "Particles/Standard", "Autodesk Interactive" };
+        // [Toggle], [Toggle(KEYWORD)] and [MaterialToggle], not [ToggleUI], which sets no keyword.
+        static readonly Regex Toggle = new Regex(@"^(?:Material)?Toggle(?:\(\s*(\w+)\s*\))?$");
 
         public override string Summary
         {
@@ -29,7 +32,7 @@ namespace DotAsset
 
         public override IEnumerable<string> Arguments
         {
-            get { return new[] { "scandir", "rules" }; }
+            get { return new[] { "scandir", "rules", "dropkeywords" }; }
         }
 
         public override ExitCode Execute(RunContext ctx)
@@ -57,6 +60,8 @@ namespace DotAsset
                 ctx.Log.Info("no graphics device (-nographics), M3 checks Built-in shaders under a render pipeline only");
             }
             report.Extra["RenderPipeline"] = srp ? GraphicsSettings.currentRenderPipeline.GetType().Name : "Built-in";
+            // A stray keyword is often one the shader renamed, so switching it off would lose the setting.
+            bool drop = ctx.Args.Has("dropkeywords");
             var targets = new JArray();
 
             for (int i = 0; i < paths.Count; i++)
@@ -109,7 +114,11 @@ namespace DotAsset
                 {
                     JObject issue = report.Add("M5", "Warning", path, "keywords the shader does not declare: " + string.Join(", ", stray));
                     issue["Keywords"] = new JArray(stray.Select(s => (object)s).ToArray());
-                    fix["DisableKeywords"] = new JArray(stray.Select(s => (object)s).ToArray());
+                    issue["Candidates"] = new JArray(Candidates(mat, shader).Select(s => (object)s).ToArray());
+                    if (drop)
+                    {
+                        fix["DisableKeywords"] = new JArray(stray.Select(s => (object)s).ToArray());
+                    }
                 }
                 if (fix.Count > 1)
                 {
@@ -119,6 +128,37 @@ namespace DotAsset
             report.FixSpec = new JObject { ["Targets"] = targets };
             report.FixRun = "EditMaterial";
             return report.Finish();
+        }
+
+        // Keywords the shader declares that the material has off, those behind a toggle property that is on first.
+        static IEnumerable<string> Candidates(Material mat, Shader shader)
+        {
+            var toggled = new HashSet<string>();
+            for (int i = 0; i < shader.GetPropertyCount(); i++)
+            {
+                string name = shader.GetPropertyName(i);
+                foreach (string attribute in shader.GetPropertyAttributes(i))
+                {
+                    Match toggle = Toggle.Match(attribute);
+                    if (toggle.Success && IsOn(mat, shader.GetPropertyType(i), name))
+                    {
+                        toggled.Add(toggle.Groups[1].Success ? toggle.Groups[1].Value : name.ToUpperInvariant() + "_ON");
+                    }
+                }
+            }
+            var enabled = new HashSet<string>(mat.shaderKeywords);
+            // The engine declares keywords of its own, stereo rendering for one, which are no one's toggle.
+            return shader.keywordSpace.keywords.Where(k => k.type == ShaderKeywordType.UserDefined && !enabled.Contains(k.name))
+                .Select(k => k.name).OrderBy(k => toggled.Contains(k) ? 0 : 1).ThenBy(k => k, StringComparer.Ordinal);
+        }
+
+        static bool IsOn(Material mat, ShaderPropertyType type, string name)
+        {
+            if (type == ShaderPropertyType.Int)
+            {
+                return mat.GetInteger(name) != 0;
+            }
+            return (type == ShaderPropertyType.Float || type == ShaderPropertyType.Range) && mat.GetFloat(name) != 0f;
         }
     }
 }

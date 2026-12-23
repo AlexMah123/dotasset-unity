@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -12,16 +13,57 @@ namespace DotAsset.Tests
     public sealed class AuditRunTests : RunFixture
     {
         [Test]
-        public void AuditMaterialFindsAStrayKeywordAndItsFixRemovesIt()
+        public void AuditMaterialWithDropKeywordsFindsAStrayKeywordAndItsFixRemovesIt()
         {
             const string keyword = "_DOTASSET_STRAY";
             Ok("EditMaterial", Spec(@"{'Targets': [{'AssetPath': '" + Red + @"', 'EnableKeywords': ['" + keyword + @"']}]}") + " -apply");
-            JObject report = Report("AuditMaterial", 3, "", Folder);
+            JObject report = Report("AuditMaterial", 3, "-dropkeywords", Folder);
             Assert.IsTrue(HasIssue(report, "M5", Red), report.ToString());
             Assert.AreEqual("EditMaterial", (string)report["FixRun"]);
             Ok("EditMaterial", FixSpec(report) + " -apply");
             CollectionAssert.DoesNotContain(Export("MaterialExport", Red)["Keywords"].Select(k => (string)k).ToArray(), keyword);
             Assert.IsFalse(HasIssue(Report("AuditMaterial", AnyIssues, "", Folder), "M5", Red));
+        }
+
+        [Test]
+        public void AuditMaterialFindsAStrayKeywordAndNamesCandidates()
+        {
+            // The toggle's keyword sorts after the other one, so only the toggle puts it first.
+            string shader = Folder + "/Toggle.shader";
+            File.WriteAllText(DotAssetPaths.Absolute(shader), @"Shader ""Hidden/DotAssetTest/Toggle""
+{
+    Properties { [Toggle(_RAW_NEW)] _Raw(""Raw"", Float) = 0 }
+    SubShader
+    {
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma shader_feature_local _ _AAA_OTHER
+            #pragma shader_feature_local _ _RAW_NEW
+            #include ""UnityCG.cginc""
+            float4 vert(float4 v : POSITION) : SV_POSITION { return UnityObjectToClipPos(v); }
+            fixed4 frag() : SV_Target { return 1; }
+            ENDCG
+        }
+    }
+}
+");
+            AssetDatabase.ImportAsset(shader);
+            string raw = Folder + "/Raw.mat";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + raw + @"', 'Shader': 'Hidden/DotAssetTest/Toggle', 'Properties': {}}]}"));
+            // The state a renamed keyword leaves: the toggle is on, the keyword saved under the old name. Only in
+            // memory: a save lets Unity apply the toggle under URP, which switches the new keyword on.
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(raw);
+            mat.SetFloat("_Raw", 1f);
+            mat.shaderKeywords = new[] { "_RAW_OLD" };
+
+            JObject report = Report("AuditMaterial", 3, "", Folder);
+            JObject issue = report["Issues"].Cast<JObject>().Single(i => (string)i["Rule"] == "M5" && (string)i["Asset"] == raw);
+            CollectionAssert.AreEqual(new[] { "_RAW_OLD" }, issue["Keywords"].Select(k => (string)k).ToArray());
+            Assert.IsNull(report["FixSpec"], "M5 alone writes no fix spec\n" + report);
+            CollectionAssert.AreEqual(new[] { "_RAW_NEW", "_AAA_OTHER" }, issue["Candidates"].Select(k => (string)k).ToArray(), issue.ToString());
         }
 
         [Test]

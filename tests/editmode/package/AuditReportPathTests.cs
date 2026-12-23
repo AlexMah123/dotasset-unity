@@ -103,7 +103,7 @@ namespace DotAsset.Tests
             string fix = outside + "/mine.fix.json";
             string args = "-report=\"" + mine + "\"";
             Ok("EditMaterial", Spec(@"{'Targets': [{'AssetPath': '" + Red + @"', 'EnableKeywords': ['_DOTASSET_STRAY']}]}") + " -apply");
-            JObject first = Report("AuditMaterial", 3, args, Folder);
+            JObject first = Report("AuditMaterial", 3, args + " -dropkeywords", Folder);
             Assert.IsTrue(File.Exists(fix), first.ToString());
             Ok("EditMaterial", FixSpec(first) + " -apply");
             JObject second = Report("AuditMaterial", AnyIssues, args, Folder);

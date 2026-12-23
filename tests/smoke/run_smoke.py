@@ -1034,7 +1034,7 @@ def check_audit_material(base, tmp):
         return problem
     if keyword not in export_of("MaterialExport", base, blue).get("Keywords", []):
         return "EditMaterial did not enable %s" % keyword
-    code, report, fix = audit(base, "AuditMaterial", ROOT)
+    code, report, fix = audit(base, "AuditMaterial", ROOT, "-dropkeywords")
     if code != 3 or not issues(report, "M5", blue) or not fix:
         return "AuditMaterial exit %s did not report M5 on Blue.mat with a fix spec: %s" % (code, report.get("Counts"))
     problem = expect(base, "EditMaterial fix dry run", ["EditMaterial", "--args", '-spec="%s"' % fix], 0)

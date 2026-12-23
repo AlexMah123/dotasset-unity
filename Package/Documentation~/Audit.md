@@ -57,7 +57,7 @@ When issues have a mechanical fix the audit writes `<report>.fix.json` next to t
 | Audit | FixRun | Covers |
 | --- | --- | --- |
 | `AuditTexture` | `EditImporter` | T1 T2 T3 T4 T5 T6 T8 |
-| `AuditMaterial` | `EditMaterial` | M4 M5 |
+| `AuditMaterial` | `EditMaterial` | M4, and M5 with `-dropkeywords` |
 | `AuditUnusedAsset` | `DeleteAsset` | U1, as `{"Assets": [...]}`. `DeleteAsset` checks the references and the project-named roots again and refuses anything still used |
 | `AuditMissingReference` | `RemoveMissingScripts` | R2 on ordinary objects. Missing scripts added on prefab instances (variants included) are listed but left, with a warning. The report's `MissingScripts` lists each GUID for `RemapScript`, which fixes both |
 
@@ -121,12 +121,15 @@ Names are matched at the end of the file name, case-insensitive.
 | M2 | Error | the shader has compile errors | fix the shader |
 | M3 | Error | the shader is not supported here: a Built-in Render Pipeline shader (`Standard`, `Legacy Shaders/...`, `Mobile/...`) under URP or HDRP, or `isSupported` is false | pick a pipeline shader |
 | M4 | Info | saved values for properties the shader no longer declares | `RemoveStaleProperties: true` |
-| M5 | Warning | enabled keywords the shader does not declare | `DisableKeywords: [...]` |
+| M5 | Warning | enabled keywords the shader does not declare | none, `DisableKeywords: [...]` with `-dropkeywords` |
 
 | Argument | Effect |
 | --- | --- |
 | `-scandir=<dirs>` | default `Assets` |
 | `-rules=M1,M3` | only these rules |
+| `-dropkeywords` | put `DisableKeywords` for M5 into the fix spec, for materials that changed shader |
+
+A stray keyword is often one the shader renamed, so M5 only reports by default: switching it off would lose the setting. The issue lists `Keywords` (the stray ones) and `Candidates`, the keywords the shader declares that the material has off (the engine's own left out). Those behind a `[Toggle]` property that is on come first. Enable the right one with `EditMaterial` `EnableKeywords` and disable the old one with `DisableKeywords`.
 
 The report's `RenderPipeline` names the active pipeline the M3 check used. Headless runs have no graphics device (`-nographics`), so there M3 only catches Built-in shaders under a render pipeline; run with the editor open, or pass `--graphics` to the wrapper, for the GPU support check. Converting Built-in materials to URP or HDRP is the render pipeline's converter's job; the report lists which materials need it.
 

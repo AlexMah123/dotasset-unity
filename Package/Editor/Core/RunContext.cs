@@ -197,7 +197,15 @@ namespace DotAsset
             {
                 entry["Detail"] = detail;
             }
-            PlanFileCount++;
+            // An op changes something inside the file, only the other actions are about whole files.
+            if (action == "op")
+            {
+                PlanChangeCount++;
+            }
+            else
+            {
+                PlanFileCount++;
+            }
             planTargets.Add(path);
             AddPlan(entry);
         }

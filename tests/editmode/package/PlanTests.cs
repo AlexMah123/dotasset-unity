@@ -55,7 +55,9 @@ namespace DotAsset.Tests
                 {'Op': 'Delete', 'Path': 'Crate/Mesh'}");
             string[] kinds = r.Plan.Select(p => (string)p["Action"] ?? (string)p["Property"]).ToArray();
             Assert.AreEqual(new[] { "op", "m_Mass", "m_Mass", "op" }, kinds, Lines(r));
-            Assert.AreEqual(4, (int)r.PlanTotals["Changes"] + (int)r.PlanTotals["Files"], Lines(r));
+            // Four changes in one prefab, not two files.
+            Assert.AreEqual(4, (int)r.PlanTotals["Changes"], Lines(r));
+            Assert.AreEqual(0, (int)r.PlanTotals["Files"], Lines(r));
         }
 
         [Test]

@@ -2369,6 +2369,32 @@ def run(args, tmp):
     return 1 if failed else 0
 
 
+# A step needs smoke only for what one process cannot show: "routes", "editor open", "real import", "file held",
+# "restart", "outside process". Any other check is an EditMode test.
+NEEDS = {
+    # "step name": "reason: one sentence",
+}
+# The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
+# deletes the step, or moves the name to NEEDS.
+OLDER = frozenset([
+    "catalog: every run, this repo", "create", "create wrote the assets", "create again skips", "prefab export",
+    "scene export", "material export", "controller export", "asset export", "reference export", "type catalog",
+    "unknown arg refused", "bad number refused", "edit prefab dry", "dry run left it unchanged", "edit prefab apply",
+    "bad op fails, saves nothing", "Unity changed it, saves nothing", "array ops", "particle system",
+    "export round trip", "edit scene dry and apply", "edit the open scene", "missing script, open scene",
+    "settle: edit, reload", "edit material dry and apply", "unity cli: list, run, batch", "edit asset dry and apply",
+    "no change, no write", "edit controller dry, apply", "exports leave assets as is", "-outdir and -report",
+    "odd paths: spaces, ü", "read-only package refused", "duplicate", "dry run writes refused",
+    "undeclared Import refused", "unsaved changes kept", "remap dry and apply", "move keeps references",
+    "resave keeps content", "delete, refused if used", "delete refuses project-named", "audit missing refs clean",
+    "audit missing refs seeded", "audit material and fix", "missing script, audit, fix", "texture audit, export, fix",
+    "rename shader property", "rebind animation", "remap script by guid", "rename field", "serialize reference type",
+    "journal, undo, -atomic", "rollback blocked by an open scene", "expired task refused",
+    "editor states: pause, compile, play", "animation clip: create, edit", "timeline export",
+    "model meshes, mesh audit", "audio audit", "unused assets, audit and delete",
+])
+
+
 def steps_of(specs):
     """The steps in order: (name, wrapper argv or check function, expected exit code). specs is None for names only."""
     create = specs["create"] if specs else ""

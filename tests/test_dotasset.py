@@ -2058,6 +2058,22 @@ class SmokeLeakCheck(unittest.TestCase):
     def changes(self):
         return self.smoke.outside_changes(self.before, self.smoke.outside_state(self.project))
 
+    def test_every_new_smoke_step_names_why_it_needs_unity(self):
+        # A step needs smoke only for what one process cannot show, any other check is an EditMode test. OLDER holds
+        # the steps from before that rule and only shrinks.
+        names = [name for name, _, _ in self.smoke.steps_of(None)]
+        needs, older = self.smoke.NEEDS, self.smoke.OLDER
+        self.assertEqual(len(names), len(set(names)), "two steps share a name")
+        self.assertEqual(sorted(set(names) - set(needs) - older), [], "name the reason in NEEDS, or write an EditMode test")
+        self.assertEqual(sorted(set(needs) - set(names)), [], "NEEDS names no current step")
+        self.assertEqual(sorted(older - set(names)), [], "OLDER names no current step, remove the entry")
+        self.assertEqual(sorted(set(needs) & older), [], "in both NEEDS and OLDER")
+        self.assertLessEqual(len(older), 62, "OLDER only shrinks")
+        reasons = ("routes", "editor open", "real import", "file held", "restart", "outside process")
+        for name, why in needs.items():
+            reason, colon, sentence = why.partition(": ")
+            self.assertTrue(reason in reasons and colon and sentence.strip(), "%s: %r" % (name, why))
+
     def test_a_changed_project_setting_is_a_leak(self):
         # R5-12: the check walked Assets/ only.
         self.write("ProjectSettings/TagManager.asset", "tags and more")

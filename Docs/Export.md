@@ -117,7 +117,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 
 ```json
 {
-  "ExporterVersion": "0.13.2",
+  "ExporterVersion": "0.13.3",
   "FormatVersion": 1,
   "ExportType": "PrefabExport",
   "AssetPath": "Assets/Prefabs/Player.prefab",

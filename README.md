@@ -35,15 +35,15 @@ https://github.com/AlexMah123/dotasset-unity.git?path=/Package
 Without a Unity window, add it to `dependencies` in `Packages/manifest.json` instead:
 
 ```json
-"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.13.2"
+"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.13.3"
 ```
 
-`#v0.13.2` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
+`#v0.13.3` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
 
 **2. Get the wrapper.** In `Window > DotAsset`, click **Copy dotasset.py**. It puts one Python file without dependencies at the project root. Without a window, download the same file (in PowerShell write `curl.exe`):
 
 ```bash
-curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.2/Package/Scripts~/dotasset.py
+curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.3/Package/Scripts~/dotasset.py
 ```
 
 Copy it again after every upgrade, because an old copy runs without saying so. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
@@ -83,7 +83,7 @@ python dotasset.py EditPrefab --args "-spec=edit.json -apply"   # write
 The dry run prints (trimmed):
 
 ```
-DotAsset 0.13.2, Unity 6000.3.27f1, batchmode
+DotAsset 0.13.3, Unity 6000.3.27f1, batchmode
 dry run, nothing is written. Add -apply to write.
 set m_Mass on Rigidbody on 'Crate'
 Assets/Demo/Crate.prefab: 1 op(s) would apply
@@ -135,7 +135,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 
 ## Use it with an AI agent
 
-- **Skill.** Copy [Docs/SKILL.md](Docs/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.2/Docs/SKILL.md`. [Docs/AI-Guide.md](Docs/AI-Guide.md) is the full manual.
+- **Skill.** Copy [Docs/SKILL.md](Docs/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.3/Docs/SKILL.md`. [Docs/AI-Guide.md](Docs/AI-Guide.md) is the full manual.
 - **Command line.** Add `--agent` for short output: the line `exit <code> <summary>`, errors, outputs and planned changes. A line with the task ID can come first.
 - **MCP**, on every supported Unity version, editor open or closed:
 
@@ -181,10 +181,10 @@ DotAsset is a preview until 1.0.0. Until then a minor release can change argumen
 
 | Unity | Version tested | Result | Date |
 | :-- | :-- | :-- | :-- |
-| 6.6 | 6000.6.7f1 | passes | 2026-11-12 |
-| 6.3 LTS | 6000.3.27f1 | passes | 2026-11-12 |
-| 6.0 LTS | 6000.0.85f1 | passes | 2026-11-12 |
-| 2022.3 LTS | 2022.3.18f1 | passes | 2026-11-12 |
+| 6.6 | 6000.6.7f1 | passes | 2026-12-23 |
+| 6.3 LTS | 6000.3.27f1 | passes | 2026-12-23 |
+| 6.0 LTS | 6000.0.85f1 | passes | 2026-12-23 |
+| 2022.3 LTS | 2022.3.18f1 | passes | 2026-12-23 |
 
 [Docs/Development.md](Docs/Development.md) lists what that test checks.
 
@@ -196,15 +196,11 @@ DotAsset is a preview until 1.0.0. Until then a minor release can change argumen
 - `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips and scenes. It cannot make Input Actions, Timelines, physics materials, render textures or most other native types.
 - No run edits Input Actions, the tracks of a Timeline, or project settings such as tags and layers.
 - `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls.
+- No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
+- `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.
 
-**Known problems in 0.13.2**, found after its release:
+**Known problems in 0.13.3:**
 
-- `DeleteAsset Assets` with `-apply` deletes the whole `Assets` folder, and `UndoRun` cannot bring it back (the Recycle Bin can, unless `-permanent` was given). Delete folders inside it instead.
-- When another program holds one of several target files, a rollback or an undo can stop at that file and leave the others changed. Commit before a large run.
-- `EditAsset` on a file in `ProjectSettings/` reports success, but Unity writes the file only when it closes, and no journal is kept. Do not use it there.
-- After you rename a `[SerializeReference]` class, `RenameSerializeReferenceType` misses values that a prefab variant or a scene overrides, and `AuditMissingReference` does not report missing ones in prefabs. `ResaveAsset` on such a prefab deletes that data. Rename first, check the values, and only then resave.
-- `EditImporter` slices a sprite sheet correctly once. A second raw list without each sprite's IDs can make prefabs show another frame.
-- `RemapReference` reports success on UXML, USS and Shader Graph files but does not change them. `MoveAsset` breaks links that a UXML or USS file holds as a path.
 - With `--agent`, a dry run lists changed values and files, but not added, removed or deleted objects. Leave `--agent` out to see those.
 - A `--serve` host does not notice files you add or change on disk, such as a new script. Restart it with `--quit` and `--serve`.
 

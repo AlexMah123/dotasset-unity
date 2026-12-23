@@ -6,6 +6,26 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.13.3
+
+No silent data loss: runs that reported success while they lost, swapped or never wrote data. Found in the triage and trial of 2026-12-23. Each fix came with a test that failed on the code before it. Several runs now refuse what they used to accept. No run, spec key or argument was added.
+
+- Fixed: `DeleteAsset` refuses `Assets`, `Packages` and a package root, in the dry run too and with `-force`. Before, `DeleteAsset Assets -apply` deleted the whole folder, and `UndoRun` could not bring it back
+- Fixed: `CreateAsset` and `DuplicateAsset` never write over a file that is on disk but not imported by Unity yet. `CreateAsset` skips it like any existing path, `DuplicateAsset` and `MoveAsset` fail the target, in the dry run too. Before, the file was replaced and the run exited 0
+- Fixed: a file the journal cannot copy (another program holds it, the disk is full) is not written, moved or deleted. Before, Unity logged the error and could go on without a backup, and the rollback and undo of the whole run stopped at that file
+- Fixed: a file that a virus scanner or a sync client holds for a moment no longer fails a write, a rollback or an undo. DotAsset waits up to about 2 s for it
+- Fixed: a save that Unity skipped without an error fails its target. Edit, Migrate and Import runs refuse paths under `ProjectSettings/` (exit 2), which Unity keeps in memory and writes later. Before, `EditAsset` exited 0 there with nothing on disk
+- Fixed: `RemapReference` fails a UXML, USS, Shader Graph or VFX Graph file that uses the old asset. Before, it reported changed references and wrote nothing
+- Fixed: `ResaveAsset` fails a prefab with a Missing Script, its own or inherited, because Unity does not save it. Before, it reported it as resaved. Migrate runs are atomic, so one such prefab puts a whole folder back: fix it first, or pass `-atomic=false`
+- Fixed: `EditImporter` fails a raw sprite list that would hand a sprite another one's id. Before, prefabs showed another frame after a sheet was sliced again
+- Fixed: `RenameSerializeReferenceType` also renames the type in the overrides of prefab variants, nested prefabs and scene instances, and inside the arguments of a generic type. Before, that data stayed null. A string field whose text reads like a type entry is no longer changed
+- Fixed: `ResaveAsset` fails a prefab that holds `[SerializeReference]` data of a type no compiled class has. Before, the resave deleted that data. A variant's or scene's override, a scene and a ScriptableObject keep it, so those are resaved with a warning. `AuditMissingReference` R5 finds such data in prefabs too
+- Fixed: `MoveAsset` fails a move that would break a link a `.uxml`, `.uss` or `.tss` file holds as a path, and names the file and line, in the dry run too. Before, the screen lost its icon or style without a word. Files that link to each other still move together, and a link with `fileID`, `guid` and `type`, as UI Builder writes it, never stops a move. `UndoRun` imports the files that link to what it restored again, so their icons come back
+- Fixed: `CreateAsset` uses a folder that is on disk but not imported yet. Before, it made `Materials 1` beside `Materials` and failed or left the folder behind
+- Fixed: `UndoRun` and a rollback refuse a journal that names a path outside `Assets/` and `Packages/`. A journal changed by hand could delete any file
+- Docs: wrong statements in the manual corrected (which reruns are safe, `null` in a spec, the first line of `--agent`, a model setting that does not exist), and two new how-tos, [connect a button to a method](Docs/Edit.md#connect-a-button-to-a-method) and [slice a sprite sheet](Docs/Import.md#slice-a-sprite-sheet), each run by a test. New README, with a comparison and a development page of their own
+- Tests: 134 unit tests, 323 EditMode tests. `tools/on_project.py` runs a command in a test project with the package of the checkout it is called from, one caller at a time, and `compile_check.py` works from a git worktree
+
 ### 0.13.2
 
 Fixes from the seventh review. 0.13.1 wrote "a spec value of the wrong type fails its target" into the docs, and these are the places that still did not. Each fix came with a test that failed on the code before it.

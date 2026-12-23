@@ -442,4 +442,4 @@ The project is ready. Its `CLAUDE.md` holds the rules for the work that follows.
 | `the scripts do not compile` | Fix the error it names, then `unity recompile` |
 | A licence or sign-in error | Stop and ask the owner |
 
-More: [AI-Guide.md](AI-Guide.md) is the full manual of DotAsset, [Edit.md](Edit.md) and [Import.md](Import.md) list every key of a spec.
+More: [AI-Guide.md](AI-Guide.md) is the full manual of DotAsset, [Edit.md](Edit.md) and [Import.md](Import.md) list every key of a spec. [Own-Runs.md](Own-Runs.md) says how to write a run of your own for a job none of them does.

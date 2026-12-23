@@ -11,8 +11,9 @@ using UnityEngine.SceneManagement;
 namespace DotAsset
 {
     // The files a writing run touched, kept as they were before the run, so the whole run can be rolled back (-atomic)
-    // or undone later (UndoRun). Lives in Library/DotAsset/Journal/<id>, the newest KeepJournals are kept, and past
-    // them those with work left to undo (WorkLeft).
+    // or undone later (UndoRun). Lives in Library/DotAsset/Journal/<id>, the newest KeepJournals are kept, fewer
+    // (never under MinJournals) while the folder is larger than MaxBytes, and past that those with work left to undo
+    // (WorkLeft).
     // A file reaches the journal before it is written: through JournalHook for writes that go through the
     // AssetDatabase, through an explicit Keep for those that do not (text rewrites, reserialization, importers).
     // A path the journal cannot copy leaves no entry and Keep throws, so it is not written and the rest can still be
@@ -21,7 +22,11 @@ namespace DotAsset
     // log, and the next run finalizes it into journal.json marked Interrupted, so UndoRun can restore it.
     public sealed class RunJournal
     {
-        const int KeepJournals = 30;
+        const int KeepJournals = 200;
+        const int MinJournals = 30;
+        const long MaxBytes = 2L << 30;
+        // Each finished journal's size in bytes, written the first time Prune measures it.
+        const string SizeName = "size";
         public const string FileName = "journal.json";
         const string LogName = "journal.log";
 
@@ -711,7 +716,7 @@ namespace DotAsset
             Json.WriteFile(file, json);
             File.Delete(DotAssetPaths.Combine(Dir, LogName));
             lastClosed = Dir;
-            Prune();
+            Prune(Root, MaxBytes);
             return file;
         }
 
@@ -1292,18 +1297,71 @@ namespace DotAsset
                 && ((bool?)json["Interrupted"] == true || (bool?)json["RollbackIncomplete"] == true);
         }
 
-        static void Prune()
+        // Deletes the oldest journals under root: those past KeepJournals, then, while the rest take more than
+        // maxBytes, those past MinJournals. Sizes are only looked at when there are more than MinJournals.
+        internal static void Prune(string root, long maxBytes)
         {
-            foreach (string old in Newest(Directory.GetDirectories(Root)).Skip(KeepJournals).Where(d => !WorkLeft(d)).ToList())
+            List<string> dirs = Newest(Directory.GetDirectories(root)).ToList();
+            List<string> kept = dirs.Take(KeepJournals).ToList();
+            kept.AddRange(dirs.Skip(KeepJournals).Where(d => WorkLeft(d) || !TryDelete(d)));
+            if (kept.Count <= MinJournals)
             {
-                try
+                return;
+            }
+            List<long> sizes = kept.Select(SizeOf).ToList();
+            long total = sizes.Sum();
+            for (int i = kept.Count - 1; i >= MinJournals && total > maxBytes; i--)
+            {
+                if (!WorkLeft(kept[i]) && TryDelete(kept[i]))
                 {
-                    DeleteDir(old);
-                }
-                catch (Exception)
-                {
+                    total -= sizes[i];
                 }
             }
+        }
+
+        static bool TryDelete(string dir)
+        {
+            try
+            {
+                DeleteDir(dir);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        // The bytes of a journal's files, 0 when they cannot be listed. Kept in the journal once it is finished, so
+        // later runs do not list its files again.
+        static long SizeOf(string dir)
+        {
+            try
+            {
+                string cache = DotAssetPaths.Combine(dir, SizeName);
+                long size;
+                if (File.Exists(cache) && long.TryParse(File.ReadAllText(cache), out size))
+                {
+                    return size;
+                }
+                size = new DirectoryInfo(dir).GetFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+                if (File.Exists(DotAssetPaths.Combine(dir, FileName)))
+                {
+                    File.WriteAllText(cache, size.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+                return size;
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        // Every journal that can be read, newest first.
+        internal static List<JObject> AllNewestFirst()
+        {
+            return Newest(Directory.GetDirectories(Root).Select(DotAssetPaths.Normalize))
+                .Select(d => Load(DotAssetPaths.Combine(d, FileName))).Where(j => j != null).ToList();
         }
 
         // Journal folders newest first: by Seq, then by name for journals of the same Seq (those from before 0.9.5).

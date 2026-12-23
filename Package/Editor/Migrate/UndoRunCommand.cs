@@ -37,7 +37,7 @@ namespace DotAsset
             JObject json = dir == null ? null : RunJournal.Load(DotAssetPaths.Combine(dir, RunJournal.FileName));
             if (json == null)
             {
-                ctx.Log.Error("no journal " + id + " in Library/DotAsset/Journal. Only the newest 30 journals are kept (an undo keeps one too), plus those of interrupted runs and unfinished rollbacks until they are undone. A rolled back -atomic run keeps none");
+                ctx.Log.Error("no journal " + id + " in Library/DotAsset/Journal. Only the newest 200 journals are kept (an undo keeps one too), fewer but at least 30 while they take more than 2 GB, plus those of interrupted runs and unfinished rollbacks until they are undone. A rolled back -atomic run keeps none");
                 return ExitCode.Refused;
             }
             string notLast = id == "last" ? RefusesLast(json, RunJournal.Caller) : null;
@@ -123,7 +123,7 @@ namespace DotAsset
             if ((string)newest["RunName"] == "UndoRun")
             {
                 return "the newest run, " + id + ", is an undo, -run=last would redo what it undid. Pass -run=" + id
-                    + " to redo on purpose, or the id of the run to undo";
+                    + " to redo on purpose, or the id of the run to undo. " + StillStands(RunJournal.AllNewestFirst(), caller);
             }
             string by = (string)newest["Caller"];
             if (by != caller)
@@ -132,6 +132,38 @@ namespace DotAsset
                     + ", not by " + (caller == null ? "this caller (no --caller)" : "caller " + caller) + ". Pass -run=" + id + " to undo it anyway";
             }
             return null;
+        }
+
+        // Names the newest run of the journals (newest first) whose changes are in place: not undone, and not an undo.
+        // An undo of an undo is a redo and stands. With a caller only that caller's runs count.
+        static string StillStands(List<JObject> journals, string caller)
+        {
+            // The id of an undo to the journal it undid.
+            var undid = new Dictionary<string, JObject>(System.StringComparer.Ordinal);
+            foreach (JObject j in journals.Where(j => j["UndoneBy"] != null))
+            {
+                undid[(string)j["UndoneBy"]] = j;
+            }
+            foreach (JObject j in journals)
+            {
+                if (j["UndoneBy"] != null || (caller != null && (string)j["Caller"] != caller))
+                {
+                    continue;
+                }
+                int undos = 0;
+                JObject at = j;
+                while (at != null && (string)at["RunName"] == "UndoRun")
+                {
+                    undos++;
+                    // An undo whose run is pruned or was not finished counts as a plain undo.
+                    undid.TryGetValue((string)at["Id"], out at);
+                }
+                if (undos % 2 == 0)
+                {
+                    return "The newest run" + (caller == null ? "" : " of caller " + caller) + " that still stands is " + j["RunName"] + " " + j["Id"];
+                }
+            }
+            return "No run" + (caller == null ? "" : " of caller " + caller) + " in the journal still stands";
         }
 
         // Why the path is no longer as the run left it, or null. A path unreadable at either end never passes. A folder

@@ -33,13 +33,14 @@ Only Import runs write without `-apply`, and an Import run has to say so: overri
 
 ## Arguments, exit codes, saving
 
-- **Arguments.** List every `-key` your run reads in `Arguments`. Any other key is refused, so a typo like `-aply` never turns a write into a silent dry run. Every run of a group also takes the group's common ones: `-outdir`, `-full`, `-maxarray`, `-maxstring` (Export), `-apply`, `-atomic` (Edit, Migrate, Import), `-report`, `-apply` (Audit). These are accepted, your run does with them what it reads.
+- **Arguments.** List every `-key` your run reads in `Arguments`. Any other key is refused, so a typo like `-aply` never turns a write into a silent dry run. Every run of a group also takes the group's common ones: `-outdir`, `-full`, `-maxarray`, `-maxstring` (Export), `-apply`, `-atomic` (Edit, Migrate, Import), `-report`, `-apply` (Audit). These are accepted, your run does with them what it reads. `-atomic` works without your code: when a target failed, every file the run wrote goes back. It is on by default in a Migrate run (`-atomic=false` turns it off) and off in Edit and Import runs.
 - **Values.** `GetInt` and `GetFloat` return the fallback for a value that is no number. Parse with `Get` when a typo must be refused. `=false` turns off only the built-in switches: for a switch of your own, `Has` is true for `-verbose=false` too.
 - **Exit codes.** Return an `ExitCode`: `Success` 0, `Failed` 1, `Refused` 2, `IssuesFound` 3 (Audit only). A run that logged an error with `Log.Error` or `FailTarget` exits 1, even when it returned `Success`. So an Audit reports what it finds with `Log.Warn` and returns `IssuesFound`.
 - **Saving.** Never call `AssetDatabase.SaveAssets`. It saves the user's unsaved work with yours. Save exactly your targets, with `AssetDatabase.SaveAssetIfDirty`.
 - **Before every write**, call `ctx.Keep(target, path)`. It copies the file into the run's journal, so `UndoRun` can put it back. It returns false, with the target already failed, when it cannot: do not write then. A new file is kept the same way, before you create it. `RunJournal.Keep(path)` is the same for code that has no `RunContext`, and throws instead.
 - **Around a save**, call `ctx.BeginTarget()`, then `ctx.BeforeSave(path, asset)` before `SaveAssetIfDirty` and `ctx.SaveFailed(path)` after it. `SaveAssetIfDirty` returns nothing, even when Unity could not write the file.
 - **In a dry run** write nothing and save nothing. Report what you would change with `ctx.PlanChanges` or `ctx.PlanFile`. `ctx.Keep` throws in a dry run.
+- **More on `ctx`.** `ctx.Assets` holds the asset paths given to the run, empty when `TakesAssetList` is false. `ctx.TargetFailed()` is true when anything logged an error since `BeginTarget`, Unity itself included, and `ctx.TargetError` is the first of them. `ctx.Progress(done, total, label)` shows how far a long run is. `ctx.InEditor` is false in a headless run.
 - **Text files.** Write them with `DotAssetPaths.ReplaceText`, which never leaves half a file. Inside the project, call `ctx.Keep` first.
 
 ## Example: a type to work on
@@ -220,7 +221,7 @@ From 1.0.0 on, the names below follow the [stability rules](AI-Guide.md#stabilit
 | Class | Members |
 | --- | --- |
 | `DotAssetCommand` | `Name`, `Group`, `Summary`, `Arguments`, `TakesAssetList`, `WritesWithoutApply`, `Execute` |
-| `RunContext` | `RunName`, `Group`, `Assets`, `Args`, `Log`, `InEditor`, `Apply`, `DryRun`, `BeginTarget`, `TargetFailed`, `TargetError`, `ReadyToSave`, `FailTarget`, `Keep`, `BeforeSave`, `Saved`, `SaveFailed`, `WarnIfSavedWithErrors`, `PlanChanges`, `PlanFile`, `AddOutput`, `Progress` |
+| `RunContext` | `RunName`, `Group`, `Assets`, `Args`, `Log`, `InEditor`, `Apply`, `DryRun`, `BeginTarget`, `TargetFailed`, `TargetError`, `FailTarget`, `Keep`, `BeforeSave`, `SaveFailed`, `PlanChanges`, `PlanFile`, `AddOutput`, `Progress` |
 | `RunArgs` | `Has`, `Get`, `GetInt`, `GetFloat`, `GetList` |
 | `RunLog` | `Info`, `Warn`, `Error` |
 | `ExitCode` | `Success`, `Failed`, `Refused`, `IssuesFound` |
@@ -233,4 +234,4 @@ From 1.0.0 on, the names below follow the [stability rules](AI-Guide.md#stabilit
 - Members of these classes that are not in the table. They are for the code that starts a run and reads its result, for example the lists `Outputs`, `FailedTargets` and `Plan` of `RunContext`, its plan counters, `RunArgs.Parse` and `ExitCode.Unknown` (only the wrapper returns it).
 - Every other public class. It may change in any release.
 
-**Not decided yet:** `PrefabSession`, `SceneSession` and `AssetSnapshot`. A run may use them, but they can change in any release until this page says otherwise.
+**Not decided yet:** `PrefabSession`, `SceneSession`, `AssetSnapshot`, and `ReadyToSave`, `Saved` and `WarnIfSavedWithErrors` of `RunContext`. A run may use them, but they can change in any release until this page says otherwise.

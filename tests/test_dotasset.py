@@ -307,6 +307,29 @@ class AgentOutput(unittest.TestCase):
         self.assertIn("error: x", self.capture(ops.log, "error: x"))
 
 
+class OpCoverage(unittest.TestCase):
+    """Every spec op of the hierarchy, clip and controller edits is used by a test, before 1.0 freezes their names."""
+
+    SOURCES = (("Core", "HierarchyEditor.cs"), ("Edit", "EditAnimationClipCommand.cs"),
+               ("Edit", "EditAnimatorControllerCommand.cs"))
+
+    def ops_of(self, folder, name):
+        text = read(os.path.join(PACKAGE, "Editor", folder, name))
+        table = text[text.index("OpKeys = new Dictionary<string, string[]>"):]
+        found = re.findall(r'\{ "(\w+)", (?:new\[\]|With\(|Placement\.Concat)', table[:table.index("};\n")])
+        self.assertTrue(found, "no op table read from " + name)
+        return found
+
+    def test_every_op_appears_in_a_test(self):
+        tests = []
+        for dirpath, _, files in os.walk(os.path.join(ROOT, "tests")):
+            tests += [read(os.path.join(dirpath, f)) for f in files if f.endswith((".cs", ".py"))]
+        tests = "\n".join(tests)
+        untested = ["%s: %s" % (name[:-3], op) for folder, name in self.SOURCES for op in self.ops_of(folder, name)
+                    if not re.search(r"""['"]Op['"]:\s*['"]%s['"]""" % op, tests)]
+        self.assertEqual(untested, [], "add an EditMode test that runs each of these ops")
+
+
 class GroupRule(unittest.TestCase):
     def test_python_matches_folder_layout(self):
         """Every command lives in the folder of the group its name resolves to, the C# rule in ExitCodes.cs."""

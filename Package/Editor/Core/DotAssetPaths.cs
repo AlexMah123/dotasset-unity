@@ -234,9 +234,18 @@ namespace DotAsset
             }
         }
 
-        // Runs a write to path again while a virus scanner or a sync client holds a file, about 2 s in all.
-        // A read-only destination stays one, it throws at once.
-        internal static void RetryWhileHeld(Action write, string path)
+        // What several calls of RetryWhileHeld may wait together, so many held files do not add up to minutes.
+        internal sealed class HeldWait
+        {
+            // 5 s in waits of 50 ms.
+            public int Left = 100;
+        }
+
+        // Runs a write to path again while a virus scanner or a sync client holds a file, about 2 s in all, less when
+        // the shared wait runs out. A read-only destination stays one and a missing file stays missing, both throw at
+        // once. With path null, for a read or a copy into the journal, read-only does not matter and the last
+        // exception is thrown as it came.
+        internal static void RetryWhileHeld(Action write, string path, HeldWait wait = null)
         {
             const int Tries = 40;
             for (int tried = 1;; tried++)
@@ -246,16 +255,25 @@ namespace DotAsset
                     write();
                     return;
                 }
-                catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && !IsReadOnly(path))
+                catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException)
+                    && !(e is FileNotFoundException) && !(e is DirectoryNotFoundException) && (path == null || !IsReadOnly(path)))
                 {
-                    if (tried == Tries)
+                    if (tried == Tries || (wait != null && wait.Left <= 0))
                     {
+                        if (path == null)
+                        {
+                            throw;
+                        }
                         string message = "could not write " + path + ", another program holds it: " + e.Message;
                         if (e is IOException)
                         {
                             throw new IOException(message, e);
                         }
                         throw new UnauthorizedAccessException(message, e);
+                    }
+                    if (wait != null)
+                    {
+                        wait.Left--;
                     }
                     Thread.Sleep(50);
                 }

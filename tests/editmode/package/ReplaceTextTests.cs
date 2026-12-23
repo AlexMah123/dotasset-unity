@@ -79,5 +79,17 @@ namespace DotAsset.Tests
             StringAssert.DoesNotContain("another program", error.Message);
             Assert.AreEqual("old", File.ReadAllText(file));
         }
+
+        // safe-2: no program holds a file that is not there.
+        [Test]
+        public void AMissingFileFailsAtOnceAndUnchanged()
+        {
+            var clock = Stopwatch.StartNew();
+            var noFile = Assert.Throws<FileNotFoundException>(() => DotAssetPaths.RetryWhileHeld(() => { throw new FileNotFoundException("gone"); }, file));
+            var noFolder = Assert.Throws<DirectoryNotFoundException>(() => DotAssetPaths.RetryWhileHeld(() => { throw new DirectoryNotFoundException("no folder"); }, file));
+            Assert.Less(clock.ElapsedMilliseconds, 1000, "a missing file was retried");
+            Assert.AreEqual("gone", noFile.Message);
+            Assert.AreEqual("no folder", noFolder.Message);
+        }
     }
 }

@@ -311,6 +311,364 @@ namespace DotAsset.Tests
             StringAssert.Contains("not a project asset path", string.Join("\n", undo.Lines.ToArray()));
         }
 
+        // safe-2: a file the journal cannot copy leaves no entry, so the rest of the run can still be put back.
+        [Test]
+        public void AFileTheJournalCannotCopyDoesNotStopTheRollback()
+        {
+            string a = Text("A.txt", "a");
+            string b = Text("B.txt", "b");
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            List<string> problems = null;
+            string message = null;
+            WithJournal((journal, dir) =>
+            {
+                RunJournal.Keep(a);
+                Write(a, "a2");
+                using (Hold(b))
+                {
+                    var error = Assert.Throws<IOException>(() => RunJournal.Keep(b));
+                    message = error.Message;
+                    AssertLogged(dir, a);
+                    RunJournal.Current = null;
+                    journal.RollBack(new RunLog("JournalRestoreTests", false), out problems);
+                }
+            });
+            Assert.AreEqual(0, problems.Count, string.Join("\n", problems.ToArray()));
+            Assert.AreEqual("a", Read(a));
+            Assert.AreEqual("b", Read(b));
+            StringAssert.StartsWith(b + " could not be copied into the journal (", message);
+            StringAssert.EndsWith("), nothing of it was written", message);
+        }
+
+        [Test]
+        public void UndoRunRestoresTheRestOfARunWithAHeldFile()
+        {
+            string a = Material("A");
+            string b = Material("B");
+            string spec = Path.Combine(Path.GetTempPath(), "DotAssetRestore" + System.Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(spec, "{\"Targets\": [{\"AssetPath\": \"" + a + "\", \"RenderQueue\": 2470}, {\"AssetPath\": \"" + b + "\", \"RenderQueue\": 2470}]}");
+            string before = Read(a);
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string dir = null;
+            try
+            {
+                RunResult edit;
+                using (Hold(b))
+                {
+                    edit = RunDispatcher.Run("EditMaterial", new string[0], "-spec=\"" + spec + "\" -apply", false);
+                }
+                string lines = string.Join("\n", edit.Lines.ToArray());
+                Assert.AreEqual(1, edit.ExitCode, lines);
+                Assert.AreNotEqual(before, Read(a), "A was not written, the test shows nothing");
+                string journal = edit.Outputs.Select(o => o.Replace('\\', '/')).FirstOrDefault(o => o.EndsWith("/journal.json"));
+                Assert.IsNotNull(journal, lines);
+                dir = Path.GetDirectoryName(journal);
+                CollectionAssert.AreEqual(new[] { a }, RunJournal.EntriesOf(RunJournal.Load(journal)).Select(e => e.Path).ToArray());
+                RunResult undo = RunDispatcher.Run("UndoRun", new string[0], "-run=" + Path.GetFileName(dir) + " -apply", false);
+                Assert.AreEqual(0, undo.ExitCode, string.Join("\n", undo.Lines.ToArray()));
+                StringAssert.Contains(b + " could not be copied into the journal", lines);
+            }
+            finally
+            {
+                File.Delete(spec);
+                if (dir != null)
+                {
+                    DeleteJournal(dir);
+                }
+            }
+            Assert.AreEqual(before, Read(a));
+        }
+
+        [Test]
+        public void AFolderWithOneHeldFileIsNotJournaledAtAll()
+        {
+            Directory.CreateDirectory(DotAssetPaths.Absolute(Folder + "/Sub"));
+            string sub = Folder + "/Sub";
+            string a = Text("Sub/A.txt", "a");
+            string b = Text("Sub/B.txt", "b");
+            string c = Text("Sub/C.txt", "c");
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            List<string> problems = null;
+            WithJournal((journal, dir) =>
+            {
+                // The run wrote B before it came to the folder, that entry stays.
+                RunJournal.Keep(b);
+                Write(b, "b2");
+                using (Hold(c))
+                {
+                    StringAssert.StartsWith(sub + " could not be copied", Assert.Throws<IOException>(() => RunJournal.Keep(sub)).Message);
+                    AssertLogged(dir, b);
+                    // Asked again it fails again: a folder taken for kept would be deleted with C in no journal.
+                    Assert.Throws<IOException>(() => RunJournal.Keep(sub));
+                }
+                RunJournal.Keep(sub);
+                AssertLogged(dir, b, sub, a, c);
+                Directory.Delete(DotAssetPaths.Absolute(sub), true);
+                RunJournal.Current = null;
+                journal.RollBack(new RunLog("JournalRestoreTests", false), out problems);
+            });
+            Assert.AreEqual(0, problems.Count, string.Join("\n", problems.ToArray()));
+            Assert.AreEqual("a b c", Read(a) + " " + Read(b) + " " + Read(c));
+        }
+
+        [Test]
+        public void ARecoveredRunHasNoEntryForWhatTheJournalDropped()
+        {
+            Directory.CreateDirectory(DotAssetPaths.Absolute(Folder + "/Sub"));
+            string sub = Folder + "/Sub";
+            string inside = Text("Sub/Inside.txt", "inside");
+            string a = Text("A.txt", "a");
+            string b = Text("B.txt", "b");
+            string c = Text("C.txt", "c");
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            WithJournal((journal, dir) =>
+            {
+                RunJournal.Keep(a);
+                Write(a, "a2");
+                using (Hold(inside))
+                {
+                    Assert.Throws<IOException>(() => RunJournal.Keep(sub));
+                }
+                // The copy of B is made, its line is not.
+                using (new FileStream(dir + "/journal.log", FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    Assert.Throws<IOException>(() => RunJournal.Keep(b));
+                }
+                RunJournal.Keep(c);
+                Write(c, "c2");
+                AssertLogged(dir, a, c);
+                // The run dies here.
+                RunJournal.Current = null;
+                CollectionAssert.Contains(RunJournal.RecoverInterrupted(), journal.Id);
+                var entries = RunJournal.EntriesOf(RunJournal.Load(dir + "/" + RunJournal.FileName));
+                CollectionAssert.AreEqual(new[] { a, c }, entries.Select(e => e.Path).ToArray());
+                RunResult undo = RunDispatcher.Run("UndoRun", new string[0], "-run=" + journal.Id + " -apply", false);
+                Assert.AreEqual(0, undo.ExitCode, string.Join("\n", undo.Lines.ToArray()));
+            });
+            Assert.AreEqual("a b c inside", Read(a) + " " + Read(b) + " " + Read(c) + " " + Read(inside));
+        }
+
+        [Test]
+        public void AMetaOnlyEntryOutlivesAFailedFullKeep()
+        {
+            string a = Text("A.txt", "a");
+            Write(a + ".meta", "meta");
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string meta = null;
+            List<string> problems = null;
+            WithJournal((journal, dir) =>
+            {
+                RunJournal.KeepMeta(a);
+                Write(a + ".meta", "meta2");
+                using (Hold(a))
+                {
+                    Assert.Throws<IOException>(() => RunJournal.Keep(a));
+                }
+                RunJournal.Entry entry = AssertLogged(dir, a);
+                Assert.IsTrue(entry.MetaOnly, "the entry says the file was copied");
+                RunJournal.Current = null;
+                problems = RunJournal.Restore(dir, new List<RunJournal.Entry> { entry }, new RunLog("JournalRestoreTests", false));
+                meta = File.ReadAllText(dir + "/" + entry.Backup + ".meta");
+            });
+            Assert.AreEqual(0, problems.Count, string.Join("\n", problems.ToArray()));
+            Assert.AreEqual("meta", meta);
+        }
+
+        [TestCase("Keep")]
+        [TestCase("Close")]
+        [TestCase("Recover")]
+        [TestCase("Restore")]
+        [TestCase("Delete")]
+        public void AFileHeldForAMomentDoesNoHarm(string step)
+        {
+            string a = Text("A.txt", "a");
+            string created = Folder + "/New.txt";
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            List<string> problems = null;
+            string after = null;
+            WithJournal((journal, dir) =>
+            {
+                if (step == "Keep")
+                {
+                    WhileHeldForAMoment(a, () => RunJournal.Keep(a));
+                    AssertLogged(dir, a);
+                }
+                RunJournal.Keep(a);
+                Write(a, "a2");
+                RunJournal.Keep(created);
+                Write(created, "new");
+                RunJournal.Current = null;
+                if (step == "Close" || step == "Recover")
+                {
+                    WhileHeldForAMoment(a, () =>
+                    {
+                        if (step == "Close")
+                        {
+                            journal.Close();
+                        }
+                        else
+                        {
+                            RunJournal.RecoverInterrupted();
+                        }
+                    });
+                    after = RunJournal.EntriesOf(RunJournal.Load(dir + "/" + RunJournal.FileName)).First(e => e.Path == a).After;
+                    Assert.AreEqual(RunJournal.Hash(a), after);
+                }
+                WhileHeldForAMoment(step == "Restore" ? a : step == "Delete" ? created : null,
+                    () => journal.RollBack(new RunLog("JournalRestoreTests", false), out problems));
+            });
+            Assert.AreEqual(0, problems.Count, string.Join("\n", problems.ToArray()));
+            Assert.AreEqual("a", Read(a));
+            Assert.IsFalse(File.Exists(DotAssetPaths.Absolute(created)), "the created file is still there");
+        }
+
+        [Test]
+        public void ManyHeldFilesDoNotAddUpAtClose()
+        {
+            // 2 s each would be 16 s, together they wait 5 s.
+            string[] paths = Enumerable.Range(0, 8).Select(i => Text("Held" + i + ".txt", "x")).ToArray();
+            WithJournal((journal, dir) =>
+            {
+                foreach (string path in paths)
+                {
+                    RunJournal.Keep(path);
+                }
+                List<FileStream> held = paths.Select(Hold).ToList();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    journal.Close();
+                }
+                finally
+                {
+                    held.ForEach(h => h.Dispose());
+                }
+                Assert.Less(clock.ElapsedMilliseconds, 11000);
+                Assert.IsTrue(RunJournal.EntriesOf(RunJournal.Load(dir + "/" + RunJournal.FileName)).All(e => e.After.StartsWith(RunJournal.Unreadable)));
+            });
+        }
+
+        [TestCase("Save")]
+        [TestCase("Move")]
+        [TestCase("Delete")]
+        public void UnityDoesNotWriteWhatTheHookCannotKeep(string action)
+        {
+            // Only the journal is held, so nothing but the hook stands between Unity and the file.
+            string path = Material("Hooked");
+            string before = Read(path);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            string other = Text("Other.txt", "other");
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            WithJournal((journal, dir) =>
+            {
+                RunJournal.Keep(other);
+                using (new FileStream(dir + "/journal.log", FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    if (action == "Save")
+                    {
+                        mat.renderQueue = 2470;
+                        EditorUtility.SetDirty(mat);
+                        AssetDatabase.SaveAssetIfDirty(mat);
+                    }
+                    else if (action == "Move")
+                    {
+                        AssetDatabase.MoveAsset(path, Folder + "/Moved.mat");
+                    }
+                    else
+                    {
+                        AssetDatabase.DeleteAsset(path);
+                    }
+                }
+                AssertLogged(dir, other);
+            });
+            Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(path)), action + " went through without a journal entry");
+            Assert.AreEqual(before, Read(path), action + " went through without a journal entry");
+        }
+
+        // The current run's journal for body, gone again afterwards.
+        static void WithJournal(System.Action<RunJournal, string> body)
+        {
+            var journal = new RunJournal("JournalRestoreTests");
+            string dir = DotAssetPaths.Combine(RunJournal.Root, journal.Id);
+            RunJournal.Current = journal;
+            try
+            {
+                body(journal, dir);
+            }
+            finally
+            {
+                RunJournal.Current = null;
+                DeleteJournal(dir);
+            }
+        }
+
+        // The log names exactly these paths, in this order, after the scene list, and every entry has all its copies.
+        // Returns the last one.
+        static RunJournal.Entry AssertLogged(string dir, params string[] paths)
+        {
+            var entries = File.ReadAllLines(dir + "/journal.log").Skip(1)
+                .Select(l => Newtonsoft.Json.Linq.JObject.Parse(l).ToObject<RunJournal.Entry>()).ToList();
+            CollectionAssert.AreEqual(new[] { RunJournal.BuildSceneList }.Concat(paths).ToArray(), entries.Select(e => e.Path).ToArray());
+            foreach (RunJournal.Entry e in entries.Where(e => e.Existed))
+            {
+                Assert.IsTrue(e.Folder || e.MetaOnly || File.Exists(dir + "/" + e.Backup), e.Path + " has no backup");
+                Assert.IsTrue(!e.HadMeta || File.Exists(dir + "/" + e.Backup + ".meta"), e.Path + " has no .meta backup");
+            }
+            return entries[entries.Count - 1];
+        }
+
+        static void WhileHeldForAMoment(string path, System.Action action)
+        {
+            if (path == null)
+            {
+                action();
+                return;
+            }
+            FileStream held = Hold(path);
+            var release = new System.Threading.Thread(() =>
+            {
+                System.Threading.Thread.Sleep(300);
+                held.Dispose();
+            });
+            release.Start();
+            try
+            {
+                action();
+            }
+            finally
+            {
+                release.Join();
+            }
+        }
+
+        static FileStream Hold(string path)
+        {
+            return new FileStream(DotAssetPaths.Absolute(path), FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+
+        static string Text(string name, string text)
+        {
+            Write(Folder + "/" + name, text);
+            return Folder + "/" + name;
+        }
+
+        static string Material(string name)
+        {
+            string path = Folder + "/" + name + ".mat";
+            AssetDatabase.CreateAsset(new Material(Shader.Find("Unlit/Color")), path);
+            return path;
+        }
+
+        static void Write(string path, string text)
+        {
+            File.WriteAllText(DotAssetPaths.Absolute(path), text);
+        }
+
+        static string Read(string path)
+        {
+            return File.ReadAllText(DotAssetPaths.Absolute(path));
+        }
+
         static void DeleteJournal(string dir)
         {
             if (!Directory.Exists(dir))

@@ -1678,7 +1678,7 @@ class PackageFiles(unittest.TestCase):
     # Writes to the project go through RunJournal.Keep and DotAssetPaths.ReplaceText. A new call site must be added
     # here with its reason, so no unjournaled write slips in unnoticed (R5-2).
     FILE_WRITES = {
-        "Core/RunJournal.cs": (23, "the journal: backups, restores, its own records"),
+        "Core/RunJournal.cs": (24, "the journal: backups, restores, its own records"),
         "Core/TaskQueue.cs": (14, "queue tasks, results and the heartbeat under Library/DotAsset"),
         "Core/DotAssetPaths.cs": (6, "ReplaceText (temp file then replace) and pruning old exports and reports"),
         "Audit/AuditReport.cs": (3, "the report and its own fix spec, -report checked by PathRefusal"),

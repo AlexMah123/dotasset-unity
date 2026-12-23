@@ -15,6 +15,8 @@ namespace DotAsset
     // them those with work left to undo (WorkLeft).
     // A file reaches the journal before it is written: through JournalHook for writes that go through the
     // AssetDatabase, through an explicit Keep for those that do not (text rewrites, reserialization, importers).
+    // A path the journal cannot copy leaves no entry and Keep throws, so it is not written and the rest can still be
+    // put back.
     // Each entry is also appended to journal.log once its copies are made. A run that dies before Close leaves only the
     // log, and the next run finalizes it into journal.json marked Interrupted, so UndoRun can restore it.
     public sealed class RunJournal
@@ -167,6 +169,10 @@ namespace DotAsset
         // Set when an -atomic rollback left files it could not put back, written to journal.json so Prune keeps it.
         bool rollbackIncomplete;
         readonly HashSet<string> kept = new HashSet<string>(StringComparer.Ordinal);
+        // Numbers the backups. Not the entry count: a dropped path must not hand its name to the next one.
+        int backups;
+        // The length of journal.log after the last entry that was written whole.
+        long logLength;
 
         public RunJournal(string runName)
         {
@@ -204,6 +210,8 @@ namespace DotAsset
         // Call before path is written, created, moved or deleted. Calling it again for the same path does nothing.
         // During a dry run, or during a run for a file in a read-only package, it throws instead, so the write that
         // follows never happens: SaveAssetIfDirty does not pass through JournalHook on every Unity version, this call does.
+        // It throws too when the journal cannot copy the file, or for a folder anything in it. The journal then holds
+        // nothing new for path, and the caller must not write it.
         public static void Keep(string path)
         {
             ThrowIfRefused(path);
@@ -282,12 +290,10 @@ namespace DotAsset
             string buildScene = BuildSceneOf(path);
             if (buildScene != null)
             {
-                if (kept.Add(path))
+                if (!kept.Contains(path))
                 {
                     KeepSceneList();
-                    var scene = new Entry { Path = path, Existed = EditorBuildSettings.scenes.Any(s => s.path == buildScene) };
-                    entries.Add(scene);
-                    Append(scene);
+                    Commit(path, staged => staged.Add(new Entry { Path = path, Existed = EditorBuildSettings.scenes.Any(s => s.path == buildScene) }));
                 }
                 return;
             }
@@ -296,6 +302,16 @@ namespace DotAsset
             {
                 path = path.Substring(0, path.Length - 5);
             }
+            if (UnderRoots(path) && DotAssetPaths.Unsafe(path) == null)
+            {
+                KeepSceneList();
+            }
+            Commit(path, staged => Stage(path, metaOnly, staged));
+        }
+
+        // Makes the copies for path and adds its entries to staged, a folder before what is in it. Changes nothing else.
+        void Stage(string path, bool metaOnly, List<Entry> staged)
+        {
             // Refused, not skipped: a write the journal cannot keep must not happen. Runs check this while planning.
             string unsafePath = DotAssetPaths.Unsafe(path);
             if (unsafePath != null)
@@ -306,35 +322,32 @@ namespace DotAsset
             {
                 return;
             }
-            if (!kept.Add(path))
+            string abs = DotAssetPaths.Absolute(path);
+            if (kept.Contains(path))
             {
                 // A full Keep after a .meta-only one adds the file, still as it was: only the .meta was written since.
                 Entry earlier = metaOnly || MetaOnlySaves ? null : entries.Find(e => e.Path == path && e.MetaOnly);
                 if (earlier != null)
                 {
-                    Copy(DotAssetPaths.Absolute(path), earlier.Backup);
-                    earlier.MetaOnly = false;
-                    Append(earlier);
+                    staged.Add(new Entry { Path = path, Existed = true, Backup = earlier.Backup, HadMeta = earlier.HadMeta });
+                    CopyIn(abs, earlier.Backup);
                 }
                 return;
             }
-            KeepSceneList();
-            string abs = DotAssetPaths.Absolute(path);
             var entry = new Entry { Path = path };
-            entries.Add(entry);
+            staged.Add(entry);
             if (Directory.Exists(abs))
             {
                 entry.Existed = true;
                 entry.Folder = true;
-                entry.Backup = entries.Count.ToString();
-                entry.HadMeta = Copy(abs + ".meta", entry.Backup + ".meta");
-                Append(entry);
+                entry.Backup = (++backups).ToString();
+                entry.HadMeta = CopyMeta(abs, entry.Backup);
                 // A folder about to be moved or deleted takes everything in it along.
                 foreach (string child in Directory.GetFileSystemEntries(abs).OrderBy(c => c, StringComparer.Ordinal))
                 {
                     if (!child.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
                     {
-                        Add(path + "/" + System.IO.Path.GetFileName(child), false);
+                        Stage(path + "/" + System.IO.Path.GetFileName(child), false, staged);
                     }
                 }
                 return;
@@ -342,30 +355,95 @@ namespace DotAsset
             if (File.Exists(abs))
             {
                 entry.Existed = true;
-                entry.Backup = entries.Count.ToString();
+                entry.Backup = (++backups).ToString();
                 entry.MetaOnly = metaOnly;
                 if (!metaOnly)
                 {
-                    Copy(abs, entry.Backup);
+                    CopyIn(abs, entry.Backup);
                 }
-                entry.HadMeta = Copy(abs + ".meta", entry.Backup + ".meta");
+                entry.HadMeta = CopyMeta(abs, entry.Backup);
             }
-            Append(entry);
+        }
+
+        // Runs stage and takes its entries into the journal, all or none: a folder with one file that cannot be copied
+        // gets no entry at all. With an entry it would count as kept, and the next Keep would let its delete or move
+        // through with that file in no journal. Entries from before stay, also those of files in the folder.
+        void Commit(string path, Action<List<Entry>> stage)
+        {
+            var staged = new List<Entry>();
+            try
+            {
+                stage(staged);
+                Append(staged);
+            }
+            catch (Exception e)
+            {
+                foreach (Entry s in staged.Where(s => s.Backup != null))
+                {
+                    DeleteBackup(s.Backup);
+                    // The upgrade of a .meta-only entry shares the .meta copy with that entry, which stays.
+                    if (!kept.Contains(s.Path))
+                    {
+                        DeleteBackup(s.Backup + ".meta");
+                    }
+                }
+                if (entries.Count == 0)
+                {
+                    // The run sees an empty journal and never closes or discards it.
+                    Discard();
+                }
+                if (e is IOException || e is UnauthorizedAccessException)
+                {
+                    throw new IOException((path == BuildSceneList ? "the Build Settings scene list" : path)
+                        + " could not be copied into the journal (" + e.Message + "), nothing of it was written", e);
+                }
+                throw;
+            }
+            foreach (Entry s in staged)
+            {
+                if (kept.Add(s.Path))
+                {
+                    entries.Add(s);
+                }
+                else
+                {
+                    entries[entries.FindIndex(x => x.Path == s.Path)] = s;
+                }
+            }
+        }
+
+        // A copy left behind does no harm: no entry names it and its number is not used again.
+        void DeleteBackup(string name)
+        {
+            string file = DotAssetPaths.Combine(Dir, name);
+            try
+            {
+                if (File.Exists(file))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                    File.Delete(file);
+                }
+            }
+            catch (Exception)
+            {
+            }
         }
 
         // First in the journal, so Restore, newest first, sets the list last, once the scene files are back.
         void KeepSceneList()
         {
-            if (!kept.Add(BuildSceneList))
+            if (kept.Contains(BuildSceneList))
             {
                 return;
             }
-            var entry = new Entry { Path = BuildSceneList, Existed = true };
-            entries.Add(entry);
-            entry.Backup = entries.Count.ToString();
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(DotAssetPaths.Combine(Dir, entry.Backup), SceneList().ToString(Newtonsoft.Json.Formatting.None));
-            Append(entry);
+            Commit(BuildSceneList, staged =>
+            {
+                var entry = new Entry { Path = BuildSceneList, Existed = true, Backup = (++backups).ToString() };
+                staged.Add(entry);
+                Directory.CreateDirectory(Dir);
+                string file = DotAssetPaths.Combine(Dir, entry.Backup);
+                DotAssetPaths.RetryWhileHeld(() => File.WriteAllText(file, SceneList().ToString(Newtonsoft.Json.Formatting.None)), null);
+            });
         }
 
         static JArray SceneList()
@@ -401,11 +479,17 @@ namespace DotAsset
 
         // One line per entry, written after its copies, so a line always has its backup. A folder's line comes before
         // its children's, which Restore handles newest first. An entry written again replaces its earlier line.
-        void Append(Entry entry)
+        // A write that fails is cut off again: a recovery must not find an entry the journal dropped, nor the next line
+        // glued to half of this one.
+        void Append(List<Entry> added)
         {
+            if (added.Count == 0)
+            {
+                return;
+            }
             Directory.CreateDirectory(Dir);
-            string file = DotAssetPaths.Combine(Dir, LogName);
-            if (!File.Exists(file))
+            var text = new System.Text.StringBuilder();
+            if (logLength == 0)
             {
                 var header = new JObject { ["Id"] = Id, ["Seq"] = Seq, ["RunName"] = runName };
                 if (TaskId != null)
@@ -416,9 +500,33 @@ namespace DotAsset
                 {
                     header["Caller"] = caller;
                 }
-                File.WriteAllText(file, header.ToString(Newtonsoft.Json.Formatting.None) + "\n");
+                text.Append(header.ToString(Newtonsoft.Json.Formatting.None)).Append('\n');
             }
-            File.AppendAllText(file, JObject.FromObject(entry).ToString(Newtonsoft.Json.Formatting.None) + "\n");
+            foreach (Entry entry in added)
+            {
+                text.Append(JObject.FromObject(entry).ToString(Newtonsoft.Json.Formatting.None)).Append('\n');
+            }
+            byte[] bytes = new System.Text.UTF8Encoding(false).GetBytes(text.ToString());
+            DotAssetPaths.RetryWhileHeld(() =>
+            {
+                using (var stream = new FileStream(DotAssetPaths.Combine(Dir, LogName), FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read))
+                {
+                    try
+                    {
+                        // Also what an earlier failure could not cut off.
+                        stream.SetLength(logLength);
+                        stream.Seek(0, SeekOrigin.End);
+                        stream.Write(bytes, 0, bytes.Length);
+                        stream.Flush();
+                    }
+                    catch (Exception)
+                    {
+                        stream.SetLength(logLength);
+                        throw;
+                    }
+                }
+            }, null);
+            logLength += bytes.Length;
         }
 
         // The queue task the run executing now serves, "headless" for a run Cli.Run started, null for a run from the
@@ -440,6 +548,7 @@ namespace DotAsset
                 return finalized;
             }
             string current = Current == null ? null : DotAssetPaths.Normalize(Current.Dir);
+            var wait = new DotAssetPaths.HeldWait();
             foreach (string dir in Directory.GetDirectories(Root).Select(DotAssetPaths.Normalize))
             {
                 string log = DotAssetPaths.Combine(dir, LogName);
@@ -466,7 +575,7 @@ namespace DotAsset
                             continue;
                         }
                         string path = (string)e["Path"];
-                        e["After"] = Hash(path);
+                        e["After"] = HashToKeep(path, wait);
                         if (SceneListUnchanged(dir, path, (string)e["Backup"], (string)e["After"]))
                         {
                             continue;
@@ -510,14 +619,19 @@ namespace DotAsset
             return finalized;
         }
 
-        bool Copy(string abs, string name)
+        void CopyIn(string abs, string name)
         {
-            if (!File.Exists(abs))
+            Directory.CreateDirectory(Dir);
+            DotAssetPaths.RetryWhileHeld(() => File.Copy(abs, DotAssetPaths.Combine(Dir, name), true), null);
+        }
+
+        bool CopyMeta(string abs, string name)
+        {
+            if (!File.Exists(abs + ".meta"))
             {
                 return false;
             }
-            Directory.CreateDirectory(Dir);
-            File.Copy(abs, DotAssetPaths.Combine(Dir, name), true);
+            CopyIn(abs + ".meta", name + ".meta");
             return true;
         }
 
@@ -525,9 +639,10 @@ namespace DotAsset
         public string Close()
         {
             Directory.CreateDirectory(Dir);
+            var wait = new DotAssetPaths.HeldWait();
             foreach (Entry e in entries)
             {
-                e.After = Hash(e.Path);
+                e.After = HashToKeep(e.Path, wait);
             }
             entries.RemoveAll(e => SceneListUnchanged(Dir, e.Path, e.Backup, e.After));
             string file = DotAssetPaths.Combine(Dir, FileName);
@@ -694,8 +809,15 @@ namespace DotAsset
                     if (!e.Existed)
                     {
                         // The .meta goes only with its file. A file another program holds keeps its GUID for a retry.
-                        if ((File.Exists(abs) || Directory.Exists(abs)) && !AssetDatabase.DeleteAsset(e.Path) && FileUtil.DeleteFileOrDirectory(abs))
+                        if ((File.Exists(abs) || Directory.Exists(abs)) && !AssetDatabase.DeleteAsset(e.Path))
                         {
+                            DotAssetPaths.RetryWhileHeld(() =>
+                            {
+                                if ((File.Exists(abs) || Directory.Exists(abs)) && !FileUtil.DeleteFileOrDirectory(abs))
+                                {
+                                    throw new IOException("could not be deleted");
+                                }
+                            }, null);
                             FileUtil.DeleteFileOrDirectory(abs + ".meta");
                         }
                         if (File.Exists(abs) || Directory.Exists(abs))
@@ -714,13 +836,13 @@ namespace DotAsset
                             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(abs));
                             if (!e.MetaOnly)
                             {
-                                File.Copy(DotAssetPaths.Combine(dir, e.Backup), abs, true);
+                                DotAssetPaths.RetryWhileHeld(() => File.Copy(DotAssetPaths.Combine(dir, e.Backup), abs, true), abs);
                             }
                             reimport.Add(e.Path);
                         }
                         if (e.HadMeta)
                         {
-                            File.Copy(DotAssetPaths.Combine(dir, e.Backup + ".meta"), abs + ".meta", true);
+                            DotAssetPaths.RetryWhileHeld(() => File.Copy(DotAssetPaths.Combine(dir, e.Backup + ".meta"), abs + ".meta", true), abs + ".meta");
                         }
                     }
                 }
@@ -856,32 +978,53 @@ namespace DotAsset
         // Never throws.
         public static string Hash(string path)
         {
+            try
+            {
+                return HashNow(path);
+            }
+            catch (Exception e)
+            {
+                return Unreadable + ": " + e.Message;
+            }
+        }
+
+        // Hash for an After, which stays: a file held for a moment would refuse the undo for ever, so this waits for it.
+        // wait is shared by all paths of one journal, past it a held file is unreadable at its first try.
+        static string HashToKeep(string path, DotAssetPaths.HeldWait wait)
+        {
+            string hash = null;
+            try
+            {
+                DotAssetPaths.RetryWhileHeld(() => hash = HashNow(path), null, wait);
+                return hash;
+            }
+            catch (Exception e)
+            {
+                return Unreadable + ": " + e.Message;
+            }
+        }
+
+        static string HashNow(string path)
+        {
             if (BuildSceneOf(path) != null)
             {
                 return SceneListHash(SceneList());
             }
             string abs = DotAssetPaths.Absolute(path);
-            try
+            if (Directory.Exists(abs))
             {
-                if (Directory.Exists(abs))
-                {
-                    return FolderHash(abs);
-                }
-                if (!File.Exists(abs))
-                {
-                    return "absent";
-                }
-                using (var sha = SHA1.Create())
-                {
-                    AddFile(sha, abs);
-                    AddFile(sha, abs + ".meta");
-                    sha.TransformFinalBlock(new byte[0], 0, 0);
-                    return Hex(sha.Hash);
-                }
+                return FolderHash(abs);
             }
-            catch (Exception e)
+            if (!File.Exists(abs))
             {
-                return Unreadable + ": " + e.Message;
+                return "absent";
+            }
+            using (var sha = SHA1.Create())
+            {
+                AddFile(sha, abs);
+                AddFile(sha, abs + ".meta");
+                sha.TransformFinalBlock(new byte[0], 0, 0);
+                return Hex(sha.Hash);
             }
         }
 
@@ -957,12 +1100,13 @@ namespace DotAsset
                 return;
             }
             bool changed = false;
+            var wait = new DotAssetPaths.HeldWait();
             foreach (JToken e in json["Entries"] ?? new JArray())
             {
                 string entry = (string)e["Path"];
                 if (entry == path || path.StartsWith(entry + "/", StringComparison.Ordinal))
                 {
-                    e["After"] = Hash(entry);
+                    e["After"] = HashToKeep(entry, wait);
                     changed = true;
                 }
             }
@@ -1099,7 +1243,8 @@ namespace DotAsset
 
     // Every AssetDatabase write during a writing run passes through here first, so the journal keeps the file as it was.
     // During a dry run the same writes are refused: saves dropped, moves and deletes failed, creates removed afterwards.
-    // Outside a run every call here does nothing, so the user's own saves are left to Unity.
+    // A path the journal cannot keep is refused the same way. An exception would only be logged by Unity, which may go on
+    // with the write. Outside a run every call here does nothing, so the user's own saves are left to Unity.
     public sealed class JournalHook : AssetModificationProcessor
     {
         static string[] OnWillSaveAssets(string[] paths)
@@ -1108,10 +1253,16 @@ namespace DotAsset
             {
                 return paths.Where(p => !RunJournal.SaveRefusedInDryRun(p)).ToArray();
             }
-            foreach (string path in paths)
+            // Import settings arrive as the .meta alone, the asset file is not written.
+            return paths.Where(p => Kept(p, p.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))).ToArray();
+        }
+
+        // False, with the reason logged as Unity logs an exception, when the journal cannot keep path.
+        static bool Kept(string path, bool metaOnly = false)
+        {
+            try
             {
-                // Import settings arrive as the .meta alone, the asset file is not written.
-                if (path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+                if (metaOnly)
                 {
                     RunJournal.KeepMeta(path);
                 }
@@ -1119,8 +1270,13 @@ namespace DotAsset
                 {
                     RunJournal.Keep(path);
                 }
+                return true;
             }
-            return paths;
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogException(e);
+                return false;
+            }
         }
 
         static void OnWillCreateAsset(string path)
@@ -1139,9 +1295,7 @@ namespace DotAsset
             {
                 return AssetMoveResult.FailedMove;
             }
-            RunJournal.Keep(from);
-            RunJournal.Keep(to);
-            return AssetMoveResult.DidNotMove;
+            return Kept(from) && Kept(to) ? AssetMoveResult.DidNotMove : AssetMoveResult.FailedMove;
         }
 
         static AssetDeleteResult OnWillDeleteAsset(string path, RemoveAssetOptions options)
@@ -1150,8 +1304,7 @@ namespace DotAsset
             {
                 return AssetDeleteResult.FailedDelete;
             }
-            RunJournal.Keep(path);
-            return AssetDeleteResult.DidNotDelete;
+            return Kept(path) ? AssetDeleteResult.DidNotDelete : AssetDeleteResult.FailedDelete;
         }
     }
 }

@@ -307,8 +307,9 @@ namespace DotAsset.Tests
         [Test]
         public void RenameShaderPropertyRenamesAndRenamesBack()
         {
+            // Unlit/Color, because URP Lit overwrites its hidden _Color with _BaseColor whenever Unity validates the material.
             string tint = Folder + "/Tint.mat";
-            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + tint + @"', 'Properties': {'_Color': [0.25, 0.5, 0.75, 1]}}]}"));
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + tint + @"', 'Shader': 'Unlit/Color', 'Properties': {'_Color': [0.25, 0.5, 0.75, 1]}}]}"));
             RunResult dry = Ok("RenameShaderProperty", "-from=_Color -to=_DotAssetTint", tint);
             Assert.IsTrue(Planned(dry, "Target", tint), "the dry run did not plan Tint.mat");
             Assert.IsFalse(Stale(tint).Any(p => (string)p == "_DotAssetTint"), "the dry run renamed");

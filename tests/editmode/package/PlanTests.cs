@@ -63,8 +63,9 @@ namespace DotAsset.Tests
         [Test]
         public void EditMaterialPlansItsValues()
         {
+            // Unlit/Color, because URP Lit overwrites its hidden _Color with _BaseColor whenever Unity validates the material.
             string tint = Folder + "/Tint.mat";
-            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + tint + @"', 'Properties': {'_Color': [1, 0, 0, 1]}}]}"));
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + tint + @"', 'Shader': 'Unlit/Color', 'Properties': {'_Color': [1, 0, 0, 1]}}]}"));
             string spec = Spec(@"{'Targets': [{'AssetPath': '" + tint + @"', 'Properties': {'_Color': [0, 1, 0, 1]},
                 'RenderQueue': 2450, 'EnableKeywords': ['_DOTASSET_TEST']}]}");
             RunResult r = Ok("EditMaterial", spec);

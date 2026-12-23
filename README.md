@@ -186,7 +186,7 @@ DotAsset is a preview until 1.0.0. Until then a minor release can change argumen
 | 6.0 LTS | 6000.0.85f1 | passes | 2026-12-23 |
 | 2022.3 LTS | 2022.3.18f1 | passes | 2026-12-23 |
 
-[Docs/Development.md](Docs/Development.md) lists what that test checks.
+The version projects use the Built-in Render Pipeline, and a larger 6.0 project runs URP. [Docs/Development.md](Docs/Development.md) lists what that test checks.
 
 ## Limits
 

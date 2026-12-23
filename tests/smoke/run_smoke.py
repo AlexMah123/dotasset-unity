@@ -1078,10 +1078,11 @@ def check_round_trip(base, tmp):
 
 def check_rename_shader_property(base, tmp):
     # _Color goes to a name no shader declares, so MaterialExport lists it as stale, then back, where the color must
-    # still be the one saved before.
+    # still be the one saved before. Unlit/Color, because URP Lit overwrites its hidden _Color with _BaseColor
+    # whenever Unity validates the material.
     tint = ROOT + "/Tint.mat"
     color = [0.25, 0.5, 0.75, 1]
-    seed = spec("tint", {"Assets": [{"Kind": "Material", "Path": tint, "Properties": {"_Color": color}}]}, tmp)
+    seed = spec("tint", {"Assets": [{"Kind": "Material", "Path": tint, "Shader": "Unlit/Color", "Properties": {"_Color": color}}]}, tmp)
     problem = expect(base, "CreateAsset Tint.mat", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
     if problem:
         return problem

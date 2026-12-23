@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace DotAsset.Tests
 {
@@ -21,6 +22,31 @@ namespace DotAsset.Tests
             Ok("EditMaterial", FixSpec(report) + " -apply");
             CollectionAssert.DoesNotContain(Export("MaterialExport", Red)["Keywords"].Select(k => (string)k).ToArray(), keyword);
             Assert.IsFalse(HasIssue(Report("AuditMaterial", AnyIssues, "", Folder), "M5", Red));
+        }
+
+        [Test]
+        public void AuditMaterialFlagsABuiltInShaderUnderURP()
+        {
+            if (GraphicsSettings.currentRenderPipeline == null)
+            {
+                Assert.Ignore("the project has no render pipeline asset, a Built-in shader is right here");
+            }
+            string old = Folder + "/Old.mat";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + old + @"', 'Shader': 'Standard', 'Properties': {}}]}"));
+            JObject report = Report("AuditMaterial", 3, "", Folder);
+            Assert.IsTrue(HasIssue(report, "M3", old), report.ToString());
+            Assert.IsFalse(HasIssue(report, "M3", Red), "Red.mat has the pipeline's own shader\n" + report);
+            Assert.AreEqual(GraphicsSettings.currentRenderPipeline.GetType().Name, (string)report["RenderPipeline"]);
+        }
+
+        [Test]
+        public void CreateAssetUsesThePipelinesShader()
+        {
+            if (GraphicsSettings.currentRenderPipeline == null || GraphicsSettings.currentRenderPipeline.GetType().Name != "UniversalRenderPipelineAsset")
+            {
+                Assert.Ignore("the project does not run URP");
+            }
+            Assert.AreEqual("Universal Render Pipeline/Lit", AssetDatabase.LoadAssetAtPath<Material>(Red).shader.name);
         }
 
         [Test]

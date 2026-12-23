@@ -115,7 +115,8 @@ namespace DotAsset.Tests
             CollectionAssert.AreEqual(new[] { 2f, 5f }, Masses());
 
             RunOn(Crate, "EditRigidbodyMass", "-multiply=3 -apply", 0);
-            CollectionAssert.AreEqual(new[] { 6f, 15f }, Masses());
+            // An override read back from the text can be a rounding step off: 14.999999 on Unity 2022.3.
+            Assert.That(Masses(), Is.EqualTo(new[] { 6f, 15f }).Within(0.001f));
 
             Run("UndoRun", "-run=last -apply", 0);
             CollectionAssert.AreEqual(before, File.ReadAllBytes(DotAssetPaths.Absolute(Crate)));

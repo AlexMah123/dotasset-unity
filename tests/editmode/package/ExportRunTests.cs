@@ -180,6 +180,9 @@ namespace DotAsset.Tests
             JToken main = red["Objects"].FirstOrDefault(o => (bool?)o["Main"] == true);
             Assert.IsNotNull(main, red.ToString());
             Assert.IsNotNull(main["Properties"], "the material's properties are missing");
+            // Text, as in a report: with up to 19 digits it is past what a JSON reader that knows only doubles can hold.
+            Assert.AreEqual(JTokenType.String, main["LocalId"].Type, main.ToString());
+            Assert.AreEqual("2100000", (string)main["LocalId"]);
         }
 
         [Test]

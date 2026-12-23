@@ -64,7 +64,7 @@ Every export starts with:
 | Field | Meaning |
 | --- | --- |
 | `ExporterVersion` | DotAsset version |
-| `FormatVersion` | The JSON format, 1. Goes up only on a breaking change, see [AI-Guide.md](AI-Guide.md#stability) |
+| `FormatVersion` | The JSON format, 2. Goes up only on a breaking change, see [AI-Guide.md](AI-Guide.md#stability) |
 | `ExportType` | The run name |
 | `UnityVersion`, `ExportedUtc` | |
 | `AssetPath`, `Guid` | |
@@ -120,7 +120,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 ```json
 {
   "ExporterVersion": "0.14.0",
-  "FormatVersion": 1,
+  "FormatVersion": 2,
   "ExportType": "PrefabExport",
   "AssetPath": "Assets/Prefabs/Player.prefab",
   "PrefabAssetType": "Regular",
@@ -170,14 +170,14 @@ The Properties of a component are what a `Set` op takes. Override values are Uni
 {
   "MainType": "ItemDefinition",
   "Objects": [
-    { "Name": "Sword", "Type": "ItemDefinition", "Main": true, "LocalId": 11400000,
+    { "Name": "Sword", "Type": "ItemDefinition", "Main": true, "LocalId": "11400000",
       "Script": "Assets/Scripts/ItemDefinition.cs",
       "Properties": { "displayName": "Sword", "damage": 12, "icon": { "Asset": "Assets/UI/Icons.png", "Sub": "sword", "Type": "Sprite" } } }
   ]
 }
 ```
 
-ScriptableObject properties are the delta from a fresh instance. Other objects export every property. Hidden sub-objects (the states inside a controller) are skipped unless `-full`.
+`LocalId` is the object's ID inside the file, as text because it can have 19 digits. ScriptableObject properties are the delta from a fresh instance. Other objects export every property. Hidden sub-objects (the states inside a controller) are skipped unless `-full`.
 
 ## MaterialExport
 

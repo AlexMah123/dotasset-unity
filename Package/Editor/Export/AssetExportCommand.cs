@@ -77,7 +77,8 @@ namespace DotAsset
                 long localId;
                 if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(o, out guid, out localId))
                 {
-                    entry["LocalId"] = localId;
+                    // Text, as in the reports: up to 19 digits are past what a JSON reader that knows only doubles can hold.
+                    entry["LocalId"] = localId.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
                 var so = o as ScriptableObject;
                 if (so != null)

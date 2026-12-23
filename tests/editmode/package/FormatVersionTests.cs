@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace DotAsset.Tests
 {
     // N3: every export, audit report and run result says which format it follows. FormatVersion goes up only on a
-    // breaking change: a key removed or renamed, or its meaning changed. New keys may appear without it. The lists
+    // breaking change: a key removed or renamed, or its type or meaning changed. New keys may appear without it. The lists
     // below are the golden copy of what a caller can rely on, so a change to one is a change to the contract and
     // belongs in Version.md and Documentation~/AI-Guide.md.
     public sealed class FormatVersionTests : RunFixture
@@ -39,7 +39,7 @@ namespace DotAsset.Tests
         {
             JObject red = Export("MaterialExport", Red, "-full");
             CollectionAssert.AreEqual(ExportHeader, Keys(red).Take(ExportHeader.Length).ToArray(), red.ToString());
-            Assert.AreEqual(1, (int?)red["FormatVersion"]);
+            Assert.AreEqual(2, (int?)red["FormatVersion"]);
         }
 
         [Test]
@@ -47,7 +47,7 @@ namespace DotAsset.Tests
         {
             JObject report = Report("AuditMaterial", AnyIssues, "", Folder);
             CollectionAssert.AreEqual(ReportHeader, Keys(report).Take(ReportHeader.Length).ToArray(), report.ToString());
-            Assert.AreEqual(1, (int?)report["FormatVersion"]);
+            Assert.AreEqual(2, (int?)report["FormatVersion"]);
         }
 
         [Test]
@@ -56,7 +56,7 @@ namespace DotAsset.Tests
             JObject written = Ok("MaterialExport", "", Red).ToJson();
             Assert.IsFalse((bool)written["DryRun"]);
             CollectionAssert.AreEquivalent(ResultKeys, Keys(written), written.ToString());
-            Assert.AreEqual(1, (int?)written["FormatVersion"]);
+            Assert.AreEqual(2, (int?)written["FormatVersion"]);
 
             JObject dry = Ok("DeleteAsset", "-scandir=" + Folder, Door).ToJson();
             Assert.IsTrue((bool)dry["DryRun"]);

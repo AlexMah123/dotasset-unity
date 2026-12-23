@@ -7,7 +7,7 @@ namespace DotAsset
         public const string Version = "0.14.0";
 
         // The shape of every run result, export and audit report. Raised only on a breaking change to them, a key
-        // removed or renamed or its meaning changed, never for a new key. Documentation~/AI-Guide.md "Stability".
-        public const int Format = 1;
+        // removed or renamed or its type or meaning changed, never for a new key. Documentation~/AI-Guide.md "Stability".
+        public const int Format = 2;
     }
 }

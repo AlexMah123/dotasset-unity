@@ -1890,7 +1890,7 @@ class PackageFiles(unittest.TestCase):
         self.assertEqual(code, ops.EXIT_UNKNOWN)
         text = out.getvalue()
         report = json.loads(text[text.index("{"):])
-        self.assertEqual(report.get("FormatVersion"), 1, text)
+        self.assertEqual(report.get("FormatVersion"), 2, text)
 
     def test_no_char_contains(self):
         """string.Contains(char) is missing from .NET Framework 4.8."""

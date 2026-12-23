@@ -177,7 +177,7 @@
     "Guid": "string",
     "MainType": "string",
     "Objects": "array",
-    "Objects[].LocalId": "number",
+    "Objects[].LocalId": "string",
     "Objects[].Main": "boolean",
     "Objects[].Name": "string",
     "Objects[].Properties": "object of values",

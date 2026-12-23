@@ -82,7 +82,7 @@ EXIT_ISSUES = 3
 EXIT_UNKNOWN = 4
 
 # DotAssetVersion.Format: every run result carries it, the wrapper's own --json report too.
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
 # The package this copy of the wrapper came with, bumped together with DotAssetVersion.cs and package.json.
 VERSION = "0.14.0"

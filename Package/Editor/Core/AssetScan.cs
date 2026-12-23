@@ -104,22 +104,30 @@ namespace DotAsset
         }
 
         // Why a file rewritten on disk would be undone by the editor, or null. A loaded scene, a prefab in Prefab Mode
-        // or an asset with unsaved changes keeps its old copy in memory and writes it back on its next save.
+        // or an asset with unsaved changes keeps its old copy in memory and writes it back on its next save. A --serve
+        // host holds such copies too: a scene from --open-scene stays loaded, the scenes a run opens itself are closed.
         public static string OpenInEditor(string path)
         {
-            if (Application.isBatchMode)
-            {
-                return null;
-            }
             if (path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
             {
                 Scene scene = SceneManager.GetSceneByPath(path);
-                return scene.IsValid() && scene.isLoaded ? "the scene is open in the editor, close it first" : null;
+                if (!scene.IsValid() || !scene.isLoaded)
+                {
+                    return null;
+                }
+                return Application.isBatchMode
+                    ? "the scene is open in the --serve host. Open another one with --open-scene, or close the host with --quit, then run it again"
+                    : "the scene is open in the editor, close it first";
             }
             PrefabStage stage = PrefabStageUtility.GetCurrentPrefabStage();
             if (stage != null && stage.assetPath == path)
             {
                 return "the prefab is open in Prefab Mode, close it first";
+            }
+            // Not loaded just to be checked, as in OpenWork: an OnValidate that marks its object dirty would refuse the file.
+            if (!AssetDatabase.IsMainAssetAtPathLoaded(path))
+            {
+                return null;
             }
             foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
             {

@@ -95,6 +95,22 @@ namespace DotAsset
             var roots = ctx.Args.GetList("scandir").Count == 0
                 ? new[] { "Assets" }.Concat(AssetScan.WritablePackages()).ToList()
                 : AssetScan.Roots(ctx.Args);
+            // A file nothing can read may use any of the targets, no index shows it.
+            List<string> unreadable = AssetScan.Unreadable(roots);
+            if (unreadable.Count > 0)
+            {
+                string reason = unreadable[0] + (unreadable.Count > 1 ? " and " + (unreadable.Count - 1) + " more file(s)" : string.Empty)
+                    + " cannot be read, another program holds it, so what it uses is unknown";
+                if (!ctx.Args.Has("force"))
+                {
+                    foreach (string path in targets)
+                    {
+                        ctx.FailTarget(path, reason + ". Close that program or add -force");
+                    }
+                    return ExitCode.Failed;
+                }
+                ctx.Log.Warn(reason);
+            }
             ctx.Log.Info("indexing references under " + string.Join(", ", roots.ToArray()));
             var index = AssetScan.Referencers(roots, ctx);
             // The project's own references count wherever -scandir points: their referencer is a setting, not an asset.

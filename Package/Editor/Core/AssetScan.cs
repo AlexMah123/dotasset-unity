@@ -77,6 +77,32 @@ namespace DotAsset
                 .ToList();
         }
 
+        // The files under the roots nothing can read now, another program holds them. Unity then knows no dependencies of
+        // theirs, so an index from Referencers misses what they use.
+        internal static List<string> Unreadable(IEnumerable<string> roots)
+        {
+            var wait = new DotAssetPaths.HeldWait();
+            return All(roots, p =>
+            {
+                string abs = DotAssetPaths.Absolute(p);
+                try
+                {
+                    DotAssetPaths.RetryWhileHeld(() =>
+                    {
+                        using (new FileStream(abs, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        {
+                        }
+                    }, null, wait);
+                    return false;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    // A path Unity still lists but nobody has on disk uses nothing.
+                    return File.Exists(abs);
+                }
+            });
+        }
+
         // Why a file rewritten on disk would be undone by the editor, or null. A loaded scene, a prefab in Prefab Mode
         // or an asset with unsaved changes keeps its old copy in memory and writes it back on its next save.
         public static string OpenInEditor(string path)

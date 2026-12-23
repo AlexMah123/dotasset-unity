@@ -246,11 +246,6 @@ namespace DotAsset
         // undo of a run that did not touch it.
         public const string BuildSceneList = BuildScenePrefix;
 
-        public static void KeepBuildScene(string scenePath)
-        {
-            Keep(BuildScenePrefix + DotAssetPaths.Normalize(scenePath));
-        }
-
         static string BuildSceneOf(string path)
         {
             return path.StartsWith(BuildScenePrefix, StringComparison.Ordinal) ? path.Substring(BuildScenePrefix.Length) : null;

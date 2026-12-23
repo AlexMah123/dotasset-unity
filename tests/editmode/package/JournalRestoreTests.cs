@@ -412,13 +412,37 @@ namespace DotAsset.Tests
             string a = Material("A");
             string b = Material("B");
             string c = Material("C");
-            RunResult delete = RunHolding(b, "DeleteAsset", new[] { a, b, c }, "-scandir=" + Folder + " -permanent -apply -atomic=false");
+            RunResult delete = RunHolding(b, "DeleteAsset", new[] { a, b, c }, "-scandir=" + Folder + " -force -permanent -apply -atomic=false");
             AssertOnlyFailed(delete, b);
             Assert.IsFalse(File.Exists(DotAssetPaths.Absolute(a)), "A was not deleted");
             Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(b)), "the held file was deleted");
             Assert.IsFalse(File.Exists(DotAssetPaths.Absolute(c)), "C was not tried");
             Undo(delete);
             Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(a)) && File.Exists(DotAssetPaths.Absolute(c)));
+        }
+
+        // Unity reads no dependencies from a file another program holds, so a material it uses looks unused.
+        [TestCase("Used.mat")]
+        [TestCase("Used.mat,User.prefab,Other.mat")]
+        [TestCase("User.prefab,Used.mat,Other.mat")]
+        public void DeleteAssetDeletesNothingWhileAFileCannotBeRead(string names)
+        {
+            string material = Material("Used");
+            string other = Material("Other");
+            string prefab = Folder + "/User.prefab";
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.GetComponent<MeshRenderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(material);
+            PrefabUtility.SaveAsPrefabAsset(go, prefab);
+            Object.DestroyImmediate(go);
+            string[] targets = names.Split(',').Select(n => Folder + "/" + n).ToArray();
+            foreach (string args in new[] { "", " -permanent -apply -atomic=false" })
+            {
+                RunResult delete = RunHolding(prefab, "DeleteAsset", targets, "-scandir=" + Folder + args);
+                string lines = string.Join("\n", delete.Lines.ToArray());
+                Assert.AreEqual(1, delete.ExitCode, lines);
+                StringAssert.Contains(prefab + " cannot be read, another program holds it", lines);
+                Assert.IsTrue(new[] { prefab, material, other }.All(p => File.Exists(DotAssetPaths.Absolute(p))), "something was deleted\n" + lines);
+            }
         }
 
         [Test]
@@ -501,6 +525,28 @@ namespace DotAsset.Tests
             }
             Assert.Less(keeps.Elapsed.TotalSeconds, 8, "Keep");
             Assert.Less(replace.Elapsed.TotalSeconds, 1, "ReplaceText after the wait ran out");
+        }
+
+        // A virus scanner holds many files of a large migration for a moment each. Those waits must not use up what the
+        // run may wait for files that stay held, or the next short one fails and rolls everything back.
+        [Test]
+        public void AWaitThatEndsWellIsNotTakenFromTheRun()
+        {
+            var wait = new DotAssetPaths.HeldWait();
+            int before = wait.Left;
+            int tries = 0;
+            DotAssetPaths.RetryWhileHeld(() =>
+            {
+                if (++tries < 4)
+                {
+                    throw new IOException("held");
+                }
+            }, null, wait);
+            Assert.AreEqual(4, tries);
+            Assert.AreEqual(before, wait.Left, "a write that went through used the run's wait");
+
+            Assert.Throws<IOException>(() => DotAssetPaths.RetryWhileHeld(() => { throw new IOException("held"); }, null, wait));
+            Assert.Less(wait.Left, before, "a file that stayed held used nothing");
         }
 
         static RunResult RunHolding(string held, string run, string[] assets, string args)

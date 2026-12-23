@@ -234,7 +234,8 @@ namespace DotAsset
             }
         }
 
-        // What several calls of RetryWhileHeld may wait together, so many held files do not add up to minutes.
+        // What several calls of RetryWhileHeld may wait together, so many held files do not add up to minutes. Only a
+        // wait in vain counts: the short holds of a virus scanner on a large migration do not use it up.
         internal sealed class HeldWait
         {
             // 5 s in waits of 50 ms.
@@ -248,11 +249,16 @@ namespace DotAsset
         internal static void RetryWhileHeld(Action write, string path, HeldWait wait = null)
         {
             const int Tries = 40;
+            int waited = 0;
             for (int tried = 1;; tried++)
             {
                 try
                 {
                     write();
+                    if (wait != null)
+                    {
+                        wait.Left += waited;
+                    }
                     return;
                 }
                 catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException)
@@ -274,6 +280,7 @@ namespace DotAsset
                     if (wait != null)
                     {
                         wait.Left--;
+                        waited++;
                     }
                     Thread.Sleep(50);
                 }

@@ -19,7 +19,7 @@ python dotasset.py EditPrefab --args '-spec="C:/temp/player.json"'           # d
 python dotasset.py EditPrefab --args '-spec="C:/temp/player.json" -apply'    # write
 ```
 
-Every property written is read back once Unity has applied it. When a value is not what the spec wrote, because `OnValidate`, a setter or a range check changed it, the target fails with both values and nothing of it is saved. Write a value the object keeps, or fix the `OnValidate`.
+Every property written is read back once Unity has applied it. When a value is not what the spec wrote, because `OnValidate`, a setter or a range check changed it, the target fails with both values and nothing of it is saved. Write a value the object keeps, or fix the `OnValidate`. A target also fails, and is not written, when another program holds its file and the journal cannot copy it.
 
 A target whose values are already what the spec says is not saved: `EditPrefab`, `EditScene` and `EditAsset` log "the values are already there, not saved", so rerunning a spec that only sets values leaves the files and their modification times alone. Ops that add are not repeatable: a second `AddGameObject`, `AddPrefabInstance`, `AddComponent` (where Unity allows two), `AddTransition` or `ArrayOps` `Append` / `Insert` adds another one, and `AddParameter`, `AddLayer`, `AddStateMachine` and `AddState` fail because it exists. After a lost result, export before you rerun.
 

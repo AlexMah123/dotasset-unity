@@ -742,9 +742,9 @@ namespace DotAsset
                     return false;
                 }
                 // Both kept before the save: an entry that fails leaves no scene behind.
-                bool list = addToBuild && !EditorBuildSettings.scenes.Any(s => s.path == path);
+                bool addEntry = addToBuild && !EditorBuildSettings.scenes.Any(s => s.path == path);
                 if (!RunContext.TryKeep(path, out error)
-                    || (list && !RunContext.TryKeep(RunJournal.BuildScenePrefix + DotAssetPaths.Normalize(path), out error)))
+                    || (addEntry && !RunContext.TryKeep(RunJournal.BuildScenePrefix + DotAssetPaths.Normalize(path), out error)))
                 {
                     return false;
                 }
@@ -753,7 +753,7 @@ namespace DotAsset
                     error = "Unity refused to save " + path;
                     return false;
                 }
-                if (list)
+                if (addEntry)
                 {
                     var scenes = EditorBuildSettings.scenes.ToList();
                     scenes.Add(new EditorBuildSettingsScene(path, true));

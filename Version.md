@@ -6,6 +6,29 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.14.0 (breaking)
+
+What a new game needs on day one: project settings, sprite sheets and Unity's own asset types from a spec, and files you write to disk are seen by the next run. Two changes are breaking.
+
+- Breaking: on the Unity CLI, an audit that finds issues exits 0 and returns its result. Read `ExitCode` (3) in the JSON. Before, the CLI reported a failed command. The wrapper `dotasset.py` still exits 3
+- Breaking: `AuditMaterial` M5 only reports a keyword the shader does not declare, and lists `Candidates`: the shader's keywords it may have been renamed to. Before, its fix spec switched the keyword off, which lost the setting when the shader had renamed it. `-dropkeywords` writes that fix as before
+- `EditProjectSettings` edits the files under `ProjectSettings/`: product name, bundle id, physics, quality, input and more, by the property names `AssetExport` prints. A change is on disk and in the running editor at once, and `UndoRun` puts the file back byte for byte. Tags, layers, sorting layers, layer collisions and the build scenes go by name: `AddTags`, `RemoveTags`, `Layers`, `SortingLayers`, `Collisions`, `Scenes`
+- A file another program writes, such as a new script or a PNG, is seen by the next run in a `--serve` host or an open editor, without a restart. The run waits for the import and the compile. Unsaved work is never read over: while an asset holds unsaved changes the files stay unseen and the run warns, and when the file of that asset or of an open scene changed on disk, a run that writes is refused. `--refresh auto|always|never` sets it
+- A run warns when the scripts do not compile, with the first error, because it then works with the last good build. "No asset at" and "type not found" say when the file is on disk but not imported yet
+- `EditImporter` slices sprite sheets with `Texture.Sprites`, as a grid or a list. Slicing again, reordering and renaming (`OldName`) keep the sprites that prefabs and scenes use. `ImporterExport` lists them in its `Summary`
+- `CreateAsset` makes Unity's own asset types with Kind `Native`: physics materials, render textures, terrain layers, avatar masks, override controllers, lighting settings, shader variant collections and flares
+- `Duplicate` copies a GameObject inside a prefab or scene, with nested prefabs, overrides and the references inside the copy. `Position`, `Rotation` and `Scale` place an object in the same op, on `AddGameObject`, `AddPrefabInstance` and `Duplicate`
+- `ShaderExport` lists a shader's properties, with defaults, ranges and attributes, and its keywords, by asset or by name (`-shader=`), without a material
+- `UndoRun` reaches back a whole work session: the newest 200 journals are kept, up to 2 GB, instead of 30. When `-run=last` is refused after an undo, the message names the newest run that still stands
+- Fixed: `CreateAsset` with `AddToBuild`, and a moved or deleted build scene, reach `EditorBuildSettings.asset` with the run. Before, only when Unity closed
+- Fixed: a list entry that Unity changes after `ArrayOps` wrote it fails the target, as `Properties` do. Before, the run reported success
+- Fixed: `EditMaterial` and `CreateAsset` warn when Unity replaces a value while it saves, such as `_Color` on a URP Lit material
+- Fixed: `EditAnimationClip` can set `null` over a reference to a deleted asset. Before, it saw no change
+- Fixed: `EditAnimatorController` refuses `StateMachine` on a transition that starts at a state. Before, it was ignored
+- Fixed: `ResaveAsset` counts a file whose bytes did not change as unchanged
+- Docs: every new spec key has an example in the manual, and each one runs as a test
+- Tests: 156 unit tests, 581 EditMode tests. One of them holds every name a caller can use, so a changed name is noticed before a release
+
 ### 0.13.4
 
 Docs and proof on Unity 6.7, and the fixes found on the way. Unity 6000.7 LTS takes 6000.6's place in the tested versions. Each fix came with a test that failed on the code before it. No run, spec key or argument was added.

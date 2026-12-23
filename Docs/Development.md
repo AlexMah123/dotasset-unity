@@ -59,7 +59,7 @@ A run inside this repository goes into the folder its group resolves to.
 
 ## The release bar
 
-A release needs the smoke test to pass three times in a row on every [tested Unity version](../README.md#tested-unity-versions), with the editor closed and open. For v0.13.4 that was 30 of 30 runs, over four version projects and a larger one of about 2,000 assets (textures, materials, prefabs and scenes). Patches within a tested version are expected to work, since Unity keeps the API stable within a version. Rerun the smoke test when you move to a new Unity version.
+A release needs the smoke test to pass three times in a row on every [tested Unity version](../README.md#tested-unity-versions), with the editor closed and open. For v0.14.0 that was 30 of 30 runs, over four version projects and a larger one of about 2,000 assets (textures, materials, prefabs and scenes). Patches within a tested version are expected to work, since Unity keeps the API stable within a version. Rerun the smoke test when you move to a new Unity version.
 
 On 2026-10-25, runs over that whole larger project took 3.5 to 6 seconds headless and under 2 seconds with the editor open. These times have not been measured again since.
 
@@ -70,9 +70,11 @@ Every write is read back through an export. An exit code alone never counts as a
 | Area | Checked |
 | :-- | :-- |
 | Setup | The project runs this repository's DotAsset version, with every run registered in the group its name gives |
-| Import | `CreateAsset` builds a material, a prefab with components, a prefab variant with an override, an Animator Controller with states and a transition, and a scene with a prefab instance. Running the same spec again skips what exists and changes nothing |
-| Export | Every export names its type and version in its header. `AssetReferenceExport` lists the prefab as a user of its material, and `TypeCatalogExport` lists `Rigidbody.m_Mass` with its default. Writing an export's properties back leaves the export identical |
-| Edit | `EditPrefab` adds, sets and removes. `EditScene` adds a Light and overrides an instance. `EditMaterial` and `EditAsset` set a render queue. `EditAnimatorController` adds a transition and renames a parameter, along with every condition that reads it. `ArrayOps` Append, Insert and Remove land where they should. A Particle System's start lifetime and emission rate are set through their module paths |
+| Import | `CreateAsset` builds a material, a prefab with components, a prefab variant with an override, an Animator Controller with states and a transition, and a scene with a prefab instance. A physics material it makes is put on a collider. Running the same spec again skips what exists and changes nothing |
+| Export | Every export names its type and version in its header. `AssetReferenceExport` lists the prefab as a user of its material, `TypeCatalogExport` lists `Rigidbody.m_Mass` with its default, and `ShaderExport` finds a built-in shader by name. Writing an export's properties back leaves the export identical |
+| Edit | `EditPrefab` adds, sets and removes. `EditScene` adds a Light and overrides an instance. `EditMaterial` and `EditAsset` set a render queue. `Duplicate` copies an object in the open scene. A sprite sheet is sliced again after its image grew, and a prefab still shows the same sprite. `EditAnimatorController` adds a transition and renames a parameter, along with every condition that reads it. `ArrayOps` Append, Insert and Remove land where they should. A Particle System's start lifetime and emission rate are set through their module paths |
+| Project settings | `EditProjectSettings` sets a name, a bundle id, gravity, a layer and a layer pair. The files and the exports have them, a new Unity process loads them, `EditScene` puts an object on the new layer, and the undo gives the files their bytes back |
+| Files on disk | A script and a PNG written by another program are used by the very next run, on both routes. While a script does not compile every run names its first error, and no longer once it is fixed. With the editor open, a scene changed on disk stops a run that writes, and `--open-scene` loads it |
 | Dry runs | Every Edit and Migrate run without `-apply` leaves the files as they were. A dry run in the open editor leaves nothing behind for the next run to save. A run that saves, moves, deletes and creates without `-apply` is refused, and every file is left as it was |
 | Registration | An Import run that does not declare `WritesWithoutApply` is left out of the registry: running it is refused with the reason, and the catalog lists it under `Rejected` |
 | All or nothing | An edit with one bad op fails the target and saves none of it. A misspelt argument (`-aply`) is refused |

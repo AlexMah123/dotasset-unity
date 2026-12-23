@@ -35,18 +35,18 @@ https://github.com/AlexMah123/dotasset-unity.git?path=/Package
 Without a Unity window, add it to `dependencies` in `Packages/manifest.json` instead:
 
 ```json
-"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.13.4"
+"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.14.0"
 ```
 
-`#v0.13.4` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
+`#v0.14.0` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
 
 **2. Get the wrapper.** In `Window > DotAsset`, click **Copy dotasset.py**. It puts one Python file without dependencies at the project root. Without a window, download the same file (in PowerShell write `curl.exe`):
 
 ```bash
-curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.4/Package/Scripts~/dotasset.py
+curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.14.0/Package/Scripts~/dotasset.py
 ```
 
-Copy it again after every upgrade, because an old copy runs without saying so. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
+Copy it again after every upgrade. An old copy prints a warning. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
 
 **3. Create a prefab.** Save this as `create.json` in the project folder:
 
@@ -83,7 +83,7 @@ python dotasset.py EditPrefab --args "-spec=edit.json -apply"   # write
 The dry run prints (trimmed):
 
 ```
-DotAsset 0.13.4, Unity 6000.3.27f1, batchmode
+DotAsset 0.14.0, Unity 6000.3.27f1, batchmode
 dry run, nothing is written. Add -apply to write.
 set m_Mass on Rigidbody on 'Crate'
 Assets/Demo/Crate.prefab: 1 op(s) would apply
@@ -111,9 +111,9 @@ The export is a JSON file under `Library/DotAsset/Export/`. It lists the values 
 
 | Group | Runs |
 | :-- | :-- |
-| **Export**: read as JSON | `PrefabExport` `SceneExport` `AssetExport` `MaterialExport` `AnimatorControllerExport` `AnimationClipExport` `TimelineExport` `ImporterExport` `AssetReferenceExport` `TypeCatalogExport` `CommandCatalogExport` |
+| **Export**: read as JSON | `PrefabExport` `SceneExport` `AssetExport` `MaterialExport` `ShaderExport` `AnimatorControllerExport` `AnimationClipExport` `TimelineExport` `ImporterExport` `AssetReferenceExport` `TypeCatalogExport` `CommandCatalogExport` |
 | **Import**: create from a spec | `CreateAsset` |
-| **Edit**: change existing assets | `EditPrefab` `EditScene` `EditAsset` `EditMaterial` `EditImporter` `EditAnimatorController` `EditAnimationClip` |
+| **Edit**: change existing assets | `EditPrefab` `EditScene` `EditAsset` `EditMaterial` `EditImporter` `EditAnimatorController` `EditAnimationClip` `EditProjectSettings` |
 | **Migrate**: changes across the project | `MoveAsset` `DuplicateAsset` `DeleteAsset` `ResaveAsset` `RemapReference` `RemapScript` `RenameField` `RenameSerializeReferenceType` `RemoveMissingScripts` `RebindAnimation` `RenameShaderProperty` `UndoRun` |
 | **Audit**: find problems | `AuditMissingReference` `AuditTexture` `AuditMaterial` `AuditMesh` `AuditAudio` `AuditUnusedAsset` |
 
@@ -130,12 +130,15 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 | Animator Controller | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Animation clip (`.anim`) | ✓ | ✓ | ✓ | ✓ | references |
 | Timeline (needs `com.unity.timeline`) | ✓ | | | ✓ | references |
-| Texture, model, audio import settings | ✓ | | ✓ | ✓ | textures, references |
+| Texture, model, audio import settings, sprite sheets | ✓ | | ✓ | ✓ | textures, references |
+| Physics materials, render textures, terrain layers, avatar masks, override controllers, lighting settings | ✓ | ✓ | ✓ | ✓ | references |
+| Shader, Shader Graph | ✓ | | | ✓ | references |
+| Project settings, tags, layers, build scenes | ✓ | | ✓ | | |
 | Other native assets | ✓ | | ✓ | ✓ | references |
 
 ## Use it with an AI agent
 
-- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.4/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
+- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.14.0/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
 - **Command line.** Add `--agent` for short output: the line `exit <code> <summary>`, errors, outputs and planned changes. A line with the task ID can come first.
 - **MCP**, on every supported Unity version, editor open or closed:
 
@@ -159,7 +162,7 @@ With the editor open, a run goes to the editor's task queue. With it closed, the
 - **All or nothing.** A failed target saves nothing. A Migrate run also rolls back its other targets, Edit and Import runs do that with `-atomic`.
 - **Strict input.** Unknown arguments and spec keys are refused. A value of the wrong type fails its target.
 - **Your unsaved work.** A run refuses to write an asset or scene that has unsaved changes in the editor.
-- **Undo.** `UndoRun` restores the files a run changed, and refuses if one changed again since. The newest 30 journals are kept, so version control is still your backup.
+- **Undo.** `UndoRun` restores the files a run changed, and refuses if one changed again since. The newest 200 journals are kept, up to 2 GB, so version control is still your backup.
 
 Most writes go through Unity's own API. `RemapScript`, `RenameField` and `RenameSerializeReferenceType` rewrite the YAML text and let Unity import it again, which needs Asset Serialization Mode set to Force Text.
 
@@ -193,16 +196,15 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - Runs start from the command line or an agent. The DotAsset window shows the queue and logs.
 - Unity must be able to open the project. A project that does not compile cannot run without a window.
 - Only Windows is tested. The wrapper has macOS and Linux code paths that nothing confirms.
-- `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips and scenes. It cannot make Input Actions, Timelines, physics materials, render textures or most other native types.
-- No run edits Input Actions, the tracks of a Timeline, or project settings such as tags and layers.
+- `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips, scenes, physics materials, render textures and a few other native types. It cannot make Input Actions, Timelines, meshes, textures or sprite atlases.
+- No run edits Input Actions or the tracks of a Timeline.
 - `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls.
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
 - `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.
 
-**Known problems in 0.13.4:**
+**Known problem in 0.14.0:**
 
-- On a URP Lit material, setting `_Color` reports success and changes nothing, because Unity overwrites it with `_BaseColor`. Set `_BaseColor`.
-- A `--serve` host does not notice files you add or change on disk, such as a new script. Restart it with `--quit` and `--serve`.
+- On a URP Lit material, Unity overwrites `_Color` with `_BaseColor` when it saves. `EditMaterial` and `CreateAsset` warn about it, a dry run does not. Set `_BaseColor`.
 
 ## Compared with other tools
 

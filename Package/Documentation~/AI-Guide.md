@@ -26,6 +26,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Put a prefab instance into a prefab or scene, revert or unpack an instance | `EditPrefab` / `EditScene` ops `AddPrefabInstance`, `RevertOverrides`, `UnpackPrefab` | Edit |
 | Change fields of a ScriptableObject or any asset object, insert or remove list entries | `EditAsset` | Edit |
 | Change project settings: product name, bundle id, physics, quality, input, any file `AssetExport ProjectSettings/<file>.asset` reads | `EditProjectSettings` | Edit |
+| Add tags, layers and sorting layers, set which layers collide, set the build scenes, all by name | `EditProjectSettings` `AddTags`, `Layers`, `SortingLayers`, `Collisions`, `Scenes` | Edit |
 | Change material values, textures, keywords, shader, render queue, variant parent | `EditMaterial` | Edit |
 | Change texture import settings (type, sRGB, compression, max size, mipmaps, platform overrides), or any importer field | `EditImporter` | Edit |
 | Slice a sprite sheet, or slice it again without breaking the sprites in use | `EditImporter` `Texture.Sprites` | Edit |

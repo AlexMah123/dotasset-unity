@@ -1,6 +1,6 @@
 # DotAsset compared with other tools
 
-Checked 2026-12-23 against DotAsset 0.13.4, by reading documentation, vendor pages and source code. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
+Checked 2026-12-23 against DotAsset 0.14.0, by reading documentation, vendor pages and source code. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
 
 ## What DotAsset adds
 
@@ -9,7 +9,7 @@ Many tools can edit scenes and prefabs, and several run without a window. DotAss
 - The same commands work with the editor open or closed.
 - Edit and Migrate runs are dry runs until you pass `-apply`. `CreateAsset` writes right away.
 - A target that fails is not saved. A Migrate run that fails on one target puts back the others too.
-- Every writing run keeps a journal, and [`UndoRun`](../Package/Documentation~/Migrate.md#undorun) puts the files back. The newest 30 journals are kept.
+- Every writing run keeps a journal, and [`UndoRun`](../Package/Documentation~/Migrate.md#undorun) puts the files back. The newest 200 journals are kept, up to 2 GB.
 - It refuses to write over unsaved work in the editor.
 - It has ready commands for moves, for swapping references and scripts, for field renames, and for deletes that check who still uses the asset.
 
@@ -76,8 +76,7 @@ The features of Find Reference 2 are taken from its [vendor page](https://vietla
 ## When to use something else
 
 - Compiling, tests, builds, play mode, packages: the Unity CLI, an MCP server, unity-cli-loop or UniCli. DotAsset does none of these and works beside them.
-- Project settings (tags, layers, collision matrix, build scene list): the Unity CLI or the editor. DotAsset refuses to write these files.
-- Input Actions and Timeline tracks: the editor. DotAsset 0.13.4 cannot edit them.
+- Input Actions and Timeline tracks: the editor. DotAsset 0.14.0 cannot edit them.
 - Exploring references by eye: Maintainer 2, Find Reference 2, Asset Hunter PRO or Asset Usage Detector.
 - Validation rules that run while a team works: Odin Validator.
 - Renaming a C# method that buttons call: Rider.

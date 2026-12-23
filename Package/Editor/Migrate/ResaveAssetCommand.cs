@@ -152,6 +152,11 @@ namespace DotAsset
             {
                 RunJournal.MetaOnlySaves = false;
             }
+            // An open scene holds what was just written, the refusals above left out one that did not.
+            foreach (string scene in list.Where(p => AssetScan.HasExtension(p, ".unity")))
+            {
+                OpenSceneFiles.Note(scene);
+            }
             // Unity returns nothing and only logs what it could not save. A file it wrote all the same counts as saved.
             List<string> logged = ctx.Log.ErrorMessages.Skip(errors).ToList();
             int resaved = list.Count;
@@ -180,7 +185,7 @@ namespace DotAsset
         {
             // A resave rewrites the file from disk. One the editor holds unsaved changes for would leave the editor
             // and the file disagreeing, and one side's changes lost.
-            string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
+            string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path) ?? OpenSceneFiles.Changed(path);
             if (refused != null || metaOnly)
             {
                 // The checks below are about the asset file, which -metaonly does not write.

@@ -91,6 +91,10 @@ namespace DotAsset
             {
                 ctx.Log.Warn(path + " has unsaved changes in the editor, the audit checks them");
             }
+            else if (OpenSceneFiles.Changed(path) != null)
+            {
+                ctx.Log.Warn(OpenSceneFiles.Changed(path) + ". The audit checks the open one");
+            }
             try
             {
                 read(scene.GetRootGameObjects());

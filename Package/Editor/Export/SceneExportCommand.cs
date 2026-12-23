@@ -61,6 +61,10 @@ namespace DotAsset
                     ctx.Log.Warn(path + " has unsaved changes in the editor, the export shows them");
                     json["UnsavedChanges"] = true;
                 }
+                else if (!openedByUs && OpenSceneFiles.Changed(path) != null)
+                {
+                    ctx.Log.Warn(OpenSceneFiles.Changed(path) + ". The export shows the open one");
+                }
                 var opt = ReadOptions.FromArgs(ctx.Args, RefScope.ForScene(scene));
                 var exporter = new HierarchyExporter(opt, defaults, ctx.Args.Has("full"), ctx.Args.Has("expand"));
 

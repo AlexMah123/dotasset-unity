@@ -158,6 +158,11 @@ namespace DotAsset
                     error = path + " is open in the editor with unsaved changes. Save or discard them first";
                     return null;
                 }
+                error = OpenSceneFiles.Changed(path);
+                if (error != null)
+                {
+                    return null;
+                }
                 session.OpenedByUs = false;
             }
             else

@@ -137,6 +137,53 @@ namespace DotAsset.Tests
             return path;
         }
 
+        // Another program changes the file of the open scene. A --serve host imports it before the next run and keeps the
+        // old copy loaded, the Unity CLI's route imports nothing.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AnEditNeverPutsTheOldSceneBack(bool imported)
+        {
+            AddUnit("RunTestField", "{'health': 7}");
+            Open();
+            string changed = Text(Scene).Replace("  health: 7", "  health: 8");
+            System.IO.File.WriteAllText(Absolute(Scene), changed);
+            if (imported)
+            {
+                AssetDatabase.ImportAsset(Scene, ImportAssetOptions.ForceUpdate);
+            }
+            string add = Spec(@"{'Targets': [{'AssetPath': '" + Scene + @"', 'Ops': [{'Op': 'AddGameObject', 'Name': 'Later'}]}]}");
+            const string reason = Scene + " is open and was changed on disk";
+            Refused(Run("EditScene", add), Scene, reason);
+            Refused(Run("EditScene", add + " -apply"), Scene, reason);
+            Refused(Run("ResaveAsset", "-apply", Scene), Scene, reason);
+            Assert.AreEqual(changed, Text(Scene));
+            // A run that only reads says that it shows the open copy.
+            StringAssert.Contains(reason, string.Join("\n", Ok("SceneExport", "", Scene).Lines.ToArray()));
+            StringAssert.Contains(reason, string.Join("\n", Run("AuditMesh", "", Scene).Lines.ToArray()));
+
+            EditorSceneManager.CloseScene(open, true);
+            Open();
+            EditLater(Scene);
+            StringAssert.Contains("  health: 8", Text(Scene));
+        }
+
+        // A new date is no change, and neither is what DotAsset or the user saved.
+        [Test]
+        public void AnOpenSceneIsEditedAgainAndAgain()
+        {
+            AddUnit("RunTestField", "{'health': 7}");
+            Open();
+            EditLater(Scene);
+            System.IO.File.SetLastWriteTimeUtc(Absolute(Scene), System.DateTime.UtcNow.AddMinutes(1));
+            EditLater(Scene);
+            new GameObject("ByHand");
+            SceneManager.MoveGameObjectToScene(GameObject.Find("ByHand"), open);
+            Assert.IsTrue(EditorSceneManager.SaveScene(open));
+            RunResult last = Ok("EditScene", Spec(@"{'Targets': [{'AssetPath': '" + Scene + @"', 'Ops': [{'Op': 'AddGameObject', 'Name': 'Last'}]}]}") + " -apply");
+            StringAssert.DoesNotContain("changed on disk", string.Join("\n", last.Lines.ToArray()));
+            StringAssert.Contains("m_Name: ByHand", Text(Scene));
+        }
+
         // The other runs that write a scene file: the loaded copy has what they wrote.
         [Test]
         public void MoveAssetTakesTheOpenSceneAlong()

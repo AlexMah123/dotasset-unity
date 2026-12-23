@@ -111,6 +111,8 @@ Files another program wrote (a new script, a copied PNG) are seen by the next `d
 
 That refresh never reads over unsaved work, so it is left out while an asset or Prefab Mode holds unsaved changes, or a scene open in the editor was changed on disk. The run then goes on with a warning that names the file, and new files stay unseen until the changes are saved or discarded. When the file of that asset, prefab or scene was itself changed on disk, a run that could write is refused with exit 2. For a scene, `--open-scene <scene>` loads the disk version.
 
+A `--serve` host and the Unity CLI do not stop there: they go on, and only a run that would save that scene fails its target, with nothing written. `SceneExport` and the audits read the open copy and warn.
+
 While the scripts do not compile, Unity keeps the last good build. Every run then warns `the scripts do not compile, this run used the last good build: <first error> (and N more)`: fix that error first, a new type or field is not there yet. An error `no asset at <path>, the file is on disk but Unity has not imported it` is no wrong path: rerun `dotasset.py` with `--refresh always`, or run `unity recompile` before `unity command dotasset run`.
 
 Ctrl+C withdraws a task the editor has not taken, and stops a headless Unity.
@@ -239,7 +241,7 @@ What a script can rely on from 0.12.0 on:
 | An export lists few properties | It is the delta from a fresh component or the shader default, `-full` exports everything |
 | Writing back a truncated array (`{"$truncated": <total>}`) | Refused. Export again with a higher `-maxarray` (default 100), or use [ArrayOps](Edit.md#arrayops) |
 | Unsaved changes in the editor (the asset, its scene or Prefab Mode), or an Untitled scene during `EditScene` | The target fails and the changes stay. Ask the user to save or discard them |
-| `<scene> is open and was changed on disk` (exit 2) | `--open-scene <scene>` loads the disk version, `--force` also discards unsaved changes in the editor. Ask the user before `--force` |
+| `<scene> is open and was changed on disk` (exit 2, or a failed target in a `--serve` host and through the Unity CLI) | Nothing was written, a save would put the old content back. `--open-scene <scene>` loads the disk version, `--force` also discards unsaved changes in the editor. Ask the user before `--force` |
 | `the scene is open in the --serve host` (`RenameField`, `RemapScript`, `RenameSerializeReferenceType`) | Nothing was written. Open another scene with `--open-scene`, or `--quit` the host, then run it again |
 | `<asset> has unsaved changes in the editor and was changed on disk` (exit 2) | Ask the user to save the asset (keeps theirs) or to use Reimport on it (takes the file) |
 | `type '<name>' not found` | A cause other than a wrong name is added to the error: the first compile error, or the script Unity has not imported |

@@ -168,7 +168,7 @@ namespace DotAsset.Tests
         }
 
         [Test]
-        public void CreateAssetFailsAFileInTheWayUnityCouldNotWrite()
+        public void CreateAssetSkipsAFileAnotherProgramIsWriting()
         {
             // A file another program is still writing, not imported yet: the AssetDatabase sees nothing at the path.
             LogAssert.ignoreFailingMessages = true;
@@ -181,8 +181,8 @@ namespace DotAsset.Tests
                 r = Run("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Material', 'Path': '" + stray + @"', 'Properties': {}}]}") + " -apply");
             }
             string lines = string.Join("\n", r.Lines.ToArray());
-            Assert.AreEqual(1, r.ExitCode, lines);
-            CollectionAssert.Contains(r.FailedTargets, stray, lines);
+            Assert.AreEqual(0, r.ExitCode, lines);
+            StringAssert.Contains("already existed 1", lines);
             CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(stray)), "the file changed after all");
         }
 

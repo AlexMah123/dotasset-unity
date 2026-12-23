@@ -147,6 +147,12 @@ namespace DotAsset
                     existed++;
                     continue;
                 }
+                if (kind != "Folder" && OnDiskNotImported(path))
+                {
+                    ctx.Log.Warn(path + NotImportedReason + ", skipped");
+                    existed++;
+                    continue;
+                }
                 ctx.BeginTarget();
                 createdFolders.Clear();
                 string error = null;
@@ -211,6 +217,16 @@ namespace DotAsset
             }
             ctx.Log.Info("created " + created + ", already existed " + existed + ", failed " + ctx.FailedTargets.Count);
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
+        }
+
+        public const string NotImportedReason = " is on disk but Unity has not imported it";
+
+        // Something the AssetDatabase does not know yet sits at path: a write there would replace it.
+        public static bool OnDiskNotImported(string path)
+        {
+            string absolute = DotAssetPaths.Absolute(path);
+            return (File.Exists(absolute) || Directory.Exists(absolute))
+                && !AssetDatabase.IsValidFolder(path) && AssetDatabase.GetMainAssetTypeAtPath(path) == null;
         }
 
         static string[] AllowedKeys(string kind)
@@ -285,11 +301,39 @@ namespace DotAsset
             {
                 return false;
             }
+            // A folder made on disk that Unity has not imported yet: CreateFolder would make "<name> 1" beside it.
+            // It is not the run's, so it is neither journaled nor removed with createdFolders.
+            if (Directory.Exists(DotAssetPaths.Absolute(path)))
+            {
+                // Importing it calls the save hook, which would journal the folder as one the run wrote.
+                RunJournal journal = RunJournal.Current;
+                RunJournal.Current = null;
+                try
+                {
+                    AssetDatabase.ImportAsset(path);
+                }
+                finally
+                {
+                    RunJournal.Current = journal;
+                }
+                if (AssetDatabase.IsValidFolder(path))
+                {
+                    return true;
+                }
+            }
             RunJournal.Keep(path);
             string guid = AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
             if (string.IsNullOrEmpty(guid))
             {
                 error = "Unity could not create folder " + path;
+                return false;
+            }
+            // Unity picks a free name when the path is taken. Case is left to the file system.
+            string made = AssetDatabase.GUIDToAssetPath(guid);
+            if (!string.Equals(made, path, System.StringComparison.OrdinalIgnoreCase))
+            {
+                AssetDatabase.DeleteAsset(made);
+                error = "Unity made '" + made + "' instead of '" + path + "'";
                 return false;
             }
             createdFolders.Add(path);

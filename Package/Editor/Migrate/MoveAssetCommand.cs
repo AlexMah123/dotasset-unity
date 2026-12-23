@@ -64,6 +64,11 @@ namespace DotAsset
                     ctx.FailTarget(label, to + " already exists");
                     continue;
                 }
+                if (plan.HoldsNotImported(to))
+                {
+                    ctx.FailTarget(label, to + CreateAssetCommand.NotImportedReason);
+                    continue;
+                }
                 if (isFolder && to.StartsWith(from + "/", StringComparison.OrdinalIgnoreCase))
                 {
                     ctx.FailTarget(label, "cannot move a folder into itself");
@@ -241,6 +246,12 @@ namespace DotAsset
             {
                 string original = Original(path);
                 return original != null && (AssetDatabase.IsValidFolder(original) || AssetDatabase.GetMainAssetTypeAtPath(original) != null);
+            }
+
+            public bool HoldsNotImported(string path)
+            {
+                string original = Original(path);
+                return original != null && CreateAssetCommand.OnDiskNotImported(original);
             }
 
             public bool IsFolder(string path)

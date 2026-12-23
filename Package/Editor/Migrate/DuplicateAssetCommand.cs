@@ -45,6 +45,11 @@ namespace DotAsset
                     ctx.FailTarget(label, copy.Value + " already exists");
                     continue;
                 }
+                if (CreateAssetCommand.OnDiskNotImported(copy.Value))
+                {
+                    ctx.FailTarget(label, copy.Value + CreateAssetCommand.NotImportedReason);
+                    continue;
+                }
                 if (AssetDatabase.IsValidFolder(copy.Key) && copy.Value.StartsWith(copy.Key + "/", StringComparison.OrdinalIgnoreCase))
                 {
                     ctx.FailTarget(label, "cannot copy a folder into itself");

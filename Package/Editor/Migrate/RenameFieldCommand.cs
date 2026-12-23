@@ -221,6 +221,8 @@ namespace DotAsset
                 hits => hits + " key(s) " + from + " to " + to,
                 out changedFiles, out changedKeys);
             ctx.Log.Info((ctx.DryRun ? "would rename " : "renamed ") + changedKeys + " key(s) in " + changedFiles + " file(s), " + from + " to " + to);
+            // FindProperty("hp") in a custom inspector or an own run finds nothing under the new name.
+            RenameShaderPropertyCommand.WarnScripts(ctx, AssetScan.Roots(ctx.Args), from, to, " where it means the field");
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 

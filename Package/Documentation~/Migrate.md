@@ -156,6 +156,8 @@ Every script whose class inherits the field from the class that declares it is r
 
 Rewrites the top-level key in every MonoBehaviour and ScriptableObject document that uses one of those scripts, and the `propertyPath` of prefab overrides that target one of its components, through variants, nested prefabs and scenes (`hp`, `hp.x` and `hp.Array.data[0]` alike). Overrides of other components with a field of the same name are left alone. An object that already has a `-to` key fails its file, so does a file loaded in the editor, as for `RemapScript`. Top-level fields only: a field inside a `[Serializable]` class, `[SerializeReference]` data and animation curves that name the field are not followed. Needs Asset Serialization Mode = Force Text.
 
+Each `.cs` file under `-scandir` that holds the old name as a string (`FindProperty("hp")` in a custom inspector) gets a warning, in the dry run too. Change it by hand.
+
 ## RenameSerializeReferenceType
 
 ```bash

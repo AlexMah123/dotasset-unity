@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -198,12 +199,11 @@ namespace DotAsset
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 
-        // Material.SetColor("_Color") in code and material._Color curves in clips keep the old name.
-        static void WarnMentions(RunContext ctx, string from, string to)
+        // Names each script under the roots that holds the old name as a string. [FormerlySerializedAs] is meant to.
+        internal static void WarnScripts(RunContext ctx, IEnumerable<string> roots, string from, string to, string when)
         {
-            string quoted = "\"" + from + "\"";
-            string binding = "material." + from;
-            foreach (string file in AssetScan.All(new[] { "Assets" }, p => AssetScan.HasExtension(p, ".cs") || AssetScan.HasExtension(p, ".anim")))
+            var quoted = new Regex(@"(?<!\bFormerlySerializedAs(?:Attribute)?\s*\(\s*)" + Regex.Escape("\"" + from + "\""));
+            foreach (string file in AssetScan.All(roots, p => AssetScan.HasExtension(p, ".cs")))
             {
                 string text;
                 try
@@ -214,15 +214,32 @@ namespace DotAsset
                 {
                     continue;
                 }
-                bool script = AssetScan.HasExtension(file, ".cs");
-                int at = text.IndexOf(script ? quoted : binding, StringComparison.Ordinal);
-                if (script && at >= 0)
+                if (quoted.IsMatch(text))
                 {
-                    ctx.Log.Warn(file + " mentions " + quoted + " as a string, change it to \"" + to + "\" by hand");
+                    ctx.Log.Warn(file + " mentions \"" + from + "\" as a string, change it to \"" + to + "\" by hand" + when);
+                }
+            }
+        }
+
+        // Material.SetColor("_Color") in code and material._Color curves in clips keep the old name.
+        static void WarnMentions(RunContext ctx, string from, string to)
+        {
+            WarnScripts(ctx, new[] { "Assets" }, from, to, string.Empty);
+            string binding = "material." + from;
+            foreach (string file in AssetScan.All(new[] { "Assets" }, p => AssetScan.HasExtension(p, ".anim")))
+            {
+                string text;
+                try
+                {
+                    text = File.ReadAllText(DotAssetPaths.Absolute(file));
+                }
+                catch (Exception)
+                {
                     continue;
                 }
+                int at = text.IndexOf(binding, StringComparison.Ordinal);
                 // material._Color, material._Color.r, but not material._ColorTint.
-                while (!script && at >= 0)
+                while (at >= 0)
                 {
                     int end = at + binding.Length;
                     if (end == text.Length || !(char.IsLetterOrDigit(text[end]) || text[end] == '_'))

@@ -254,5 +254,19 @@ namespace DotAsset.Tests
             StringAssert.DoesNotContain("marks", Text(Fast));
             Assert.AreEqual(new[] { 7f, 8f }, Load(Fast).steps);
         }
+
+        // RenameFieldTests.cs holds the old name as a string. RunTestRenamed.cs names speed only in its attribute.
+        [TestCase("")]
+        [TestCase(" -apply")]
+        public void WarnsOfScriptsThatHoldTheOldNameAsAString(string apply)
+        {
+            const string tests = "Packages/com.alexmah.dotasset.tests";
+            string line = Ok("RenameField", "-script=" + ScriptPath<RunTestField>() + " -from=hp -to=health -scandir=" + Folder + "," + tests + apply)
+                .Lines.SingleOrDefault(l => l.Contains(tests + "/RenameFieldTests.cs"));
+            Assert.IsNotNull(line, "RenameFieldTests.cs is not named");
+            StringAssert.Contains("mentions \"hp\" as a string", line);
+            RunResult r = Ok("RenameField", Args("speed", "pace") + "," + tests + apply);
+            Assert.IsFalse(r.Lines.Any(l => l.Contains("RunTestRenamed.cs mentions")), string.Join("\n", r.Lines.ToArray()));
+        }
     }
 }

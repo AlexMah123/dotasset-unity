@@ -717,6 +717,16 @@ class QueueRoute(Base):
             editor.stop.set()
         self.assertEqual([t.get("Caller") for t in editor.tasks], ["agent-a", "agent-b", None])
 
+    def test_refresh_reaches_the_task(self):
+        editor = FakeEditor(self.project, lambda t: result(t["RunName"]))
+        editor.start()
+        try:
+            for given in ([], ["--refresh", "never"], ["--refresh", "always"]):
+                self.assertEqual(self.call("MaterialExport", "Assets/A.mat", *given)[0], 0)
+        finally:
+            editor.stop.set()
+        self.assertEqual([t.get("Refresh") for t in editor.tasks], ["auto", "never", "always"])
+
     def test_round_trip(self):
         editor = FakeEditor(self.project, lambda t: result(t["RunName"], lines=["I got " + ",".join(t["Assets"]) + " | " + t["ExtraArgs"], "W heads up", "E broken"]))
         editor.start()

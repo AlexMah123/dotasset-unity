@@ -625,12 +625,12 @@ def exit_code_of(result):
 
 # ---------------------------------------------------------------- queue route
 
-def write_task(queue_root, task_id, run, assets, extra, timeout, caller=None):
+def write_task(queue_root, task_id, run, assets, extra, timeout, caller=None, refresh="auto"):
     pending = os.path.join(queue_root, PENDING)
     os.makedirs(pending, exist_ok=True)
     # A wrapper killed from outside cannot withdraw its task. Past this the editor refuses it instead of running it
     # with nobody watching. The margin covers a claim right at the timeout.
-    task = {"Id": task_id, "RunName": run, "Assets": assets, "ExtraArgs": extra,
+    task = {"Id": task_id, "RunName": run, "Assets": assets, "ExtraArgs": extra, "Refresh": refresh,
             "ExpiresUnix": time.time() + timeout + TASK_EXPIRY_MARGIN_SEC}
     if caller:
         task["Caller"] = caller
@@ -717,7 +717,7 @@ def run_queue(args, queue_root, run, assets, extra, alive):
 
 def wait_queue(args, queue_root, task_id, run, assets, extra, alive):
     log("route: editor (pid %s, %s)" % (alive.get("Pid"), alive.get("State")))
-    write_task(queue_root, task_id, run, assets, extra, args.timeout, args.caller)
+    write_task(queue_root, task_id, run, assets, extra, args.timeout, args.caller, args.refresh)
     # Printed before any wait, so a caller killed while waiting can still look the task up.
     log("task: %s (python dotasset.py --result %s)" % (task_id, task_id))
     done_path = os.path.join(queue_root, DONE, task_id + ".json")
@@ -1796,6 +1796,8 @@ def run_command_line(argv):
     p.add_argument("--timeout", type=seconds, default=600, help="seconds before giving up (default 600)")
     p.add_argument("--startup-wait", type=seconds, default=300, help="seconds to wait for a starting editor's queue (default 300)")
     p.add_argument("--route", choices=["auto", "editor", "batch"], default="auto")
+    p.add_argument("--refresh", choices=["auto", "always", "never"], default="auto",
+                   help="whether an open editor or --serve host first imports files other programs wrote (default auto: in an editor only when its Auto Refresh is on)")
     p.add_argument("--graphics", action="store_true", help="headless route without -nographics")
     p.add_argument("--quiet", action="store_true", help="print only warnings, errors and the summary")
     p.add_argument("--json", action="store_true", help="also print the full result JSON")

@@ -91,6 +91,7 @@ A copy does not update with the package: after a run it prints a `warning: dotas
 | `--route auto\|editor\|batch` | `editor` refuses when no editor has the project open, also when the editor exits before it takes the task. `batch` never uses the queue. Default `auto` |
 | `--caller NAME` | who is calling, default `DOTASSET_CALLER`. The run's journal keeps it, and `UndoRun -run=last` refuses a run another caller started. `--quit` refuses an editor or host another caller started |
 | `--timeout SEC` | give up after this long, whole seconds, at least 1, default 600. A task the editor has not taken yet is withdrawn |
+| `--refresh auto\|always\|never` | whether an open editor or `--serve` host first imports files another program wrote, see below. `auto` (the default) does in a host, and in an editor whose Preferences > Asset Pipeline > Auto Refresh is on. Also valid with `--mcp`, for every call |
 | `--startup-wait SEC` | how long to wait for a starting editor's queue, whole seconds, at least 1, default 300 |
 | `--graphics` | headless route without `-nographics` (GPU checks in `AuditMaterial` need it) |
 | `--quiet` | print only warnings, errors and the summary |
@@ -105,7 +106,9 @@ A copy does not update with the package: after a run it prints a `warning: dotas
 
 `--list`, `--status`, `--result`, `--launch`, `--serve`, `--quit` and `--open-scene` are modes. Give one per call, without a run name, assets or `--args`: anything else is refused with exit 2, since it would not run. Only `--list` takes `--args`, for `CommandCatalogExport`.
 
-A `--serve` host, and an open editor without focus, do not notice files that another program wrote (a new script, a copied PNG), so a run does not see them yet. Stop the host with `--quit` and `--serve` again, or give the editor focus. A headless run without a host starts a new Unity, which imports them first.
+Files another program wrote (a new script, a copied PNG) are seen by the next `dotasset.py` run, no restart needed. A `--serve` host or an open editor refreshes before it takes the task, and a new script compiles first, which takes a few seconds. A headless run without a host starts a new Unity, which imports them anyway.
+
+That refresh never reads over unsaved work. It is left out when one of these has a file that was changed on disk: a scene open in the editor, a prefab with unsaved changes in Prefab Mode, or an asset with unsaved changes (for a prefab also a prefab or model it is built from). A run that could write is then refused with exit 2, and any other run goes on with a warning that names the file. For a scene, `--open-scene <scene>` loads the disk version. For the rest, save or discard the changes in the editor.
 
 Ctrl+C withdraws a task the editor has not taken, and stops a headless Unity.
 
@@ -230,6 +233,8 @@ What a script can rely on from 0.12.0 on:
 | An export lists few properties | It is the delta from a fresh component or the shader default, `-full` exports everything |
 | Writing back a truncated array (`{"$truncated": <total>}`) | Refused. Export again with a higher `-maxarray` (default 100), or use [ArrayOps](Edit.md#arrayops) |
 | Unsaved changes in the editor (the asset, its scene or Prefab Mode), or an Untitled scene during `EditScene` | The target fails and the changes stay. Ask the user to save or discard them |
+| `<scene> is open and was changed on disk` (exit 2) | `--open-scene <scene>` loads the disk version, `--force` also discards unsaved changes in the editor. Ask the user before `--force` |
+| `<asset> has unsaved changes in the editor and was changed on disk` (exit 2) | Ask the user to save the asset (keeps theirs) or to use Reimport on it (takes the file) |
 | `Unity changed <property> ... after the write` | `OnValidate` or a range check replaced the value, nothing was saved. Write a value the object keeps |
 | `RemapScript`, `RenameField` or the fast pass of `AuditMissingReference` reports nothing | They read YAML: set Project Settings > Editor > Asset Serialization Mode to Force Text |
 | Renaming a C# field loses its data | See [Which one after a change](Migrate.md#which-one-after-a-change) |

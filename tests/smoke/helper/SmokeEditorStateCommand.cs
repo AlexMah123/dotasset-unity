@@ -7,7 +7,8 @@ namespace DotAsset.Smoke
     // Smoke test only, installed into the test project as an embedded package by tests/smoke/run_smoke.py.
     // Puts the open editor into a state a run must wait for or be refused in, and takes it out again after -seconds,
     // across domain reloads too: -pause stops the queue taking tasks, -play enters play mode, -compile -apply changes a
-    // script under Assets/DotAssetSmoke so Unity recompiles and reloads once the run is done.
+    // script under Assets/DotAssetSmoke so Unity recompiles and reloads once the run is done. -dirtyscene leaves an
+    // unsaved change in the active scene, for good.
     // Usage: dotasset.py SmokeEditorState --args "-play -seconds=8"
     [InitializeOnLoad]
     public sealed class SmokeEditorStateCommand : DotAssetCommand
@@ -27,7 +28,7 @@ namespace DotAsset.Smoke
 
         public override IEnumerable<string> Arguments
         {
-            get { return new[] { "pause", "play", "compile", "seconds" }; }
+            get { return new[] { "pause", "play", "compile", "dirtyscene", "seconds" }; }
         }
 
         public override bool TakesAssetList
@@ -87,9 +88,14 @@ namespace DotAsset.Smoke
                     "// " + System.DateTime.Now.Ticks + "\ninternal static class DotAssetSmokeTouch\n{\n}\n");
                 AssetDatabase.ImportAsset(path);
             }
+            else if (ctx.Args.Has("dirtyscene"))
+            {
+                new UnityEngine.GameObject("Unsaved");
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+            }
             else
             {
-                ctx.Log.Error("give -pause, -play or -compile");
+                ctx.Log.Error("give -pause, -play, -compile or -dirtyscene");
                 return ExitCode.Refused;
             }
             return ExitCode.Success;

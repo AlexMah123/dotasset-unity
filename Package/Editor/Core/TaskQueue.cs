@@ -12,7 +12,7 @@ namespace DotAsset
 {
     // File contract between the wrapper and the open editor, all under <Project>/Library/DotAsset/Queue:
     //   .alive                 heartbeat JSON (Pid, State, versions), rewritten every HeartbeatSeconds
-    //   pending/<id>.json      the wrapper writes a task {Id, RunName, Assets[], ExtraArgs, ExpiresUnix}
+    //   pending/<id>.json      the wrapper writes a task {Id, RunName, Assets[], ExtraArgs, ExpiresUnix, Caller, Refresh}
     //   processing/<id>.json   the editor claims a task by moving it here
     //   done/<id>.json         the editor writes the RunResult here, the wrapper reads and deletes it
     //   quit.<id>.json              the wrapper asks the editor to close {Id, Force}, taken once no task is pending
@@ -195,12 +195,12 @@ namespace DotAsset
             string next = NextPending();
             if (next != null)
             {
-                // The run blocks this thread, so the heartbeat says busy for as long as it takes.
+                // The run, or the refresh before it, blocks this thread, so the heartbeat says busy for as long as it takes.
                 processing = true;
                 WriteHeartbeat();
                 try
                 {
-                    ProcessTask(next);
+                    Take(next, Application.isBatchMode);
                 }
                 finally
                 {
@@ -290,6 +290,11 @@ namespace DotAsset
                     if (UnityEditor.SceneManagement.PrefabStageUtility.GetCurrentPrefabStage() != null)
                     {
                         UnityEditor.SceneManagement.StageUtility.GoToMainStage();
+                    }
+                    // Without the import, opening a scene that is open and was changed on disk shows a modal dialog.
+                    foreach (string scene in scenes)
+                    {
+                        AssetDatabase.ImportAsset(scene, ImportAssetOptions.ForceUpdate);
                     }
                     for (int i = 0; i < scenes.Count; i++)
                     {
@@ -426,7 +431,35 @@ namespace DotAsset
             }
         }
 
-        static void ProcessTask(string pendingPath)
+        // Refreshes for the task and leaves it pending, or runs it. The refresh may import, compile and reload the domain,
+        // the ticks after it wait for that and then find the task again.
+        internal static void Take(string pendingPath, bool headless)
+        {
+            string id = Path.GetFileNameWithoutExtension(pendingPath);
+            JObject task;
+            string unread;
+            string held = null;
+            var step = HostRefresh.Step.Skip;
+            // ProcessTask answers a task that is unreadable or expired.
+            if (Json.TryReadFile(pendingPath, out task, out unread) && !IsExpired(task, NowUnix()))
+            {
+                step = HostRefresh.Before(id, task, headless, out held);
+            }
+            if (step == HostRefresh.Step.Refresh)
+            {
+                HostRefresh.Refresh(id);
+                return;
+            }
+            ProcessTask(pendingPath, held, step == HostRefresh.Step.Refuse);
+        }
+
+        static double NowUnix()
+        {
+            return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        }
+
+        // notRefreshed says why files written to disk were not imported first, null when nothing stood in the way.
+        static void ProcessTask(string pendingPath, string notRefreshed, bool refuse)
         {
             string id = Path.GetFileNameWithoutExtension(pendingPath);
             string processingPath = DotAssetPaths.Combine(ProcessingDir, id + ".json");
@@ -451,11 +484,17 @@ namespace DotAsset
             }
 
             string runName = Json.Str(task, "RunName");
-            if (IsExpired(task, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0))
+            if (IsExpired(task, NowUnix()))
             {
                 // The wrapper stopped waiting long ago, a run now would write with nobody watching.
                 UnityEngine.Debug.LogWarning("[DotAsset] " + (runName ?? "a task") + " expired before the editor took it, not run (task " + id + ")");
                 WriteDone(donePath, Refusal(runName, "expired before the editor took it, the wrapper had stopped waiting. Nothing was written, rerun it if still wanted"));
+                TryDelete(processingPath);
+                return;
+            }
+            if (refuse)
+            {
+                WriteDone(donePath, Refusal(runName, notRefreshed));
                 TryDelete(processingPath);
                 return;
             }
@@ -490,6 +529,11 @@ namespace DotAsset
             {
                 RunJournal.TaskId = null;
                 RunJournal.Caller = null;
+            }
+            if (notRefreshed != null)
+            {
+                result.Lines.Add("W files written to disk were not imported before this run: " + notRefreshed);
+                result.Warnings++;
             }
             // Report the run only after Unity's own follow-up on the open scenes it saved, see SceneSettle. The result
             // waits on disk, so a domain reload in the meantime still reports it (SweepStaleProcessing). The settle

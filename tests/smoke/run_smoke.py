@@ -1617,6 +1617,87 @@ REF_SOURCE = ("using System;\nusing UnityEngine;\n\n"
               "public class DotAssetSmokeRef : ScriptableObject { [SerializeReference] public DotAssetSmokeRefBase item = new %sDotAssetSmokeRefItem(); }\n")
 
 
+NEXT_GUID = "d07a55e7f1e1d0000000000000000ae7"
+
+
+def check_files_on_disk(base, tmp):
+    # A script and a PNG written by another program, used by the very next run: the queue refreshes, compiles, reloads
+    # and then takes the task. No restart and no SmokeRefresh here.
+    asset, icon = ROOT + "/Next.asset", ROOT + "/Next.png"
+    write_script(base, "DotAssetSmokeNext", NEXT_GUID, None,
+                 "using UnityEngine;\n\npublic class DotAssetSmokeNext : ScriptableObject\n{\n    public int damage;\n    public Texture2D icon;\n}\n")
+    write_png(os.path.join(project_of(base), *icon.split("/")))
+    seed = spec("next", {"Assets": [{"Kind": "ScriptableObject", "Type": "DotAssetSmokeNext", "Path": asset,
+                                     "Properties": {"damage": 12, "icon": icon}}]}, tmp)
+    problem = expect(base, "CreateAsset with a script and a PNG just written", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
+    if problem:
+        return problem
+    props = next((o.get("Properties") or {} for o in export_of("AssetExport", base, asset).get("Objects", []) if o.get("Main")), {})
+    if props.get("damage") != 12 or icon not in json.dumps(props.get("icon")):
+        return "Next.asset holds %s, expected damage 12 and %s" % (props, icon)
+    return None
+
+
+def check_open_scene_changed(base, tmp):
+    # Another program changes the scene open in the editor. A refresh would show a modal dialog nobody answers, so a
+    # writing run is refused at once, an export goes on with a warning, and --open-scene loads the disk version.
+    if not editor_open(base):
+        return "skip: needs the editor open, the scene is opened in it"
+    scene = ROOT + "/OnDisk.unity"
+    seed = spec("on_disk", {"Assets": [{"Kind": "Scene", "Path": scene, "Ops": [{"Op": "AddGameObject", "Name": "Before"}]}]}, tmp)
+    problem = expect(base, "CreateAsset OnDisk.unity", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
+    if problem:
+        return problem
+    problem, previous = open_scenes(base, [scene])
+    if problem:
+        return problem
+    try:
+        problem = change_open_scene(base, tmp, scene)
+    except Exception as e:
+        problem = "%s: %s" % (type(e).__name__, e)
+    restore, _ = open_scenes(base, previous or [scene], force=True)
+    return problem or restore
+
+
+def change_open_scene(base, tmp, scene):
+    path = os.path.join(project_of(base), *scene.split("/"))
+    mat = spec("on_disk_mat", {"Targets": [{"AssetPath": ROOT + "/Red.mat", "RenderQueue": 2460}]}, tmp)
+    # A dialog blocks the editor until somebody answers it, so no call may take the default timeout.
+    quick = base + ["--timeout", "60"]
+    for old, new, force in (("Before", "Middle", False), ("Middle", "After", True)):
+        if force:
+            # Unsaved changes in the same scene, as a person would leave them.
+            r, _ = call(quick, ["SmokeEditorState", "--args", "-dirtyscene"])
+            if r.returncode == 2 and "unknown run 'SmokeEditorState'" in r.stdout + r.stderr:
+                drop_kept_log(r)
+                return "skip: the smoke helper compiles at the next Unity start, the headless run starts one"
+            if r.returncode != 0:
+                return run_failed("SmokeEditorState -dirtyscene", r)
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text.replace("m_Name: " + old, "m_Name: " + new))
+        started = time.time()
+        r, _ = call(quick, ["EditMaterial", "--args", '-spec="%s" -apply' % mat])
+        out = r.stdout + r.stderr
+        if r.returncode != 2 or scene + " is open and was changed on disk" not in out:
+            return "EditMaterial next to the changed scene, expected exit 2 naming it\n" + run_failed("EditMaterial", r)
+        if time.time() - started > 15:
+            return "the refusal took %.0f s" % (time.time() - started)
+        r, _ = call(quick, ["MaterialExport", ROOT + "/Red.mat"])
+        if r.returncode != 0 or "were not imported before this run" not in r.stdout + r.stderr:
+            return "MaterialExport next to the changed scene, expected a warning\n" + run_failed("MaterialExport", r)
+        problem, _ = open_scenes(quick, [scene], force=force)
+        if problem:
+            return problem
+        if node(export_of("SceneExport", quick, scene), new) is None:
+            return "--open-scene did not load %s from disk" % new
+        problem = expect(quick, "EditMaterial once the scene is loaded again", ["EditMaterial", "--args", '-spec="%s" -apply' % mat], 0)
+        if problem:
+            return problem
+    return None
+
+
 def check_serialize_reference_type(base, tmp):
     # [SerializeReference] data saved under DotAssetSmokeRefItem, then the class moves into a namespace. The audit must
     # report R5 with the moved class as a candidate, and the rename must bring the data back under it, x kept.
@@ -2530,6 +2611,8 @@ def run(args, tmp):
 # "restart", "outside process". Any other check is an EditMode test.
 NEEDS = {
     # "step name": "reason: one sentence",
+    "files on disk, next run": "restart: the script compiles and reloads the domain while the task waits in the queue.",
+    "open scene changed on disk": "editor open: only the editor's window shows the modal dialog a refresh must not cause.",
     "unity cli: list, run, batch": "outside process: the Unity CLI calls the adapter in the editor or the warm host.",
     "duplicate in the open scene": "editor open: 2022.3 duplicates through the editor's Selection, on a loaded scene.",
     "sprite sheet: slice again": "real import: another program grows the image, and Unity finds it by a refresh.",
@@ -2590,6 +2673,8 @@ def steps_of(specs):
         ("missing script, open scene", check_open_scene_missing_script, None),
         ("duplicate in the open scene", check_open_scene_duplicate, None),
         ("settle: edit, reload", check_settle, None),
+        ("files on disk, next run", check_files_on_disk, None),
+        ("open scene changed on disk", check_open_scene_changed, None),
         ("edit material dry and apply", check_edit_material, None),
         ("unity cli: list, run, batch", check_unity_cli, None),
         ("edit asset dry and apply", check_edit_asset, None),

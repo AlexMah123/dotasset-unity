@@ -1,0 +1,13 @@
+{
+    "name": "DotAsset.OwnRuns",
+    "references": [
+        "DotAsset.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}

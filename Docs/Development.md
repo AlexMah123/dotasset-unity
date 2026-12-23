@@ -43,9 +43,7 @@ tools/compile_check.py    compiles the package with each test project's Unity co
 
 ## Writing your own run
 
-Derive from `DotAssetCommand`, name the class `<RunName>Command`, and it is registered, also from your own editor assemblies. The name picks the group, checked in this order: `*Export`, `*Import` / `Create*`, `Edit*`, `Audit*`, everything else Migrate. Prefixes match letters, not words: `EditorTidy` is an Edit run, so name a Migrate run `TidyEditor`. A name ending in `Export` takes the export arguments (`-outdir`, `-full`, `-maxarray`, `-maxstring`) whatever its prefix.
-
-An Import run writes without `-apply` and must say so: override `WritesWithoutApply` to return true. A command may also override `Group`. When either disagrees with the name, the command is not registered: running it is refused with the reason, and `--list` names it under `Rejected`.
+[Own-Runs.md](../Package/Documentation~/Own-Runs.md), part of the package, says how: where the file goes, the name rule, two examples and which C# names stay stable.
 
 A run inside this repository goes into the folder its group resolves to.
 

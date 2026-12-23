@@ -1951,6 +1951,18 @@ class PackageFiles(unittest.TestCase):
                     json.loads("{" + body + "}")  # a fragment such as "ArrayOps": [...]
 
 
+class OwnRunsPage(unittest.TestCase):
+    """The examples of Own-Runs.md are the files the EditMode test compiles and runs, so they cannot drift."""
+
+    def test_the_examples_are_the_tested_code(self):
+        page = read(os.path.join(PACKAGE, "Documentation~", "Own-Runs.md"))
+        tests = os.path.join(ROOT, "tests", "editmode", "package")
+        files = [("Runtime", "EnemyStats.cs"), ("OwnRuns", "EnemyStatsExportCommand.cs"),
+                 ("OwnRuns", "EditEnemyStatsCommand.cs")]
+        self.assertEqual(re.findall(r"^```csharp\n(.*?)^```$", page, re.M | re.S),
+                         [read(os.path.join(tests, *f)) for f in files])
+
+
 class ProjectInstructions(unittest.TestCase):
     def test_claude_md_names_real_paths(self):
         # A <placeholder> stands for any name. Commands, comment marks and Library/ (made at run time) are no paths

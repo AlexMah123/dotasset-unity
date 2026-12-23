@@ -18,6 +18,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | What an asset uses, and what uses it | `AssetReferenceExport` | Export |
 | Which property paths a component or ScriptableObject type has, their defaults and enum options | `TypeCatalogExport` with `-filter=` | Export |
 | Which runs exist, including project-specific ones | `CommandCatalogExport`, or `dotasset.py --list` | Export |
+| Do a job of your project's own that no run here does (write a run in C#) | your own `DotAssetCommand`, see [Own-Runs.md](Own-Runs.md) | any |
 | Create folders, ScriptableObjects, materials, prefabs, variants, controllers, animation clips, scenes | `CreateAsset` | Import |
 | Create physics materials, render textures, terrain layers, avatar masks, override controllers, lighting settings | `CreateAsset` (`Kind` `Native`) | Import |
 | Add, delete, rename, move GameObjects in a prefab; add or remove components; set fields and references | `EditPrefab` | Edit |

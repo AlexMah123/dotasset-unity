@@ -1786,6 +1786,14 @@ class PackageFiles(unittest.TestCase):
                     text = read(os.path.join(dirpath, name))
                     self.assertIsNone(re.search(r"\.Contains\('.'\)", text), name)
 
+    def test_file_replace_only_where_retried(self):
+        """A write through File.Replace goes through DotAssetPaths.ReplaceText, which waits for a held file.
+        TaskQueue's heartbeat retries with the next beat."""
+        for dirpath, _, files in os.walk(os.path.join(PACKAGE, "Editor")):
+            for name in files:
+                if name.endswith(".cs") and name not in ("DotAssetPaths.cs", "TaskQueue.cs"):
+                    self.assertNotIn("File.Replace(", read(os.path.join(dirpath, name)), name)
+
     def test_exit_codes_go_through_the_enum(self):
         """Exit codes come from ExitCode, never a bare int (CLAUDE.md code rules)."""
         bare = re.compile(r"\bExit\(\s*-?\d|\bExitCode\s*=\s*-?\d|\(ExitCode\)\s*-?\d")

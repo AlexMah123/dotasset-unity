@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using UnityEngine;
 
 namespace DotAsset
@@ -194,14 +195,18 @@ namespace DotAsset
             try
             {
                 File.WriteAllText(tmp, text, new System.Text.UTF8Encoding(false));
-                if (File.Exists(path))
+                RetryWhileHeld(() =>
                 {
-                    File.Replace(tmp, path, null);
-                }
-                else
-                {
-                    File.Move(tmp, path);
-                }
+                    // Asked on every try, a failed replace can leave no destination.
+                    if (File.Exists(path))
+                    {
+                        File.Replace(tmp, path, null);
+                    }
+                    else
+                    {
+                        File.Move(tmp, path);
+                    }
+                }, path);
             }
             finally
             {
@@ -211,6 +216,39 @@ namespace DotAsset
                     File.Delete(tmp);
                 }
             }
+        }
+
+        // Runs a write to path again while a virus scanner or a sync client holds a file, about 2 s in all.
+        // A read-only destination stays one, it throws at once.
+        internal static void RetryWhileHeld(Action write, string path)
+        {
+            const int Tries = 40;
+            for (int tried = 1;; tried++)
+            {
+                try
+                {
+                    write();
+                    return;
+                }
+                catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && !IsReadOnly(path))
+                {
+                    if (tried == Tries)
+                    {
+                        string message = "could not write " + path + ", another program holds it: " + e.Message;
+                        if (e is IOException)
+                        {
+                            throw new IOException(message, e);
+                        }
+                        throw new UnauthorizedAccessException(message, e);
+                    }
+                    Thread.Sleep(50);
+                }
+            }
+        }
+
+        static bool IsReadOnly(string path)
+        {
+            return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
         }
 
         // Project-relative form for logs and JSON, absolute paths outside the project stay absolute.

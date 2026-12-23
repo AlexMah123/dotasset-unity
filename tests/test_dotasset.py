@@ -1930,7 +1930,7 @@ class PackageFiles(unittest.TestCase):
 
     def test_docs_mention_every_run(self):
         docs = "".join(read(os.path.join(PACKAGE, "Documentation~", f))
-                       for f in os.listdir(os.path.join(PACKAGE, "Documentation~")))
+                       for f in os.listdir(os.path.join(PACKAGE, "Documentation~")) if f.endswith(".md"))
         guide = read(os.path.join(PACKAGE, "Documentation~", "AI-Guide.md"))
         for dirpath, _, files in os.walk(os.path.join(PACKAGE, "Editor")):
             for name in files:
@@ -1941,7 +1941,7 @@ class PackageFiles(unittest.TestCase):
 
     def test_doc_json_examples_parse(self):
         folders = (os.path.join(PACKAGE, "Documentation~"), os.path.join(ROOT, "Docs"))
-        for path in [os.path.join(folder, name) for folder in folders for name in os.listdir(folder)]:
+        for path in [os.path.join(folder, name) for folder in folders for name in os.listdir(folder) if name.endswith(".md")]:
             text = read(path)
             for m in re.finditer(r"```json\n(.*?)```", text, re.S):
                 body = m.group(1)
@@ -2078,6 +2078,30 @@ class InstalledWrapper(Base):
             ops.AGENT = False
             editor.stop.set()
         self.assertEqual(code, 0)
+
+
+class GameStart(unittest.TestCase):
+    """game-start: the page and the two files that turn an empty Unity project into one an agent can work in."""
+
+    def test_game_start_names_this_release(self):
+        manual = os.path.join(PACKAGE, "Documentation~")
+        version = json.loads(read(os.path.join(PACKAGE, "package.json")))["version"]
+        pages = [os.path.join(manual, "Game-Start.md"), os.path.join(manual, "GameTemplate", "CLAUDE.md"),
+                 os.path.join(manual, "GameTemplate", "gitignore.txt")]
+        for page in pages:
+            self.assertTrue(os.path.isfile(page), page)
+            text = read(page)
+            self.assertNotRegex(text, r"(?i)[a-z]:[\\/]+Users\b", page + " holds a personal path")
+            # A release replaces every tag, so each has one of the two plain forms: #v1.2.3 and /v1.2.3/
+            tags = re.findall(r"v(\d+\.\d+\.\d+)", text)
+            plain = re.findall(r"#v(\d+\.\d+\.\d+)(?![\w.])|/v(\d+\.\d+\.\d+)/", text)
+            self.assertEqual(len(tags), len(plain), page + " has a tag a release would miss")
+            self.assertEqual({t for t in tags if t != version}, set(), page)
+        start = read(pages[0])
+        self.assertIn("?path=/Package#v" + version, start)
+        for name in ("Scripts~/dotasset.py", "Documentation~/SKILL.md"):
+            self.assertIn("/v%s/Package/%s" % (version, name), start)
+        self.assertLessEqual(len(read(pages[1]).splitlines()), 40)
 
 
 class ManualInPackage(Base):

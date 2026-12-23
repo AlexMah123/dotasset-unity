@@ -1,0 +1,36 @@
+# Copy to .gitignore at the project root. Commit Assets, Packages, ProjectSettings and dotasset.py.
+
+# Unity makes these again
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emory[Cc]aptures/
+/[Rr]ecordings/
+
+# Builds
+/[Bb]uild/
+/[Bb]uilds/
+*.apk
+*.aab
+*.unitypackage
+
+# Specs for DotAsset runs, a run keeps its own journal
+/Specs/
+
+# Test results
+/test-results*.xml
+/CodeCoverage/
+
+# Project files of code editors
+.vs/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.user
+
+# Crash reports
+sysinfo.txt
+crashlytics-build.properties

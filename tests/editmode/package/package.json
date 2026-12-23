@@ -3,5 +3,8 @@
     "version": "0.0.1",
     "displayName": "DotAsset EditMode tests",
     "description": "Installed by tests/editmode/run_editmode.py into a test project only, removed after the run.",
-    "unity": "2022.3"
+    "unity": "2022.3",
+    "dependencies": {
+        "com.unity.test-framework": "1.1.33"
+    }
 }

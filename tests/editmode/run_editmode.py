@@ -3,11 +3,15 @@
   python tests/editmode/run_editmode.py --project ../DotAssetTest-Medium
 
 Installs tests/editmode/package into the project as an embedded package, runs Unity headless with -runTests, prints
-one line per failed test and removes the package again. The project must list com.unity.test-framework and must not
-be open in an editor or a --serve host (dotasset.py --quit closes them). Exits 1 if a test failed or none ran.
+one line per failed test and removes the package again. The test package brings com.unity.test-framework along, so any
+project will do, packages-lock.json is put back afterwards. The project must not be open in an editor or a --serve
+host (dotasset.py --quit closes them). Exits 1 if a test failed or none ran.
+--filter "EditRunTests;ValueCodecTests.Name" runs only the tests whose full name contains one of the parts. Use it
+while working on a change, the whole suite proves it.
 """
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,19 +47,27 @@ def report(results):
     return total > 0 and failed == 0 and passed + skipped == total
 
 
+def test_filter(parts):
+    """Unity's -testFilter value: a regular expression over the full names. It takes a plain name for the whole one."""
+    return "(%s)" % "|".join(re.escape(p.strip()) for p in parts.split(";") if p.strip())
+
+
+def command(unity, project, results, unity_log, parts=None):
+    cmd = [unity, "-batchmode", "-nographics", "-projectPath", project, "-runTests", "-testPlatform", "EditMode",
+           "-assemblyNames", "DotAsset.Tests", "-testResults", results, "-logFile", unity_log]
+    return cmd + ["-testFilter", test_filter(parts)] if parts else cmd
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, help="test project path")
     parser.add_argument("--unity", help="Unity editor executable, found from the project's version by default")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds before Unity is stopped")
+    parser.add_argument("--filter", help="run only the tests whose full name contains one of these parts, split by ;")
     parser.add_argument("--keep", action="store_true", help="leave the test package installed after the run")
     args = parser.parse_args(argv)
     project = os.path.abspath(args.project)
 
-    with open(os.path.join(project, "Packages", "manifest.json"), encoding="utf-8") as f:
-        if '"com.unity.test-framework"' not in f.read():
-            print("error: %s does not list com.unity.test-framework in Packages/manifest.json" % project)
-            return 1
     if dotasset.project_locked(project):
         print("error: an editor or a --serve host holds %s, close it first (dotasset.py --project ... --quit)" % project)
         return 1
@@ -72,12 +84,15 @@ def main(argv=None):
         os.remove(results)
     # Batch Unity leaves the scenes the editor reopens empty, the next editor start would show an Untitled scene.
     saved = dotasset.read_scene_setup(project)
+    lock = os.path.join(project, "Packages", "packages-lock.json")
+    packages = None
+    if os.path.exists(lock):
+        with open(lock, "rb") as f:
+            packages = f.read()
     target = install(project)
     started = time.time()
     try:
-        cmd = [unity, "-batchmode", "-nographics", "-projectPath", project, "-runTests", "-testPlatform", "EditMode",
-               "-assemblyNames", "DotAsset.Tests", "-testResults", results, "-logFile", unity_log]
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **dotasset.hidden_console())
+        proc = subprocess.Popen(command(unity, project, results, unity_log, args.filter), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **dotasset.hidden_console())
         try:
             code = proc.wait(timeout=args.timeout)
         except subprocess.TimeoutExpired:
@@ -88,6 +103,9 @@ def main(argv=None):
         dotasset.restore_scene_setup(project, saved)
         if not args.keep:
             shutil.rmtree(target, ignore_errors=True)
+            if packages is not None:
+                with open(lock, "wb") as f:
+                    f.write(packages)
     print("Unity %s exited with %s after %.0fs" % (dotasset.project_unity_version(project), code, time.time() - started))
     if not os.path.exists(results):
         print("error: no test results, the tests did not compile or run. Log: " + unity_log)

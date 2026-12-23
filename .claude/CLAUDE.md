@@ -15,7 +15,7 @@ Package/                the UPM package (com.alexmah.dotasset), git URL ?path=/P
 Docs/                   Comparison.md, Development.md
 tests/                  python -m unittest discover -s tests (wrapper, naming and docs guards)
 tests/smoke/run_smoke.py         end-to-end in a real project, both routes
-tests/editmode/run_editmode.py   EditMode tests, in DotAssetTest-Medium
+tests/editmode/run_editmode.py   EditMode tests in any test project, --filter runs a part of them
 examples/  tools/gen_meta.py  tools/compile_check.py (every test project's compiler, .NET 4.8, Standard 2.1)
 tools/on_project.py     runs a command with a test project on this checkout's package
 .github/workflows/      CI runs the Python tests on every push and pull request

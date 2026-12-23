@@ -2268,6 +2268,31 @@ class OnProject(unittest.TestCase):
         self.assertEqual([os.path.realpath(p) for p in found], [self.project])
 
 
+class EditModeRunner(unittest.TestCase):
+    """The EditMode runner works in any project and can run a part of the tests while a change is being made."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("run_editmode", os.path.join(ROOT, "tests", "editmode", "run_editmode.py"))
+        self.runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.runner)
+
+    def test_a_filter_names_parts_of_test_names(self):
+        whole = self.runner.command("Unity.exe", "P", "r.xml", "u.log")
+        self.assertNotIn("-testFilter", whole)
+        part = self.runner.command("Unity.exe", "P", "r.xml", "u.log", "EditRunTests; PlanTests.ADryRun;")
+        self.assertEqual(part[:len(whole)], whole)
+        self.assertEqual(part[len(whole)], "-testFilter")
+        pattern = re.compile(part[len(whole) + 1])
+        self.assertTrue(pattern.search("DotAsset.Tests.EditRunTests.Any(1)"))
+        self.assertTrue(pattern.search("DotAsset.Tests.PlanTests.ADryRunLists"))
+        self.assertFalse(pattern.search("DotAsset.Tests.PlanTests.Other"))
+        self.assertFalse(pattern.search("DotAsset.Tests.PlanTestsXADryRun"))
+
+    def test_the_test_package_brings_the_test_framework(self):
+        with open(os.path.join(ROOT, "tests", "editmode", "package", "package.json"), encoding="utf-8") as f:
+            self.assertIn("com.unity.test-framework", json.load(f)["dependencies"])
+
+
 class SmokeLeakCheck(unittest.TestCase):
     """The smoke test's check that a run wrote nothing outside its own folder."""
 

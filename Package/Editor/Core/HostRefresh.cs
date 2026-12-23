@@ -164,12 +164,29 @@ namespace DotAsset
         // Files of the project that hold unsaved changes in memory: main and sub-assets, import settings, project settings.
         static List<string> DirtyFiles()
         {
-            return Resources.FindObjectsOfTypeAll<Object>()
-                .Where(o => EditorUtility.IsDirty(o) && EditorUtility.IsPersistent(o))
-                .Select(AssetDatabase.GetAssetPath)
-                .Where(p => p.StartsWith("Assets/", StringComparison.Ordinal) || p.StartsWith("Packages/", StringComparison.Ordinal)
-                    || p.StartsWith("ProjectSettings/", StringComparison.Ordinal))
-                .Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList();
+            var files = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (Object o in Resources.FindObjectsOfTypeAll<Object>())
+            {
+                if (EditorUtility.IsDirty(o) && EditorUtility.IsPersistent(o))
+                {
+                    string path = AssetDatabase.GetAssetPath(o);
+                    if (path.StartsWith("ProjectSettings/", StringComparison.Ordinal)
+                        || ((path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal)) && CanBeSaved(o, path)))
+                    {
+                        files.Add(path);
+                    }
+                }
+            }
+            return files.ToList();
+        }
+
+        // URP's shader graphs stay marked dirty after their import. Import results are never saved back to the file, and a
+        // read-only package takes no save either, so neither holds a user's work. The VFX Graph window does edit a .vfx
+        // in memory, and import settings are the user's.
+        static bool CanBeSaved(Object o, string path)
+        {
+            bool importResult = !(o is AssetImporter) && AssetScan.IsImportedText(path) && !path.EndsWith(".vfx", StringComparison.OrdinalIgnoreCase);
+            return !importResult && ReadOnly.Reason(path) == null;
         }
 
         // Unity keeps a hash of each file and .meta as it last imported or saved them. Comparing contents also finds a

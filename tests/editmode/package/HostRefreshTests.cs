@@ -208,6 +208,20 @@ namespace DotAsset.Tests
             StringAssert.Contains(Red + " has unsaved changes in the editor, which an import could read over", Lines(result));
         }
 
+        // As URP's shader graphs are after their import: a dirty mark on what an importer built is nobody's work.
+        [Test]
+        public void ADirtyMarkOnAnImportResultIsNotUnsavedWork()
+        {
+            string uxml = Folder + "/Built.uxml";
+            File.WriteAllText(Absolute(uxml), "<ui:UXML xmlns:ui=\"UnityEngine.UIElements\"><ui:Label text=\"a\" /></ui:UXML>");
+            AssetDatabase.ImportAsset(uxml);
+            EditorUtility.SetDirty(AssetDatabase.LoadMainAssetAtPath(uxml));
+            string reason;
+            Assert.AreEqual(HostRefresh.Held.Nothing, HostRefresh.Look(false, out reason), reason);
+            EditorUtility.SetDirty(AssetImporter.GetAtPath(uxml));
+            Assert.AreEqual(HostRefresh.Held.Unproven, HostRefresh.Look(false, out reason), "unsaved import settings are");
+        }
+
         [Test]
         public void ASavedAssetIsNoLongerInTheWay()
         {

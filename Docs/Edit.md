@@ -210,6 +210,8 @@ A material inside a model (`.fbx`) is refused, it is rebuilt on every import. Ex
 
 The dry run's plan lists each value it would change, before and after: `Texture.<key>` for texture keys, `Texture.Platforms.<platform>` for a platform block, the serialized path for `Properties`. An asset that already has every value is left alone, not reimported or journaled. The journal keeps only the `.meta` (the source file is never written), so `UndoRun` puts the old settings back and reimports.
 
+A prefab references a sprite of a sheet by its id, and in a raw `m_SpriteSheet.m_Sprites` list the id stays with the position, not the name. A list that would give a sprite another one's id fails the target. To add a frame later, write the whole list and give `m_InternalID` and `m_SpriteID` for every sprite: the old values as `ImporterExport -full` lists them, and new, unused ones for the new frame.
+
 ## EditAnimatorController
 
 ```json

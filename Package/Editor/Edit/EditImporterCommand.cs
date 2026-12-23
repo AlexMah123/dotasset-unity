@@ -158,9 +158,18 @@ namespace DotAsset
                 if (errors.Count == 0 && props != null)
                 {
                     var wc = new WriteContext { Changes = changes };
+                    List<KeyValuePair<string, long>> sprites = Sprites(importer);
                     if (!PropertyIO.Write(importer, props, null, wc))
                     {
                         errors.AddRange(wc.Errors);
+                    }
+                    else
+                    {
+                        string taken = TakenSpriteId(sprites, Sprites(importer));
+                        if (taken != null)
+                        {
+                            errors.Add(taken);
+                        }
                     }
                 }
                 if (errors.Count > 0 || ctx.TargetFailed())
@@ -196,6 +205,59 @@ namespace DotAsset
                 ctx.Log.Info("reimported " + path);
                 return true;
             }
+        }
+
+        // Name and id of each sprite in a sheet, in list order. Empty for any other importer.
+        static List<KeyValuePair<string, long>> Sprites(AssetImporter importer)
+        {
+            var list = new List<KeyValuePair<string, long>>();
+            SerializedProperty sprites = new SerializedObject(importer).FindProperty("m_SpriteSheet.m_Sprites");
+            for (int i = 0; sprites != null && i < sprites.arraySize; i++)
+            {
+                SerializedProperty sprite = sprites.GetArrayElementAtIndex(i);
+                list.Add(new KeyValuePair<string, long>(sprite.FindPropertyRelative("m_Name").stringValue,
+                    sprite.FindPropertyRelative("m_InternalID").longValue));
+            }
+            return list;
+        }
+
+        // Prefabs reference a sprite by its id, which in a raw list stays with the position, not with the name.
+        // Says why the new list would show another frame somewhere, or null. A first slicing has nothing to lose.
+        static string TakenSpriteId(List<KeyValuePair<string, long>> before, List<KeyValuePair<string, long>> after)
+        {
+            if (before.Count == 0 || before.SequenceEqual(after))
+            {
+                return null;
+            }
+            // A name the sheet already had keeps its id.
+            foreach (var sprite in after)
+            {
+                if (before.Any(b => b.Key == sprite.Key && b.Value != 0) && !before.Contains(sprite))
+                {
+                    string owner = before.FirstOrDefault(b => b.Value == sprite.Value).Key;
+                    return TakesOver(sprite.Key, owner);
+                }
+            }
+            // A new name may take the id of a sprite that is gone (a rename), not of one still in the list.
+            var shared = after.Where(s => s.Value != 0).GroupBy(s => s.Value).FirstOrDefault(g => g.Count() > 1);
+            if (shared != null)
+            {
+                var owner = shared.FirstOrDefault(s => before.Contains(s));
+                if (owner.Key == null)
+                {
+                    owner = shared.First();
+                }
+                var names = shared.Select(s => s.Key).ToList();
+                names.Remove(owner.Key);
+                return TakesOver(names[0], owner.Key);
+            }
+            return null;
+        }
+
+        static string TakesOver(string sprite, string owner)
+        {
+            return "sprite '" + sprite + "' would " + (owner != null ? "take over the id of '" + owner + "'" : "get another id")
+                + ", prefabs that use it would show another frame. Give m_InternalID and m_SpriteID for every sprite, ImporterExport -full lists them";
         }
 
         // The summary ImporterExport prints, its Platforms replaced by the named platforms' settings, overridden or not.

@@ -665,7 +665,9 @@ namespace DotAsset.Tests
             }
             foreach (string args in new[] { "", "-apply" })
             {
-                RunResult r = Ok("ResaveAsset", args, Folder);
+                // Not Ok: Unity logs errors of its own about the missing type.
+                RunResult r = Run("ResaveAsset", args, Folder);
+                Assert.AreEqual(0, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
                 foreach (string file in files)
                 {
                     Assert.IsTrue(r.Lines.Any(l => l.StartsWith("W " + file + " holds [SerializeReference] data of type " + Gone + ",")), file + "\n" + string.Join("\n", r.Lines.ToArray()));

@@ -72,7 +72,10 @@ namespace DotAsset.Tests
         protected static RunResult Ok(string run, string args, params string[] assets)
         {
             RunResult r = Run(run, args, assets);
-            Assert.AreEqual(0, r.ExitCode, run + " " + args + "\n" + string.Join("\n", r.Lines.ToArray()));
+            string lines = run + " " + args + "\n" + string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(0, r.ExitCode, lines);
+            // Run mutes the Console, so an error Unity logs during a run that succeeds is only seen here.
+            Assert.AreEqual(0, r.Errors, "errors in a run that succeeded: " + lines);
             return r;
         }
 

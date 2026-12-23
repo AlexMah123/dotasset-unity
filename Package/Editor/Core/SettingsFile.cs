@@ -37,10 +37,22 @@ namespace DotAsset
             return live != null && EditorUtility.IsDirty(live);
         }
 
-        // A copy read from the file. Hand it to Drop when done.
+        // A copy read from the file. Hand it to Drop when done. Unity reads it from a second file: it can still have the
+        // settings file open as it was before a replacement, by an undo or another program, and then logs assertions.
         public static Object Load(string path)
         {
-            Object[] loaded = InternalEditorUtility.LoadSerializedFileAndForget(path) ?? new Object[0];
+            string tmp = FileUtil.GetUniqueTempPathInProject() + ".asset";
+            string abs = DotAssetPaths.Absolute(tmp);
+            File.WriteAllBytes(abs, File.ReadAllBytes(DotAssetPaths.Absolute(path)));
+            Object[] loaded = InternalEditorUtility.LoadSerializedFileAndForget(tmp) ?? new Object[0];
+            try
+            {
+                File.Delete(abs);
+            }
+            catch (IOException)
+            {
+                // Held for a moment, by a virus scanner. Unity clears Temp when it closes.
+            }
             if (loaded.Length == 1 && loaded[0] != null)
             {
                 return loaded[0];

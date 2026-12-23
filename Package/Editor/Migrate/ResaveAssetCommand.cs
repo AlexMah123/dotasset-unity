@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 
 namespace DotAsset
 {
-    // Rewrites assets through the current serializer: after [FormerlySerializedAs] on a renamed field, after a
+    // Rewrites assets through the current serializer: after a
     // package upgrade, or to normalize YAML before a diff. Pick assets by AssetList, by -dependson (every asset
     // under -scandir that directly uses that asset, e.g. a script), and by -type. Prefab overrides under the old name of
     // a renamed field stay as they are, the files that hold one are named.
@@ -20,7 +20,7 @@ namespace DotAsset
     {
         public override string Summary
         {
-            get { return "Force-reserializes assets, e.g. every asset using a script after a field rename"; }
+            get { return "Force-reserializes assets, e.g. every asset using a script after a Unity upgrade"; }
         }
 
         public override IEnumerable<string> Arguments

@@ -9,7 +9,7 @@ Asset-level moves and project-wide reference changes, the repairs after a rename
 | `MoveAsset` | moves or renames assets and folders, GUIDs kept, path strings in code flagged |
 | `DuplicateAsset` | copies an asset or folder with new GUIDs |
 | `DeleteAsset` | deletes only what no asset under `-scandir` and no project setting, Build Settings scene, Addressables entry or AssetBundle references (`-force` overrides), to the trash by default |
-| `ResaveAsset` | reserializes assets: after `[FormerlySerializedAs]`, after an upgrade, before a diff |
+| `ResaveAsset` | reserializes assets: after an upgrade, before a diff. After a field rename use `RenameField` |
 | `RemapReference` | repoints every reference from one asset to another, prefab instances included |
 | `RemapScript` | repoints components and ScriptableObjects from one script GUID to another script |
 | `RenameField` | renames a serialized field of a script and the scripts that inherit it, in assets and prefab overrides, values kept |

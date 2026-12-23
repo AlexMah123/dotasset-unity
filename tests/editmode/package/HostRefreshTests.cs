@@ -14,6 +14,8 @@ namespace DotAsset.Tests
     // The refresh before a queued task: files other programs wrote are seen, unsaved work is never read over.
     public sealed class HostRefreshTests : RunFixture
     {
+        // What imports the file, on the wrapper's route and on the Unity CLI's.
+        const string ImportHint = "Rerun dotasset.py with --refresh always, or run unity recompile before unity command dotasset run";
         Scene open;
 
         [TearDown]
@@ -182,7 +184,7 @@ namespace DotAsset.Tests
             var texture = new Texture2D(4, 4);
             File.WriteAllBytes(Absolute(png), texture.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(texture);
-            StringAssert.Contains("E no asset at " + png + ", the file is on disk but Unity has not imported it. Rerun with --refresh always",
+            StringAssert.Contains("E no asset at " + png + ", the file is on disk but Unity has not imported it. " + ImportHint,
                 Lines(Next("ImporterExport", "", png, "never")));
             // A wrong path, and a file Unity never imports, get no advice that cannot help.
             File.WriteAllText(Absolute(Folder + "/Backup.mat~"), "x");
@@ -214,9 +216,9 @@ namespace DotAsset.Tests
                 string error;
                 Assert.IsNull(TypeResolver.Find("Game.NotImportedYet", null, out error));
                 Assert.AreEqual("type 'Game.NotImportedYet' not found, " + script
-                    + " is on disk but Unity has not imported it. Rerun with --refresh always", error);
+                    + " is on disk but Unity has not imported it. " + ImportHint, error);
                 Assert.IsNull(TypeResolver.Find(script, null, out error));
-                StringAssert.Contains("Rerun with --refresh always", error);
+                StringAssert.Contains(ImportHint, error);
                 Assert.IsNull(TypeResolver.Find("NoSuchType", null, out error));
                 Assert.AreEqual("type 'NoSuchType' not found", error);
             }

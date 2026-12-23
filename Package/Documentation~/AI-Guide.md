@@ -111,7 +111,7 @@ Files another program wrote (a new script, a copied PNG) are seen by the next `d
 
 That refresh never reads over unsaved work, so it is left out while an asset or Prefab Mode holds unsaved changes, or a scene open in the editor was changed on disk. The run then goes on with a warning that names the file, and new files stay unseen until the changes are saved or discarded. When the file of that asset, prefab or scene was itself changed on disk, a run that could write is refused with exit 2. For a scene, `--open-scene <scene>` loads the disk version.
 
-While the scripts do not compile, Unity keeps the last good build. Every run then warns `the scripts do not compile, this run used the last good build: <first error> (and N more)`: fix that error first, a new type or field is not there yet. An error `no asset at <path>, the file is on disk but Unity has not imported it` is no wrong path, rerun with `--refresh always`.
+While the scripts do not compile, Unity keeps the last good build. Every run then warns `the scripts do not compile, this run used the last good build: <first error> (and N more)`: fix that error first, a new type or field is not there yet. An error `no asset at <path>, the file is on disk but Unity has not imported it` is no wrong path: rerun `dotasset.py` with `--refresh always`, or run `unity recompile` before `unity command dotasset run`.
 
 Ctrl+C withdraws a task the editor has not taken, and stops a headless Unity.
 
@@ -165,6 +165,8 @@ unity command dotasset run --name PrefabExport --assets "Assets/Prefabs/Player.p
 | `assets` | the entry assets, comma-separated as the AssetList |
 | `confirm` | `true` adds `-apply` to an Edit or Migrate run, which without it only plans. `-apply` in `args` writes the same way, so a dry run leaves both out. Other runs ignore it: Import runs write either way, Export and Audit runs never write |
 | `timeout` | whole seconds the CLI waits, default 1800 (`--timeout 1.5` is refused, exit 2). A run that outlasts it still finishes and writes, so read its log before you rerun it |
+
+Unlike `dotasset.py`, this route imports nothing before a run and has no `--refresh`. After another program wrote a file (a script, a PNG), run `unity recompile` first.
 
 A run that exits 0 or 3 (an audit with issues) returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command with `exit <code>, <summary>` and the run's lines as the message. The CLI's exit codes are its own, not DotAsset's, so read the message. After a failed or timed-out run that could write, read the run's log before you run it again. Exit codes, `job batch`, MCP marking and what has no CLI form: [`dotasset run` through the CLI](Unity-CLI-and-MCP.md#dotasset-run-through-the-cli).
 

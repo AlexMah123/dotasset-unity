@@ -145,7 +145,7 @@ namespace DotAsset
             return extensions.Any(e => string.Equals(e, ext, StringComparison.OrdinalIgnoreCase));
         }
 
-        const string RefreshHint = "Unity has not imported it. Rerun with --refresh always";
+        const string RefreshHint = "Unity has not imported it. Rerun dotasset.py with --refresh always, or run unity recompile before unity command dotasset run";
 
         // The error for a path Unity has no asset at, with the reason when the file is there.
         public static string Missing(string path)

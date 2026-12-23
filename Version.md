@@ -6,16 +6,18 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
-### 0.15.0
+### 0.15.0 (breaking)
 
-What a small game built with DotAsset, then renamed, moved and cleaned up, showed: runs that lost data without a word, and audits that missed what was broken. Each fix came with a test that failed on the code before it. Several runs now refuse what they used to accept.
+What a small game built with DotAsset, then renamed, moved and cleaned up, showed: runs that lost data without a word, and audits that missed what was broken. Each fix came with a test that failed on the code before it. Several runs now refuse what they used to accept, and one key of an export changed its type.
 
+- Breaking: `AssetExport` writes `LocalId`, the ID of an object inside its file, as text, as `AuditMissingReference` does. It can have 19 digits, and a JSON reader that knows only doubles, such as JavaScript, rounds a number of that size. `FormatVersion` is 2
 - `UndoRun` refuses, in the dry run too, when it would delete an asset that others use by now, or bring back a reference to an asset deleted since, and names each one. New `-force` goes on with warnings. Before, both happened with exit 0. A journal of 0.14.0 or older does not say which references were broken before its run, so undoing a repair of that time can need `-force`
 - `AuditMissingReference` R7 finds a UnityEvent call, such as a button's `On Click`, to a method its target does not have. Unity skips such a call without a message
 - `AuditMissingReference -deep` R6 finds a curve of an animation clip whose object is gone, after a rename under an Animator
 - `AuditMissingReference` R2 also finds a script reference that is empty (`m_Script: {fileID: 0}`) on an object Unity cannot load
 - `RemoveMissingScripts` also removes sub-objects with a missing script from `.asset` files, on Unity 6. So a run over a folder can change more files than before: read its plan
 - `unity command dotasset run` takes `--owner`, the counterpart of the wrapper's `--caller`: `UndoRun -run=last` then takes back your own run
+- Fixed: `EditPrefab`, `EditScene` and `EditAsset` save a change of only the class of a `[SerializeReference]` value (`$type`), and one set where there was none, also in lists and structs. In 0.13.4 and 0.14.0 the run said "the values are already there, not saved" and exited 0 when no field differed
 - Fixed: a scene open in a `--serve` host, or in the editor when the run comes through the Unity CLI, whose file another program changed, is no longer saved over that change. The target fails, `--open-scene` loads the disk version. Exports and audits of it warn that they show the open copy
 - Fixed: `RenameField`, `RemapScript` and `RenameSerializeReferenceType` refuse a scene that is open in a `--serve` host, as they did in an open editor. Before, the next `EditScene` wrote the old field back and the values were lost
 - Fixed: `RenameField` also renames overrides of array elements (`hp.Array.data[0]`) and those Unity wrapped over two lines. Before, prefab variants and scenes lost these values. An override that is already there under the new name keeps its value. An auto-property goes by the name Unity saves (`<Name>k__BackingField`), and scripts that hold the old name as a string are named
@@ -26,6 +28,8 @@ What a small game built with DotAsset, then renamed, moved and cleaned up, showe
 - Fixed: a font that drew text no longer keeps a `--serve` host from importing new files
 - Docs: [Game-Start](Package/Documentation~/Game-Start.md) takes an empty folder to a Unity project an agent can work in, with a template for the project's `CLAUDE.md`
 - Docs: [Own-Runs](Package/Documentation~/Own-Runs.md) shows how to write a run of your own, and lists the few C# names that will stay stable from 1.0.0 on
+- What 1.0.0 will promise is written down in `tests/frozen`: names, spec keys, JSON formats, value forms, undo journals and those C# names. A change to one fails a test
+- Tests: 165 unit tests, 705 EditMode tests
 
 ### 0.14.0 (breaking)
 

@@ -26,7 +26,7 @@ A Unity project that agents work in without a Unity window. Run every command fr
 
 ## Versions
 
-- DotAsset is pinned in `Packages/manifest.json`: `https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.14.0`
+- DotAsset is pinned in `Packages/manifest.json`: `https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.15.0`
 - To upgrade: change the tag, run `python dotasset.py --list`, then copy `Scripts~/dotasset.py` to the project root and
   `Documentation~/SKILL.md` to `.claude/skills/dotasset/` from `Library/PackageCache/com.alexmah.dotasset@*/`.
 - Do not change the Unity version, link Unity Cloud or sign in without asking the owner.

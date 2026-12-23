@@ -37,15 +37,15 @@ https://github.com/AlexMah123/dotasset-unity.git?path=/Package
 Without a Unity window, add it to `dependencies` in `Packages/manifest.json` instead:
 
 ```json
-"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.14.0"
+"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.15.0"
 ```
 
-`#v0.14.0` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
+`#v0.15.0` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
 
 **2. Get the wrapper.** In `Window > DotAsset`, click **Copy dotasset.py**. It puts one Python file without dependencies at the project root. Without a window, download the same file (in PowerShell write `curl.exe`):
 
 ```bash
-curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.14.0/Package/Scripts~/dotasset.py
+curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.0/Package/Scripts~/dotasset.py
 ```
 
 Copy it again after every upgrade. An old copy prints a warning. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
@@ -85,7 +85,7 @@ python dotasset.py EditPrefab --args "-spec=edit.json -apply"   # write
 The dry run prints (trimmed):
 
 ```
-DotAsset 0.14.0, Unity 6000.3.27f1, batchmode
+DotAsset 0.15.0, Unity 6000.3.27f1, batchmode
 dry run, nothing is written. Add -apply to write.
 set m_Mass on Rigidbody on 'Crate'
 Assets/Demo/Crate.prefab: 1 op(s) would apply
@@ -140,7 +140,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 
 ## Use it with an AI agent
 
-- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.14.0/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
+- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.0/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
 - **Command line.** Add `--agent` for short output: the line `exit <code> <summary>`, errors, outputs and planned changes. A line with the task ID can come first.
 - **MCP**, on every supported Unity version, editor open or closed:
 
@@ -204,7 +204,7 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
 - `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.
 
-**Known problem in 0.14.0:**
+**Known problem in 0.15.0:**
 
 - On a URP Lit material, Unity overwrites `_Color` with `_BaseColor` when it saves. `EditMaterial` and `CreateAsset` warn about it, a dry run does not. Set `_BaseColor`.
 

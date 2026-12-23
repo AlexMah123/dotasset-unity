@@ -7,6 +7,7 @@ namespace DotAsset.Tests
     public class RunTestRefHolder : ScriptableObject
     {
         [SerializeReference] public RunTestRefBase item;
+        [SerializeReference] public RunTestEffect effect;
     }
 
     [Serializable]

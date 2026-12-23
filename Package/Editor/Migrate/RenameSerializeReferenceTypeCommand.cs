@@ -5,9 +5,10 @@ using UnityEditor;
 
 namespace DotAsset
 {
-    // Points [SerializeReference] data saved under one type at another, by rewriting type: {class, ns, asm} in the
-    // YAML. The fix after a class behind a [SerializeReference] field was renamed or moved to another namespace or
-    // assembly: Unity reads such data as null until the entry names a compiled type. AuditMissingReference R5 lists them.
+    // Points [SerializeReference] data saved under one type at another, by rewriting the type name in the YAML: in
+    // type: {class, ns, asm}, in the overrides of prefab variants and instances, and in the arguments of generic types.
+    // The fix after a class behind a [SerializeReference] field was renamed or moved to another namespace or assembly:
+    // Unity reads such data as null until the entry names a compiled type. AuditMissingReference R5 lists them.
     // Needs Asset Serialization Mode = Force Text. Field data is kept as long as the new class has the same fields.
     // Usage: dotasset.py RenameSerializeReferenceType --args '-from="Assembly-CSharp Game.OldEffect" -to=Game.Effects.Burn -apply'
     // Docs/Migrate.md
@@ -67,19 +68,16 @@ namespace DotAsset
                 ctx.Log.Warn(ManagedTypes.Name(fromAsm ?? toAsm, fromNs, fromCls) + " still compiles, its data moves to " + to.FullName + " anyway");
             }
 
-            Regex pattern = Pattern(fromAsm, fromNs, fromCls);
-            string replacement = ManagedTypes.YamlEntry(toAsm, toNs, toCls);
             string toName = ManagedTypes.Name(toAsm, toNs, toCls);
 
             var files = AssetScan.All(AssetScan.Roots(ctx.Args), p => AssetScan.HasExtension(p, AssetScan.YamlExtensions));
-            string prefilter = "class: " + fromCls + ",";
             int changedFiles, changedRefs;
             YamlRewrite.Files(ctx, files, true,
                 (string text, out int hits, out string conflict) =>
                 {
                     conflict = null;
-                    hits = text.IndexOf(prefilter, StringComparison.Ordinal) < 0 ? 0 : pattern.Matches(text).Count;
-                    return hits == 0 ? text : pattern.Replace(text, replacement);
+                    hits = 0;
+                    return text.IndexOf(fromCls, StringComparison.Ordinal) < 0 ? text : Rewrite(text, fromAsm, fromNs, fromCls, toAsm, toNs, toCls, out hits);
                 },
                 hits => (ctx.DryRun ? "would repoint " : "repointed ") + hits + " [SerializeReference] entr" + (hits == 1 ? "y" : "ies"),
                 hits => hits + " entr" + (hits == 1 ? "y" : "ies") + " to " + toName,
@@ -88,11 +86,48 @@ namespace DotAsset
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 
-        // type: {class: <class>, ns: <namespace>, asm: <assembly>}, any assembly when it is left out.
-        internal static Regex Pattern(string fromAsm, string fromNs, string fromCls)
+        // The text with the type renamed in each [SerializeReference] entry and each override that names it, as the type
+        // of the data or inside a generic argument. fromAsm null matches any assembly. hits counts entries and overrides.
+        internal static string Rewrite(string text, string fromAsm, string fromNs, string fromCls, string toAsm, string toNs, string toCls, out int hits)
         {
-            return new Regex(@"type: \{class: " + Regex.Escape(fromCls) + ", ns: " + Regex.Escape(fromNs) + ", asm: "
-                + (fromAsm != null ? Regex.Escape(fromAsm) : "[^,}]*") + @"\}");
+            int count = 0;
+            string asm = fromAsm != null ? Regex.Escape(fromAsm) : @"[^\],\r\n]+";
+            string type = Regex.Escape(ManagedTypes.Name(string.Empty, fromNs, fromCls));
+            string toType = ManagedTypes.Name(string.Empty, toNs, toCls);
+            // [My.Game.Old, Game] or [My.Game.Old[], Game]
+            var argument = new Regex(@"\[" + type + @"(?<array>(?:\[\])*),(?<gap>\s+)" + asm + @"\]");
+            var whole = new Regex(@"\A" + asm + @"\s+" + type + @"\z");
+            Func<string, string> arguments = name => argument.Replace(name, a => "[" + toType + a.Groups["array"].Value + "," + a.Groups["gap"].Value + toAsm + "]");
+            Func<Match, Group, string, string> put = (m, part, name) =>
+            {
+                if (name == part.Value)
+                {
+                    return m.Value;
+                }
+                count++;
+                int at = part.Index - m.Index;
+                return m.Value.Substring(0, at) + name + m.Value.Substring(at + part.Length);
+            };
+            text = ManagedTypes.Entry.Replace(text, m =>
+            {
+                Group cls = m.Groups["cls"];
+                if (cls.Value == fromCls && m.Groups["ns"].Value == fromNs && (fromAsm == null || m.Groups["asm"].Value == fromAsm))
+                {
+                    count++;
+                    return m.Groups["in"].Value + ManagedTypes.YamlEntry(toAsm, toNs, toCls);
+                }
+                return put(m, cls, arguments(cls.Value));
+            });
+            if (text.IndexOf("managedReferences[", StringComparison.Ordinal) >= 0)
+            {
+                text = ManagedTypes.Override.Replace(text, m =>
+                {
+                    Group name = m.Groups["type"];
+                    return put(m, name, whole.IsMatch(name.Value) ? ManagedTypes.Name(toAsm, toNs, toCls) : arguments(name.Value));
+                });
+            }
+            hits = count;
+            return text;
         }
     }
 }

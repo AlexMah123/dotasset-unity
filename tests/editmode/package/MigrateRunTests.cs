@@ -416,5 +416,304 @@ namespace DotAsset.Tests
             Assert.IsNotNull(item, "the data did not come back as RunTestRefItem");
             Assert.AreEqual(7, item.x);
         }
+
+        const string RefsAssembly = "DotAsset.Tests.Runtime";
+        const string Gone = RefsAssembly + " DotAsset.Tests.RunTestGone";
+
+        // Data of every shape, numbered from seed so each value names the asset it belongs to. The texts read like the
+        // type the tests rename and must survive as they are.
+        static void Fill(RunTestRefs refs, int seed)
+        {
+            refs.note = Gone;
+            refs.item = new RunTestFreeze { x = seed, label = Gone };
+            refs.items = new System.Collections.Generic.List<RunTestEffect>
+            {
+                new RunTestFreezeLong { x = seed + 1 },
+                new RunTestOuter.Inner { x = seed + 2 },
+                null,
+                new RunTestGlobalEffect { x = seed + 3 },
+                new RunTestBox<RunTestPayload> { x = seed + 4, held = new RunTestPayload { amount = seed + 5 } },
+                new RunTestBox<RunTestBox<RunTestPayload>> { held = new RunTestBox<RunTestPayload> { held = new RunTestPayload { amount = seed + 6 } } },
+                new RunTestPair<RunTestPayload, RunTestFreeze> { first = new RunTestPayload { amount = seed + 7 }, second = new RunTestFreeze { x = seed + 8 } },
+                new RunTestBox<RunTestPayload[]> { held = new[] { new RunTestPayload { amount = seed + 9 } } },
+                new RunTestBox<System.Collections.Generic.List<RunTestPayload>> { held = new System.Collections.Generic.List<RunTestPayload> { new RunTestPayload { amount = seed + 10 } } },
+                new RunTestBox<RunTestOuter.Inner> { held = new RunTestOuter.Inner { x = seed + 11 } },
+            };
+        }
+
+        static GameObject Instance(string prefab, UnityEngine.SceneManagement.Scene scene, Transform parent, System.Action<RunTestRefs> set)
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(prefab);
+            var go = (GameObject)(scene.IsValid() ? PrefabUtility.InstantiatePrefab(asset, scene) : PrefabUtility.InstantiatePrefab(asset, parent));
+            var refs = go.GetComponent<RunTestRefs>();
+            set(refs);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(refs);
+            return go;
+        }
+
+        // A variant that overrides the base's data, and has a child with data of its own when child is given.
+        static string Variant(string name, string prefab, System.Action<RunTestRefs> set, System.Action<RunTestRefs> child = null)
+        {
+            string path = Folder + "/" + name + ".prefab";
+            GameObject go = Instance(prefab, default(UnityEngine.SceneManagement.Scene), null, set);
+            if (child != null)
+            {
+                var added = new GameObject("Added");
+                added.transform.SetParent(go.transform);
+                child(added.AddComponent<RunTestRefs>());
+            }
+            PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+            return path;
+        }
+
+        static string SceneWith(string name, System.Action<UnityEngine.SceneManagement.Scene> build)
+        {
+            string path = Folder + "/" + name + ".unity";
+            Assert.IsTrue(AssetDatabase.CopyAsset(Scene, path));
+            InScene(path, scene =>
+            {
+                build(scene);
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            });
+            return path;
+        }
+
+        static void InScene(string path, System.Action<UnityEngine.SceneManagement.Scene> work)
+        {
+            var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try
+            {
+                work(scene);
+            }
+            finally
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+
+        static void Own(UnityEngine.SceneManagement.Scene scene, System.Action<RunTestRefs> set)
+        {
+            var go = new GameObject("Own");
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, scene);
+            set(go.AddComponent<RunTestRefs>());
+        }
+
+        static string EffectAsset(string name, RunTestEffect effect)
+        {
+            string path = Folder + "/" + name + ".asset";
+            var holder = ScriptableObject.CreateInstance<RunTestRefHolder>();
+            holder.effect = effect;
+            AssetDatabase.CreateAsset(holder, path);
+            return path;
+        }
+
+        // Every value the asset holds as Unity loads it, managed references with their type and fields included.
+        static string Values(string path)
+        {
+            System.Func<System.Collections.Generic.IEnumerable<Object>, string> json = all => string.Join("\n", all.Select(o => JsonUtility.ToJson(o)).ToArray());
+            if (path.EndsWith(".unity"))
+            {
+                string found = null;
+                InScene(path, scene => found = json(scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<RunTestRefs>(true)).Cast<Object>()));
+                return found;
+            }
+            return json(AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o is RunTestRefs || o is RunTestRefHolder).OrderBy(o => o.name));
+        }
+
+        // Renames the class in the type names a file holds, as a rename in C# leaves it. Not in the texts of Fill.
+        static void Break(string path, string cls, string gone)
+        {
+            string text = Text(path);
+            string broken = System.Text.RegularExpressions.Regex.Replace(text, System.Text.RegularExpressions.Regex.Escape(cls) + "(?![A-Za-z])", gone);
+            Assert.AreNotEqual(text, broken, path + " does not hold " + cls);
+            File.WriteAllText(DotAssetPaths.Absolute(path), broken);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+        }
+
+        static string[] MissingTypes(JObject report)
+        {
+            return (report["MissingTypes"] ?? new JArray()).Select(g => (string)g["Type"]).ToArray();
+        }
+
+        [TestCase("RunTestFreeze", "RunTestGone", "DotAsset.Tests.")]
+        [TestCase("RunTestOuter/Inner", "RunTestOuter/Gone", "DotAsset.Tests.")]
+        [TestCase("RunTestGlobalEffect", "RunTestGone", "")]
+        [TestCase("RunTestPayload", "RunTestGone", "DotAsset.Tests.")]
+        public void RenameSerializeReferenceTypeReachesVariantsAndScenes(string cls, string gone, string ns)
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string own = Prefab<RunTestRefs>("Own", r => Fill(r, 100));
+            string plain = Prefab<RunTestRefs>("Plain", r => r.item = new RunTestBurn { x = 1 });
+            // Sorted before the prefab it is a variant of, so it is rewritten and imported first.
+            string variant = Variant("AVariant", plain, r => Fill(r, 200), r => Fill(r, 300));
+            string nest = Folder + "/Nest.prefab";
+            var root = new GameObject("Nest");
+            Instance(plain, default(UnityEngine.SceneManagement.Scene), root.transform, r => Fill(r, 400));
+            Instance(plain, default(UnityEngine.SceneManagement.Scene), root.transform, r => r.note = "as it is");
+            PrefabUtility.SaveAsPrefabAsset(root, nest);
+            Object.DestroyImmediate(root);
+            string scene = SceneWith("Refs", s =>
+            {
+                Instance(plain, s, null, r => Fill(r, 500));
+                Own(s, r => Fill(r, 600));
+            });
+            // Overrides a text inside the managed reference of its base. The file names no type, only the text does.
+            string text = Variant("Text", own, r => r.item.label = "DotAsset.Tests.Runtime " + ns + gone);
+            string[] files = { own, variant, nest, scene };
+            string[] all = { own, variant, nest, scene, plain, text };
+            string[] texts = all.Select(Text).ToArray();
+            string[] values = all.Select(Values).ToArray();
+            string[] flat = values.Select(v => v.Replace("\n", " ")).ToArray();
+            StringAssert.Contains("\"x\":500", flat[3], "the values do not show the managed references");
+            Report("AuditMissingReference", 0, "", Folder);
+
+            foreach (string file in files)
+            {
+                Break(file, cls, gone);
+                Assert.AreNotEqual(values[System.Array.IndexOf(all, file)], Values(file), file + " still loads its data");
+            }
+            string old = RefsAssembly + " " + ns + gone;
+            JObject report = Report("AuditMissingReference", 3, "", Folder);
+            foreach (string file in files)
+            {
+                Assert.IsTrue(HasIssue(report, "R5", file), file + "\n" + report);
+            }
+            Assert.AreEqual(files.Length, ((JArray)report["Issues"]).Count, "one issue for each file with the type\n" + report);
+            Assert.AreEqual(new[] { old }, MissingTypes(report));
+
+            string args = "-from=\"" + old + "\" -to=\"" + RefsAssembly + " " + ns + cls + "\" -scandir=" + Folder;
+            string[] broken = files.Select(Text).ToArray();
+            RunResult dry = Ok("RenameSerializeReferenceType", args);
+            Assert.AreEqual(files.OrderBy(f => f), dry.Plan.Select(p => (string)p["Path"]).OrderBy(f => f));
+            Assert.AreEqual(broken, files.Select(Text).ToArray(), "the dry run wrote");
+            Ok("RenameSerializeReferenceType", args + " -apply");
+            for (int i = 0; i < all.Length; i++)
+            {
+                Assert.AreEqual(texts[i], Text(all[i]), all[i] + " is not the file it was");
+                Assert.AreEqual(values[i], Values(all[i]), all[i] + " does not load the values it had");
+            }
+            Report("AuditMissingReference", 0, "", Folder);
+        }
+
+        [Test]
+        public void ResaveAssetRefusesDataOfAMissingType()
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string own = Prefab<RunTestRefs>("Own", r => Fill(r, 100));
+            string plain = Prefab<RunTestRefs>("Plain", r => r.item = new RunTestBurn { x = 1 });
+            string added = Variant("Added", plain, r => { }, r => r.item = new RunTestFreeze { x = 2 });
+            string box = Prefab<RunTestRefs>("Box", r => r.item = new RunTestBox<RunTestFreeze> { held = new RunTestFreeze { x = 3 } });
+            // A ScriptableObject stored in a prefab.
+            string sub = Prefab<BoxCollider>("Sub", c => { });
+            var holder = ScriptableObject.CreateInstance<RunTestRefHolder>();
+            holder.name = "Held";
+            holder.effect = new RunTestFreeze { x = 4 };
+            AssetDatabase.AddObjectToAsset(holder, sub);
+            AssetDatabase.SaveAssetIfDirty(holder);
+            foreach (string path in new[] { own, added, box, sub })
+            {
+                string values = Values(path);
+                Break(path, "RunTestFreeze", "RunTestGone");
+                Assert.AreNotEqual(values, Values(path), path + " still loads its data");
+                string file = Text(path);
+                foreach (string args in new[] { "", "-apply" })
+                {
+                    RunResult r = Run("ResaveAsset", args, path);
+                    string lines = string.Join("\n", r.Lines.ToArray());
+                    Assert.AreEqual(1, r.ExitCode, path + " " + args + "\n" + lines);
+                    StringAssert.Contains(path + ". Reason: holds [SerializeReference] data of type " + Gone + ", which no compiled class has; a resave would delete it. Run RenameSerializeReferenceType first", lines);
+                    Assert.AreEqual(file, Text(path), "the refused resave wrote " + path);
+                }
+                Assert.IsTrue(HasIssue(Report("AuditMissingReference", 3, "", path), "R5", path), path);
+                // Writes the .meta alone.
+                Ok("ResaveAsset", "-metaonly -apply", path);
+                Assert.AreEqual(file, Text(path));
+                Ok("RenameSerializeReferenceType", "-from=\"" + Gone + "\" -to=DotAsset.Tests.RunTestFreeze -scandir=" + Folder + " -apply");
+                Ok("ResaveAsset", "-apply", path);
+                Assert.AreEqual(values, Values(path), path);
+            }
+        }
+
+        [Test]
+        public void ResaveAssetWarnsOfAMissingTypeItsFileKeeps()
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string plain = Prefab<RunTestRefs>("Plain", r => r.item = new RunTestBurn { x = 1 });
+            string variant = Variant("Variant", plain, r => Fill(r, 200));
+            string placed = SceneWith("Placed", s => Instance(plain, s, null, r => Fill(r, 300)));
+            string scene = SceneWith("Own", s => Own(s, r => Fill(r, 400)));
+            string asset = EffectAsset("Effect", new RunTestFreeze { x = 5 });
+            string[] files = { variant, placed, scene, asset };
+            string[] values = files.Select(Values).ToArray();
+            foreach (string file in files)
+            {
+                Break(file, "RunTestFreeze", "RunTestGone");
+            }
+            foreach (string args in new[] { "", "-apply" })
+            {
+                RunResult r = Ok("ResaveAsset", args, Folder);
+                foreach (string file in files)
+                {
+                    Assert.IsTrue(r.Lines.Any(l => l.StartsWith("W " + file + " holds [SerializeReference] data of type " + Gone + ",")), file + "\n" + string.Join("\n", r.Lines.ToArray()));
+                }
+                Assert.AreEqual(files.Length, r.Lines.Count(l => l.StartsWith("W ") && l.Contains("[SerializeReference]")), "a healthy file has a warning\n" + string.Join("\n", r.Lines.ToArray()));
+            }
+            Ok("RenameSerializeReferenceType", "-from=\"" + Gone + "\" -to=DotAsset.Tests.RunTestFreeze -scandir=" + Folder + " -apply");
+            for (int i = 0; i < files.Length; i++)
+            {
+                Assert.AreEqual(Fields(values[i]), Fields(Values(files[i])), files[i] + " lost data");
+            }
+        }
+
+        // The resave of a file with a missing type adds an empty entry to its list, the rest must be equal.
+        static string Fields(string values)
+        {
+            return System.Text.RegularExpressions.Regex.Replace(values.Replace("\"", string.Empty), @"\{rid:-2,type:\{class:,ns:,asm:\},data:\{\}\},?", string.Empty);
+        }
+
+        [Test]
+        public void ResaveAssetTakesASceneWithAMovedFromType()
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string plain = Prefab<RunTestRefs>("Plain", r => r.item = new RunTestBurn { x = 1 });
+            string moved = Prefab<RunTestRefs>("Moved", r => r.item = new RunTestMovedNew { x = 2 });
+            string variant = Variant("Variant", plain, r => r.item = new RunTestMovedNew { x = 3 });
+            string asset = EffectAsset("Effect", new RunTestMovedNew { x = 4 });
+            string scene = SceneWith("Refs", s =>
+            {
+                Instance(plain, s, null, r => r.item = new RunTestMovedNew { x = 5 });
+                Own(s, r => r.item = new RunTestMovedNew { x = 6 });
+            });
+            string[] files = { moved, variant, asset, scene };
+            string[] values = files.Select(Values).ToArray();
+            foreach (string file in files)
+            {
+                Break(file, "RunTestMovedNew", "RunTestMovedOld");
+            }
+            // Only a scene, which the audit does not open, is reported for a type [MovedFrom] covers.
+            JObject report = Report("AuditMissingReference", 3, "", Folder);
+            Assert.AreEqual(new[] { scene }, report["Issues"].Select(i => (string)i["Asset"]).ToArray(), report.ToString());
+            Ok("ResaveAsset", "", Folder);
+            Ok("ResaveAsset", "-apply", Folder);
+            Assert.AreEqual(values, files.Select(Values).ToArray());
+            StringAssert.Contains("class: RunTestMovedNew,", Text(scene));
+        }
+
+        [Test]
+        public void AuditMissingReferenceOpensOnlyPrefabsThatNameAMissingType()
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            string own = Prefab<RunTestRefs>("Own", r => { r.item = new RunTestFreeze { x = 1 }; r.note = "own"; });
+            Prefab<RunTestRefs>("Healthy", r => { r.item = new RunTestBurn { x = 2 }; r.note = "healthy"; });
+            Variant("Inherits", own, r => r.note = "inherits");
+            Break(own, "RunTestFreeze", "RunTestGone");
+            RunTestRefs.Loaded.Clear();
+            Report("AuditMissingReference", 3, "", Folder);
+            CollectionAssert.Contains(RunTestRefs.Loaded, "own");
+            CollectionAssert.DoesNotContain(RunTestRefs.Loaded, "healthy");
+            CollectionAssert.DoesNotContain(RunTestRefs.Loaded, "inherits");
+        }
     }
 }

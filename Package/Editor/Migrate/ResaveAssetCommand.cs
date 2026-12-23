@@ -88,7 +88,7 @@ namespace DotAsset
             bool metaOnly = ctx.Args.Has("metaonly");
             foreach (string p in paths.OrderBy(p => p, StringComparer.Ordinal).ToList())
             {
-                string refused = Refusal(p, metaOnly);
+                string refused = Refusal(ctx, p, metaOnly);
                 if (refused != null)
                 {
                     ctx.FailTarget(p, refused);
@@ -161,7 +161,7 @@ namespace DotAsset
         }
 
         // Why path cannot be resaved, or null. Every check made before the save belongs here, the dry run makes them too.
-        static string Refusal(string path, bool metaOnly)
+        static string Refusal(RunContext ctx, string path, bool metaOnly)
         {
             // A resave rewrites the file from disk. One the editor holds unsaved changes for would leave the editor
             // and the file disagreeing, and one side's changes lost.
@@ -171,7 +171,7 @@ namespace DotAsset
                 // The checks below are about the asset file, which -metaonly does not write.
                 return refused;
             }
-            return MissingScript(path);
+            return MissingScript(path) ?? MissingType(ctx, path);
         }
 
         // Unity saves no prefab with a Missing Script, also when the script is inherited from a base or nested prefab.
@@ -185,6 +185,45 @@ namespace DotAsset
             }
             return path + " has a Missing Script, Unity does not save it. RemapScript or RemoveMissingScripts first"
                 + (holder == path ? string.Empty : ", on " + holder + " it comes from");
+        }
+
+        // Unity drops [SerializeReference] data of a type it cannot load when it saves a prefab that holds it. Scenes,
+        // ScriptableObjects and the overrides of a prefab instance keep it, those get a warning.
+        static string MissingType(RunContext ctx, string path)
+        {
+            if (!AssetScan.HasExtension(path, AssetScan.YamlExtensions))
+            {
+                return null;
+            }
+            string text;
+            try
+            {
+                text = File.ReadAllText(DotAssetPaths.Absolute(path));
+            }
+            catch (Exception e)
+            {
+                // Only a prefab loses data. What becomes of another file shows after the save.
+                return AssetScan.HasExtension(path, ".prefab") ? e.Message : null;
+            }
+            if (!text.StartsWith("%YAML", StringComparison.Ordinal))
+            {
+                return null;
+            }
+            SortedSet<string> lost, kept;
+            ManagedTypes.Missing(path, text, ctx.Log, out lost, out kept);
+            if (lost.Count > 0)
+            {
+                return "holds [SerializeReference] data of type " + string.Join(", ", lost.ToArray())
+                    + ", which no compiled class has; a resave would delete it. Run RenameSerializeReferenceType first";
+            }
+            if (kept.Count > 0)
+            {
+                bool scene = AssetScan.HasExtension(path, ".unity");
+                ctx.Log.Warn(path + " holds [SerializeReference] data of type " + string.Join(", ", kept.ToArray())
+                    + ", which no compiled class has. The resave leaves it in the file, RenameSerializeReferenceType makes it load again"
+                    + (scene ? ". Not needed when a class covers it with [MovedFrom], which the text of a scene does not show" : string.Empty));
+            }
+            return null;
         }
 
         // When the file and its .meta were last written.

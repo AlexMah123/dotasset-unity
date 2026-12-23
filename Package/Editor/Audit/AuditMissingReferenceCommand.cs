@@ -18,7 +18,7 @@ namespace DotAsset
     //   R4  a prefab instance whose source prefab is missing (-deep)
     //   R5  [SerializeReference] data whose type no compiled class has, read as null until RenameSerializeReferenceType
     //       repoints it. Hits outside scenes are confirmed by Unity, which also honours [MovedFrom]
-    // The text pass reads YAML (Force Text) without loading anything, the -deep pass loads each asset.
+    // The text pass reads YAML (Force Text) and loads only what R5 has to confirm, the -deep pass loads each asset.
     // Fix spec: R2 entries grouped by GUID, for RemapScript or RemoveMissingScripts.
     // Usage: dotasset.py AuditMissingReference [Assets/Prefabs,...] --args "-scandir=Assets -deep"
     // Docs/Audit.md
@@ -143,7 +143,7 @@ namespace DotAsset
                 return;
             }
             var reported = new HashSet<string>();
-            MissingTypes(path, text, report, missingTypes);
+            MissingTypes(ctx, path, text, report, missingTypes);
             var headers = DocHeader.Matches(text).Cast<Match>().ToList();
             foreach (Match m in Reference.Matches(text))
             {
@@ -191,45 +191,11 @@ namespace DotAsset
             }
         }
 
-        static void MissingTypes(string path, string text, AuditReport report, Dictionary<string, List<string>> missingTypes)
+        static void MissingTypes(RunContext ctx, string path, string text, AuditReport report, Dictionary<string, List<string>> missingTypes)
         {
-            if (text.IndexOf("RefIds:", StringComparison.Ordinal) < 0)
-            {
-                return;
-            }
-            var names = new HashSet<string>();
-            foreach (Match m in ManagedTypes.Entry.Matches(text))
-            {
-                string cls = m.Groups[1].Value;
-                string ns = m.Groups[2].Value;
-                string asm = m.Groups[3].Value;
-                // {class: , ns: , asm: } marks the null reference.
-                if (cls.Length > 0 && ManagedTypes.Resolve(asm, ns, cls) == null)
-                {
-                    names.Add(ManagedTypes.Name(asm, ns, cls));
-                }
-            }
-            if (names.Count > 0 && !path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
-            {
-                // Unity knows the types it cannot load, [MovedFrom] renames included. Scenes would need opening.
-                var unresolved = new HashSet<string>();
-                using (RunDispatcher.MuteEngineLog())
-                {
-                    foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
-                    {
-                        if (o == null || !SerializationUtility.HasManagedReferencesWithMissingTypes(o))
-                        {
-                            continue;
-                        }
-                        foreach (ManagedReferenceMissingType missing in SerializationUtility.GetManagedReferencesWithMissingTypes(o))
-                        {
-                            unresolved.Add(ManagedTypes.Name(missing.assemblyName, missing.namespaceName, missing.className));
-                        }
-                    }
-                }
-                names.IntersectWith(unresolved);
-            }
-            foreach (string name in names.OrderBy(n => n, StringComparer.Ordinal))
+            SortedSet<string> lost, kept;
+            ManagedTypes.Missing(path, text, ctx.Log, out lost, out kept);
+            foreach (string name in lost.Union(kept).OrderBy(n => n, StringComparer.Ordinal))
             {
                 List<string> list;
                 if (!missingTypes.TryGetValue(name, out list))

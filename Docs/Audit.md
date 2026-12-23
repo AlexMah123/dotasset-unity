@@ -78,7 +78,7 @@ T4 (Read/Write) is in the fix spec too, though a script may need the pixels; rem
 | R2 | Error | Missing Script: a component or ScriptableObject whose script GUID no script has |
 | R3 | Error | `-deep`: a reference that loads as nothing. Catches deleted sub-objects inside assets that still exist, which the text pass cannot see. Repeats R1 hits |
 | R4 | Error | `-deep`: a prefab instance whose source prefab is missing |
-| R5 | Error | `[SerializeReference]` data saved under a type no compiled class has, after a class was renamed or moved. Unity reads it as null and keeps it in the file |
+| R5 | Error | `[SerializeReference]` data saved under a type no compiled class has, after a class was renamed or moved. Unity reads it as null. A resave of a prefab that holds it would delete it, `ResaveAsset` refuses that |
 
 | Argument | Effect |
 | --- | --- |
@@ -87,7 +87,7 @@ T4 (Read/Write) is in the fix spec too, though a script may need the pixels; rem
 
 The default pass reads the YAML of every `.prefab`, `.unity`, `.asset`, `.mat`, `.controller`, `.anim` and similar file without loading it, and checks every `{fileID, guid, type}` against the AssetDatabase. It needs Force Text serialization; without it the run warns and does the deep pass instead. Built-in resources are not reported. The deep pass skips scenes; for a scene, `SceneExport` and a grep for `"Missing": true` does the same.
 
-R5 reads the `type: {class, ns, asm}` entries in the YAML. Outside scenes, Unity confirms each hit, so a type renamed with `[MovedFrom]` is not reported. The report's `MissingTypes` groups R5 by type with the files, compiled `Candidates` of the same class name (a type moved to another namespace or assembly), and a ready `RenameSerializeReferenceType` argument line.
+R5 reads the type names in the YAML: `type: {class, ns, asm}` entries, the overrides of prefab variants and instances, and generic arguments. It reports the file that stores the data, not every variant that inherits it. Outside scenes, Unity confirms each hit, for which a prefab that names such a type is opened, so a type renamed with `[MovedFrom]` is not reported. Scenes are not opened, so for them such a type is reported too. The report's `MissingTypes` groups R5 by type with the files, compiled `Candidates` of the same class name (a type moved to another namespace or assembly), and a ready `RenameSerializeReferenceType` argument line.
 
 Issues carry `Guid`, `FileID`, `Field` (the YAML key) and `LocalId` (the object inside the file). The report's `MissingScripts` groups R2 by GUID with the files that use it and a ready `RemapScript` argument line.
 

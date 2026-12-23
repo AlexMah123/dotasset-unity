@@ -103,6 +103,8 @@ Uses `AssetDatabase.ForceReserializeAssets`. Scripts and folders are skipped.
 
 A prefab with a Missing Script fails its target, in the dry run too: Unity does not save it, also when the script is inherited from a base or nested prefab, which the reason then names. Run `RemapScript` or `RemoveMissingScripts` first. Scenes with one are saved, and `-metaonly` does not write the prefab, so neither fails. Any other asset fails when Unity logs an error that names it and writes nothing.
 
+A prefab that holds `[SerializeReference]` data of a type no compiled class has, on its own objects or inside a generic argument, fails its target too, in the dry run as well: Unity would replace that data with null in the file. Run `RenameSerializeReferenceType` first. An override in a prefab variant or a nested instance, a scene and a ScriptableObject keep such data through a resave, so they are resaved with a warning. For a scene the warning goes by its text, and a type covered by `[MovedFrom]` is named as well.
+
 ## RemapReference
 
 ```bash
@@ -162,7 +164,9 @@ python dotasset.py RenameSerializeReferenceType --args '-from="Assembly-CSharp G
 | `-to` | the compiled type the data should load as: a `[Serializable]` class, not abstract, generic or a `UnityEngine.Object` |
 | `-scandir=<dirs>` | default `Assets` |
 
-Rewrites `type: {class: ..., ns: ..., asm: ...}` in every YAML asset and reimports the changed files. Field values survive when the new class has fields of the same names. Unity keeps the data of a type it cannot load in the file, also through a resave, so this works long after the rename. `[MovedFrom]` on the new class is the alternative that leaves the files alone. Files loaded in the editor fail their target, as for `RemapScript`. Needs Asset Serialization Mode = Force Text.
+Rewrites the type name in every YAML asset and reimports the changed files: in `type: {class: ..., ns: ..., asm: ...}`, in the overrides of prefab variants, nested prefabs and scene instances (the value of `managedReferences[<id>]`), and in the arguments of a generic type (``Box`1[[Game.OldEffect, Assembly-CSharp]]``). Other text that reads the same, such as a string field, is left alone. A renamed generic class itself is not covered. Field values survive when the new class has fields of the same names.
+
+Unity keeps the data of a type it cannot load in a ScriptableObject, a scene and an override, also through a resave, so this works long after the rename. A resave deletes a prefab's own data of such a type, `ResaveAsset` refuses that prefab until the rename is done. `[MovedFrom]` on the new class is the alternative that leaves the files alone. Files loaded in the editor fail their target, as for `RemapScript`. Needs Asset Serialization Mode = Force Text.
 
 ## RemapScript
 

@@ -110,6 +110,24 @@ namespace DotAsset.Tests
             Report("AuditMissingReference", 0, "", prefab, scene);
         }
 
+        // A scene can only be asked for its components, so what it stores without a GameObject is never listed, also next
+        // to a component that did lose its script.
+        [Test]
+        public void TheAuditListsOnlyComponentsOfAScene()
+        {
+            string scene = Folder + "/Ghosts.unity";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Scene', 'Path': '" + scene + @"', 'Ops': [
+                {'Op': 'AddGameObject', 'Name': 'Bad', 'Components': ['RunTestOld']}]}]}"));
+            string text = Text(scene).Replace(ScriptLine<RunTestOld>(), Empty);
+            int second = text.IndexOf("--- ", text.IndexOf("--- ") + 4);
+            Fresh(scene, text.Insert(second, "--- !u!114 &987654321\nMonoBehaviour:\n  m_ObjectHideFlags: 0\n  m_CorrespondingSourceObject: {fileID: 0}\n"
+                + "  m_PrefabInstance: {fileID: 0}\n  m_PrefabAsset: {fileID: 0}\n  m_GameObject: {fileID: 0}\n  m_Enabled: 1\n  m_EditorHideFlags: 0\n  " + Empty
+                + "\n  m_Name: Own\n  m_EditorClassIdentifier: UnityEditor.dll::UnityEditor.ScriptableWizard\n"));
+            JObject report = Report("AuditMissingReference", 3, "", scene);
+            JToken issue = R2(report, scene).Single();
+            Assert.AreNotEqual("987654321", (string)issue["LocalId"], report.ToString());
+        }
+
         // Unity saves its own editor classes with an empty script reference too, and loads them.
         [Test]
         public void TheAuditLeavesUnitysOwnClassesAlone()

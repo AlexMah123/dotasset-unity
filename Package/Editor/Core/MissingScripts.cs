@@ -20,6 +20,7 @@ namespace DotAsset
         static readonly Regex Script = new Regex(@"^  m_Script: \{fileID: -?\d+(?:, guid: ([0-9a-f]{32}))?", RegexOptions.Compiled | RegexOptions.Multiline);
         static readonly Regex NameLine = new Regex(@"^  m_Name: *(.*?)\r?$", RegexOptions.Compiled | RegexOptions.Multiline);
         static readonly Regex ClassLine = new Regex(@"^  m_EditorClassIdentifier: *(.*?)\r?$", RegexOptions.Compiled | RegexOptions.Multiline);
+        static readonly Regex GameObjectLine = new Regex(@"^  m_GameObject: \{fileID: (?!0\})", RegexOptions.Compiled | RegexOptions.Multiline);
         static readonly Regex MainId = new Regex(@"^  mainObjectFileID: (-?\d+)", RegexOptions.Compiled | RegexOptions.Multiline);
 
         public sealed class Entry
@@ -32,6 +33,9 @@ namespace DotAsset
 
             // m_EditorClassIdentifier, the only trace of the class when the reference is empty. Often empty itself.
             public string Class;
+
+            // False for a ScriptableObject.
+            public bool OnGameObject;
 
             public string Label
             {
@@ -58,6 +62,7 @@ namespace DotAsset
                     Guid = script.Groups[1].Success ? script.Groups[1].Value : null,
                     Name = NameLine.Match(body).Groups[1].Value,
                     Class = ClassLine.Match(body).Groups[1].Value,
+                    OnGameObject = GameObjectLine.IsMatch(body),
                 });
             }
             return entries;
@@ -103,7 +108,7 @@ namespace DotAsset
                     }
                 }
             }
-            return missing == 0 ? new List<Entry>() : entries.Where(e => !loaded.Contains(e.LocalId)).ToList();
+            return missing == 0 ? new List<Entry>() : entries.Where(e => e.OnGameObject && !loaded.Contains(e.LocalId)).ToList();
         }
 
         // The objects with a missing script in a text .asset file. Empty for a file that is not YAML.

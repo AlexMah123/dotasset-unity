@@ -2798,6 +2798,11 @@ def host(base, hosted, want):
     if r.returncode != 0:
         return run_failed("--serve" if want else "--quit", r)
     hosted[0] = want
+    if not want:
+        # Only a real host shows whether Unity's search index stayed off, see HostSearchIndex.cs.
+        with open(os.path.join(project_of(base), "Library", "DotAsset", "Queue", "batch", "serve.unity.log"), encoding="utf-8", errors="replace") as f:
+            if "Start Indexing on Editor startup" in f.read():
+                return "Unity started its search index in the host, a script reload can hang on it"
     return None
 
 

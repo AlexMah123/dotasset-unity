@@ -25,11 +25,12 @@ What a small game built with DotAsset, then renamed, moved and cleaned up, showe
 - Fixed: `RemapReference` keeps the binding table of an animation clip, which its write emptied before, and says that a material variant keeps its parent
 - Fixed: `DeleteAsset` counts an `.asmdef` that others name, by name or GUID, as used
 - Fixed: the dry run of `EditAnimatorController` lists what changes, and counts the transitions that go with a removed state
+- Fixed: a `--serve` host no longer hangs in a script reload on Unity 6.3. Two threads of Unity's own search index waited for each other, so the next run waited until its timeout. In 0.14.0 too. The host does not start that index now, an editor window does as before
 - Fixed: a font that drew text no longer keeps a `--serve` host from importing new files
 - Docs: [Game-Start](Package/Documentation~/Game-Start.md) takes an empty folder to a Unity project an agent can work in, with a template for the project's `CLAUDE.md`
 - Docs: [Own-Runs](Package/Documentation~/Own-Runs.md) shows how to write a run of your own, and lists the few C# names that will stay stable from 1.0.0 on
 - What 1.0.0 will promise is written down in `tests/frozen`: names, spec keys, JSON formats, value forms, undo journals and those C# names. A change to one fails a test
-- Tests: 165 unit tests, 705 EditMode tests
+- Tests: 165 unit tests, 706 EditMode tests
 
 ### 0.14.0 (breaking)
 

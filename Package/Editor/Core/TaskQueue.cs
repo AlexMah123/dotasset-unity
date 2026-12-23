@@ -104,6 +104,7 @@ namespace DotAsset
         public static void Serve()
         {
             SessionState.SetBool("DotAsset.Served", true);
+            HostSearchIndex.DoNotStart();
             Hook();
             UnityEngine.Debug.Log("[DotAsset] serving the task queue headless, pid " + Process.GetCurrentProcess().Id);
         }

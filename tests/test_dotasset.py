@@ -1755,6 +1755,26 @@ class PackageFiles(unittest.TestCase):
                         found[os.path.relpath(path, editor).replace(os.sep, "/")] = n
         self.assertEqual(found, {k: v[0] for k, v in self.FILE_WRITES.items()})
 
+    def test_every_save_is_checked(self):
+        """r9-1: SaveAssetIfDirty returns nothing, a write that never happened shows only in RunContext.Saved. Every call
+        has a BeforeSave before it and a Saved or SaveFailed after it, in the same method."""
+        unchecked, calls = [], 0
+        editor = os.path.join(PACKAGE, "Editor")
+        for dirpath, _, files in os.walk(editor):
+            for name in files:
+                if not name.endswith(".cs"):
+                    continue
+                code = "\n".join(line.split("//")[0].rstrip() for line in read(os.path.join(dirpath, name)).splitlines())
+                # A method ends at a brace on the member indent.
+                for method in code.split("\n        }\n"):
+                    parts = method.split("AssetDatabase.SaveAssetIfDirty(")
+                    for before, after in zip(parts, parts[1:]):
+                        calls += 1
+                        if ".BeforeSave(" not in before or not re.search(r"\.(Saved|SaveFailed)\(", after):
+                            unchecked.append("%s: SaveAssetIfDirty(%s" % (name, after.split(";")[0]))
+        self.assertGreater(calls, 0)
+        self.assertEqual(unchecked, [])
+
     def test_versions_agree(self):
         pkg = json.loads(read(os.path.join(PACKAGE, "package.json")))
         cs = read(os.path.join(PACKAGE, "Editor", "Core", "DotAssetVersion.cs"))

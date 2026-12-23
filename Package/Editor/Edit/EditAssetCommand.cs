@@ -107,7 +107,7 @@ namespace DotAsset
                     }
                     EditorUtility.SetDirty(obj);
                     RunJournal.Keep(AssetDatabase.GetAssetPath(obj));
-                    ctx.BeforeSave(AssetDatabase.GetAssetPath(obj));
+                    ctx.BeforeSave(AssetDatabase.GetAssetPath(obj), obj);
                     AssetDatabase.SaveAssetIfDirty(obj);
                     if (ctx.SaveFailed(label))
                     {

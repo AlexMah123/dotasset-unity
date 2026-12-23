@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
+using Object = UnityEngine.Object;
 
 namespace DotAsset
 {
@@ -50,6 +54,12 @@ namespace DotAsset
             get { return Groups.IsDryRunByDefault(Group) && !Apply; }
         }
 
+        // Edit, Migrate and Import, dry or not. An export or an audit only reads the project.
+        internal bool Writes
+        {
+            get { return Group != CommandGroup.Export && Group != CommandGroup.Audit; }
+        }
+
         int targetErrorMark;
         int lastBucket = -1;
         bool progressShown;
@@ -85,18 +95,34 @@ namespace DotAsset
 
         string savePath;
         string saveHash;
+        DateTime saveTime;
+        Object[] saveTargets = new Object[0];
 
         // Call right before a SaveAssetIfDirty: it returns nothing, and when another program holds the file Unity
         // only logs an error and writes nothing. Remembers the file as it is for SaveFailed.
         public void BeforeSave(string path)
         {
-            savePath = path;
-            saveHash = RunJournal.Hash(path);
+            BeforeSave(path, new Object[0]);
         }
 
-        // Call right after that save, before the snapshot's Commit. True when Unity logged an error during the save
-        // and the file on disk is as it was: nothing was written, the target is failed and the snapshot puts the
-        // object back. A file that changed counts as written, the error as a warning.
+        // The same with the objects being saved. One still marked dirty afterwards shows a save Unity skipped without
+        // logging anything.
+        public void BeforeSave(string path, params Object[] targets)
+        {
+            savePath = path;
+            saveHash = RunJournal.Hash(path);
+            saveTime = WriteTime(path);
+            saveTargets = targets ?? new Object[0];
+        }
+
+        static DateTime WriteTime(string path)
+        {
+            return string.IsNullOrEmpty(path) ? DateTime.MinValue : File.GetLastWriteTimeUtc(DotAssetPaths.Absolute(path));
+        }
+
+        // Call right after that save, before the snapshot's Commit. True when nothing was written (see Saved): the
+        // target is failed and the snapshot puts the object back. A file that was written counts as saved, an error
+        // Unity logged as a warning.
         public bool SaveFailed(string target)
         {
             string error;
@@ -109,17 +135,19 @@ namespace DotAsset
             return false;
         }
 
-        // The same check for a caller that fails the target itself: false, with the reason, when Unity logged an error
-        // during the save and the file on disk is as it was.
+        // The same check for a caller that fails the target itself: false, with the reason, when the file on disk is as
+        // it was, write time included, and Unity logged an error or left a target dirty. A save that rewrites the same
+        // bytes moves the write time and clears the dirty flag, so it passes.
         public bool Saved(out string error)
         {
             error = null;
-            if (TargetFailed() && savePath != null && RunJournal.Hash(savePath) == saveHash)
+            if (savePath == null || !(TargetFailed() || saveTargets.Any(o => o != null && EditorUtility.IsDirty(o)))
+                || WriteTime(savePath) != saveTime || RunJournal.Hash(savePath) != saveHash)
             {
-                error = "Unity did not write the file: " + TargetError;
-                return false;
+                return true;
             }
-            return true;
+            error = "Unity did not write the file" + (TargetFailed() ? ": " + TargetError : string.Empty);
+            return false;
         }
 
         // The first error logged since BeginTarget, the reason a failed target gives.

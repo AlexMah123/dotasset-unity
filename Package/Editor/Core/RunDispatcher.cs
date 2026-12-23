@@ -243,6 +243,17 @@ namespace DotAsset
                     + ". " + cmd.Name + " accepts: " + (accepted.Count == 0 ? "no arguments" : string.Join(", ", accepted.OrderBy(a => a).Select(a => "-" + a))));
                 return ExitCode.Refused;
             }
+            if (ctx.Writes)
+            {
+                // Paths in a spec and the -from/-to pairs go through Spec.SafePaths. Not every -from is a path.
+                string settings = ctx.Assets.Concat(ctx.Args.GetList("scandir")).Concat(ctx.Args.GetList("dependson"))
+                    .Select(DotAssetPaths.UnderProjectSettings).FirstOrDefault(s => s != null);
+                if (settings != null)
+                {
+                    ctx.Log.Error(settings);
+                    return ExitCode.Refused;
+                }
+            }
             string reportRefusal = cmd.Group == CommandGroup.Audit ? AuditReport.PathRefusal(ctx.Args.Get("report")) : null;
             if (reportRefusal != null)
             {
@@ -273,7 +284,7 @@ namespace DotAsset
 
             // Writing runs keep every file they touch as it was, for -atomic and UndoRun.
             RunJournal journal = null;
-            if (!ctx.DryRun && cmd.Group != CommandGroup.Export && cmd.Group != CommandGroup.Audit)
+            if (!ctx.DryRun && ctx.Writes)
             {
                 journal = new RunJournal(ctx.RunName);
                 RunJournal.Current = journal;

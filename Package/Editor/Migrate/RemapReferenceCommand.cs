@@ -442,7 +442,7 @@ namespace DotAsset
                     EditorUtility.SetDirty(o);
                 }
                 RunJournal.Keep(path);
-                ctx.BeforeSave(path);
+                ctx.BeforeSave(path, assetObjects);
                 AssetDatabase.SaveAssetIfDirty(AssetDatabase.LoadMainAssetAtPath(path));
                 if (!ctx.Saved(out error))
                 {

@@ -301,6 +301,26 @@ namespace DotAsset
             return EnsureFolder(Path.GetDirectoryName(path).Replace('\\', '/'), out error);
         }
 
+        // Saves what creating the asset left marked dirty. When Unity did not write it the new asset is removed again,
+        // each entry is all or nothing. Nothing dirty means the file already holds everything.
+        static bool SaveNew(RunContext ctx, Object created, string path, out string error)
+        {
+            error = null;
+            Object[] unsaved = AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o != null && EditorUtility.IsDirty(o)).ToArray();
+            if (unsaved.Length == 0)
+            {
+                return true;
+            }
+            ctx.BeforeSave(path, unsaved);
+            AssetDatabase.SaveAssetIfDirty(created);
+            if (ctx.Saved(out error))
+            {
+                return true;
+            }
+            AssetDatabase.DeleteAsset(path);
+            return false;
+        }
+
         static bool CreateScriptableObject(RunContext ctx, JToken entry, string path, out string error)
         {
             System.Type type = TypeResolver.Find(Json.Str(entry, "Type"), typeof(ScriptableObject), out error);
@@ -337,8 +357,7 @@ namespace DotAsset
             RunJournal.Keep(path);
             AssetDatabase.CreateAsset(instance, path);
             // Saved now for the same reason as a new material.
-            AssetDatabase.SaveAssetIfDirty(instance);
-            return true;
+            return SaveNew(ctx, instance, path, out error);
         }
 
         static bool CreateMaterial(RunContext ctx, JToken entry, string path, out string error)
@@ -380,8 +399,7 @@ namespace DotAsset
             RunJournal.Keep(path);
             AssetDatabase.CreateAsset(mat, path);
             // Unity 6.6 can leave the new material marked dirty, which later writing runs take as unsaved work.
-            AssetDatabase.SaveAssetIfDirty(mat);
-            return true;
+            return SaveNew(ctx, mat, path, out error);
         }
 
         // The render pipeline's default material shader, or Standard without one.
@@ -541,7 +559,10 @@ namespace DotAsset
             }
             // Unity leaves the new controller marked dirty. Saved now, EditAnimatorController takes it as clean
             // rather than as unsaved work it must not write over.
-            AssetDatabase.SaveAssetIfDirty(controller);
+            if (!SaveNew(ctx, controller, path, out error))
+            {
+                return false;
+            }
             var ops = Json.Get(entry, "Ops") as JArray;
             if (ops == null || ops.Count == 0)
             {
@@ -599,8 +620,7 @@ namespace DotAsset
             }
             RunJournal.Keep(path);
             AssetDatabase.CreateAsset(clip, path);
-            AssetDatabase.SaveAssetIfDirty(clip);
-            return true;
+            return SaveNew(ctx, clip, path, out error);
         }
 
         static bool CreateScene(RunContext ctx, JToken entry, string path, out string error)

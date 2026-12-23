@@ -176,7 +176,7 @@ namespace DotAsset
                     }
                     EditorUtility.SetDirty(mat);
                     RunJournal.Keep(path);
-                    ctx.BeforeSave(path);
+                    ctx.BeforeSave(path, mat);
                     AssetDatabase.SaveAssetIfDirty(mat);
                     if (ctx.SaveFailed(path))
                     {

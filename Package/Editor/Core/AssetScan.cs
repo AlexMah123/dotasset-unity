@@ -250,13 +250,13 @@ namespace DotAsset
         static readonly string[] PathKeys = { "AssetPath", "AssetPaths", "Path", "From", "To" };
 
         // Paths a run will read or write, checked while its arguments are read so the dry run refuses a "." or ".."
-        // segment or a wrong-case root with exit 2 too. Without it the journal finds the path only at -apply. False
-        // after logging the first bad one.
+        // segment or a wrong-case root with exit 2 too. Without it the journal finds the path only at -apply. A writing
+        // run is refused a path under ProjectSettings/ as well. False after logging the first bad one.
         public static bool SafePaths(RunContext ctx, string label, IEnumerable<string> paths)
         {
             foreach (string path in paths)
             {
-                string reason = DotAssetPaths.Unsafe(path);
+                string reason = DotAssetPaths.Unsafe(path) ?? (ctx.Writes ? DotAssetPaths.UnderProjectSettings(path) : null);
                 if (reason != null)
                 {
                     ctx.Log.Error(label + ": " + reason);

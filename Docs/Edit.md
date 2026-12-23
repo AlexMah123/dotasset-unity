@@ -35,9 +35,11 @@ A dry run also returns its plan: `Plan` in the `--json` result and `plan:` lines
 
 A scene open in the editor is edited in place on one undo group and saved. Some of what a run adds is completed by Unity on a later frame (a new Light gets its baking state), which marks the scene changed again; the editor queue saves it again before it reports the run, so the scene is left clean and the next edit is not refused. If someone edits the scene in that short wait, their changes are left unsaved and the run reports it with a warning. If Unity reloads scripts in that wait, the run still reports its own result, with a warning to check the scene. `--open-scene` opens a scene for this without anyone at the machine.
 
-Failure: `<RunName> failed for <target>. Reason: <first error>`. Nothing of that target is saved, the other targets still run. Errors Unity itself logs while a target is written (a component that refuses to be removed, a script exception in `OnValidate`) also fail the target. So does a save Unity could not write because another program holds the file: the target fails, the object is put back, and the file stays as it was.
+Failure: `<RunName> failed for <target>. Reason: <first error>`. Nothing of that target is saved, the other targets still run. Errors Unity itself logs while a target is written (a component that refuses to be removed, a script exception in `OnValidate`) also fail the target. So does a save that did not reach the disk, because another program holds the file or because Unity skipped it: the target fails, the object is put back, and the file stays as it was.
 
 A target the open editor holds unsaved changes for (a material, controller or prefab edited in the Inspector before Save Project) is refused, dry runs included: saving it would write the user's changes out along with the run's. The file stays as it was and the changes stay in the editor; save or discard them, then run again.
+
+A path under `ProjectSettings/` is refused (exit 2) by every Edit, Migrate and Import run, dry runs included: Unity keeps those files in memory and writes them later, with no journal for `UndoRun`. Exports and audits still read them.
 
 Targets in a package installed from the registry, git or a tarball are refused, Unity restores those packages. Embedded and local packages can be edited. Unity's bookkeeping fields (`m_GameObject`, `m_Children`, `m_Father`, `m_Component`, `m_PrefabInstance`, `m_Script` and the like) are refused as `Properties` keys, the hierarchy ops change structure.
 

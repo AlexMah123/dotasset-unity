@@ -82,6 +82,22 @@ namespace DotAsset
             return null;
         }
 
+        // Why a writing run cannot take a path, or null. Unity keeps a settings file in memory: a save writes nothing and
+        // the change reaches disk when Unity closes, after the run reported and with no journal to undo it.
+        public static string UnderProjectSettings(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return null;
+            }
+            string relative = ToProjectRelative(path);
+            bool under = string.Equals(relative, "ProjectSettings", StringComparison.OrdinalIgnoreCase)
+                || relative.StartsWith("ProjectSettings/", StringComparison.OrdinalIgnoreCase);
+            return under
+                ? path + " is under ProjectSettings/, which DotAsset cannot write yet: Unity keeps it in memory and writes it later, with no journal"
+                : null;
+        }
+
         public static string Combine(string a, string b)
         {
             return Normalize(Path.Combine(a, b));

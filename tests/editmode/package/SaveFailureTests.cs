@@ -185,5 +185,94 @@ namespace DotAsset.Tests
             CollectionAssert.Contains(r.FailedTargets, stray, lines);
             CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(stray)), "the file changed after all");
         }
+
+        // r9-1: Unity keeps a settings file in memory and writes it when it closes, so the run ended with exit 0,
+        // nothing on disk and nothing in the journal.
+        const string Tags = "ProjectSettings/TagManager.asset";
+
+        [Test]
+        public void AWritingRunRefusesProjectSettings()
+        {
+            byte[] before = File.ReadAllBytes(Absolute(Tags));
+            RunResult r = Run("EditAsset", TagSpec(Tags));
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(2, r.ExitCode, lines);
+            StringAssert.Contains(Tags + " is under ProjectSettings/", lines);
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Tags)), "the settings file changed");
+        }
+
+        [Test]
+        public void EveryWritingRunRefusesProjectSettings()
+        {
+            string absolute = Absolute(Tags);
+            var before = Directory.GetFiles(Absolute("ProjectSettings")).ToDictionary(f => f, f => RunJournal.Hash(f));
+            var cases = new[]
+            {
+                new[] { "EditAsset", TagSpec(Tags) + " -apply" },
+                new[] { "EditAsset", TagSpec("projectsettings/TagManager.asset") + " -apply" },
+                new[] { "EditAsset", TagSpec(@"ProjectSettings\\TagManager.asset") + " -apply" },
+                new[] { "EditAsset", TagSpec(absolute) + " -apply" },
+                new[] { "EditImporter", Spec(@"{'Targets': [{'AssetPaths': ['" + Tags + @"'], 'Properties': {}}]}") },
+                new[] { "CreateAsset", Spec(@"{'Assets': [{'Kind': 'Folder', 'Path': 'ProjectSettings/New'}]}") },
+                new[] { "MoveAsset", "-from=" + Tags + " -to=" + Folder + "/Tags.asset" },
+                new[] { "DuplicateAsset", "-from=" + Red + " -to=ProjectSettings/Red.mat" },
+                new[] { "RemapReference", "-from=" + Red + " -to=" + Tags },
+                new[] { "DeleteAsset", string.Empty, Tags },
+                new[] { "DeleteAsset", Spec(@"{'Assets': ['" + Tags + @"']}") },
+                new[] { "RemoveMissingScripts", Spec(@"{'Files': ['" + Tags + @"']}") },
+                new[] { "ResaveAsset", "-apply", Tags },
+                new[] { "ResaveAsset", "-scandir=ProjectSettings -apply" },
+                new[] { "ResaveAsset", "-dependson=" + Tags },
+            };
+            foreach (string[] c in cases)
+            {
+                RunResult r = Run(c[0], c[1], c.Skip(2).ToArray());
+                string lines = c[0] + " " + c[1] + "\n" + string.Join("\n", r.Lines.ToArray());
+                Assert.AreEqual(2, r.ExitCode, lines);
+                StringAssert.Contains("is under ProjectSettings/", lines);
+            }
+            foreach (var file in before)
+            {
+                Assert.AreEqual(file.Value, RunJournal.Hash(file.Key), file.Key + " changed");
+            }
+            // Reading them stays allowed, and a GameObject path is not a file path.
+            Ok("AssetExport", string.Empty, Tags);
+            Ok("RebindAnimation", "-from=ProjectSettings/Arm -to=Body/Arm -scandir=" + Folder);
+        }
+
+        [Test]
+        public void ASaveThatNeverHappenedIsNoticed()
+        {
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(Red);
+            var ctx = new RunContext { RunName = "EditMaterial", Group = CommandGroup.Edit, Args = RunArgs.Parse("-apply"), Log = new RunLog("SaveFailureTests", false) };
+            LogAssert.ignoreFailingMessages = true;
+            ctx.BeginTarget();
+            EditorUtility.SetDirty(mat);
+            ctx.BeforeSave(Red, mat);
+            Assert.IsTrue(ctx.SaveFailed(Red), "a save that never happened passed");
+            StringAssert.Contains("Unity did not write the file", ctx.Log.FirstError);
+
+            ctx.BeginTarget();
+            ctx.BeforeSave(Red, mat);
+            AssetDatabase.SaveAssetIfDirty(mat);
+            Assert.IsFalse(ctx.SaveFailed(Red), "a save that rewrote the same bytes failed");
+        }
+
+        [Test]
+        public void AnEditThatRewritesTheSameBytesSucceeds()
+        {
+            string asset = Folder + "/Same.asset";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'ScriptableObject', 'Type': 'DotAsset.Tests.CodecFixture', 'Path': '" + asset
+                + @"', 'Properties': {'numbers': [1, 2]}}]}"));
+            byte[] before = File.ReadAllBytes(Absolute(asset));
+            Ok("EditAsset", Spec(@"{'Targets': [{'AssetPath': '" + asset
+                + @"', 'ArrayOps': [{'Property': 'numbers', 'Append': 7}, {'Property': 'numbers', 'Remove': 2}]}]}") + " -apply");
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(asset)), "append then remove changed the file");
+        }
+
+        string TagSpec(string path)
+        {
+            return Spec(@"{'Targets': [{'AssetPath': '" + path + @"', 'ArrayOps': [{'Property': 'tags', 'Append': 'DotAssetProbe'}]}]}");
+        }
     }
 }

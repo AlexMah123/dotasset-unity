@@ -578,7 +578,7 @@ def unknown_outcome(args, task_id, result_path, may_have_written=True):
     if may_have_written:
         line = "outcome: unknown, task " + task_id
     else:
-        line = "failed, task %s, a write is ruled out (no -apply, a run that never writes, or it never started)" % task_id
+        line = "error: failed, task %s, a write is ruled out (no -apply, a run that never writes, or it never started)" % task_id
     if result_path:
         line += ", its result will land in %s (python dotasset.py --result %s)" % (result_path, task_id)
     elif may_have_written:
@@ -1736,7 +1736,9 @@ def main(argv=None):
         if argv[i] == "--args":
             argv[i:i + 2] = ["--args=" + argv[i + 1]]
             break
-    args = p.parse_args(argv)
+    args, extras = p.parse_known_args(argv)
+    if extras:
+        p.error('unrecognized arguments: %s; run arguments go inside --args, e.g. --args "-apply"' % " ".join(extras))
     global AGENT
     AGENT = args.agent
     if args.mcp:

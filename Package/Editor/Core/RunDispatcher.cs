@@ -200,7 +200,10 @@ namespace DotAsset
 
             if (!cmd.TakesAssetList && ctx.Assets.Count > 0)
             {
-                ctx.Log.Error(cmd.Name + " takes no AssetList, its targets come from " + (cmd.Arguments.Contains("spec") ? "the spec" : "its arguments") + ". Got: " + string.Join(", ", ctx.Assets));
+                bool hasSpec = cmd.Arguments.Contains("spec");
+                string source = cmd.Arguments.Contains("from") && cmd.Arguments.Contains("to") ? "-from and -to" + (hasSpec ? ", or -spec" : "")
+                    : hasSpec ? "the spec" : "its arguments";
+                ctx.Log.Error(cmd.Name + " takes no AssetList, its targets come from " + source + ". Got: " + string.Join(", ", ctx.Assets));
                 return ExitCode.Refused;
             }
             string unsafePath = ctx.Assets.Select(DotAssetPaths.Unsafe).FirstOrDefault(u => u != null);
@@ -240,7 +243,8 @@ namespace DotAsset
             if (unknown.Count > 0)
             {
                 ctx.Log.Error("unknown argument" + (unknown.Count > 1 ? "s " : " ") + string.Join(", ", unknown.Select(u => "-" + u))
-                    + ". " + cmd.Name + " accepts: " + (accepted.Count == 0 ? "no arguments" : string.Join(", ", accepted.OrderBy(a => a).Select(a => "-" + a))));
+                    + ". " + cmd.Name + " accepts: " + (accepted.Count == 0 ? "no arguments" : string.Join(", ", accepted.OrderBy(a => a).Select(a => "-" + a)))
+                    + (cmd.TakesAssetList ? ". Assets to work on go after the run name, comma separated: dotasset.py " + cmd.Name + " \"Assets/A.mat,Assets/B.mat\"" : ""));
                 return ExitCode.Refused;
             }
             if (ctx.Writes)

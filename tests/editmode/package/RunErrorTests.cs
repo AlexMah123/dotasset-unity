@@ -28,6 +28,22 @@ namespace DotAsset.Tests
         }
 
         [Test]
+        public void AnUnknownArgumentSaysWhereAssetsGo()
+        {
+            RunResult r = Run("DeleteAsset", "-paths=x");
+            Assert.AreEqual(2, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
+            StringAssert.Contains("after the run name", r.Error);
+        }
+
+        [Test]
+        public void ARefusedAssetListNamesFromAndTo()
+        {
+            RunResult r = Run("MoveAsset", "", Folder + "/Missing.txt");
+            Assert.AreEqual(2, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
+            StringAssert.Contains("-from and -to, or -spec", r.Error);
+        }
+
+        [Test]
         public void AnOpErrorFollowsTheFailedTarget()
         {
             RunResult r = Run("EditPrefab", Spec(@"{'Targets': [{'AssetPath': '" + Crate + @"', 'Ops': [

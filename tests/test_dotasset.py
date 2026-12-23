@@ -1787,6 +1787,20 @@ class PackageFiles(unittest.TestCase):
         self.assertIn("`#v%s`" % pkg["version"], readme, "README install pin")
         self.assertIn("DotAsset %s, Unity" % pkg["version"], readme, "README sample output")
 
+    def test_unrecognized_argument_names_args(self):
+        err = StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+            ops.main(["EditAsset", "--apply"])
+        self.assertEqual(stop.exception.code, ops.EXIT_REFUSED)
+        self.assertIn('--args "-apply"', err.getvalue())
+
+    def test_agent_prints_a_ruled_out_write(self):
+        out = StringIO()
+        with mock.patch.object(ops, "AGENT", True), redirect_stdout(out):
+            code = ops.unknown_outcome(mock.Mock(json=False), "a" * 32, None, may_have_written=False)
+        self.assertEqual(code, ops.EXIT_FAILED)
+        self.assertIn("error: failed, task " + "a" * 32, out.getvalue())
+
     def test_format_version_agrees(self):
         """N3: the wrapper's own --json report for a run it lost sight of carries the same FormatVersion as a
         RunResult, so a caller can check it on every run's JSON."""

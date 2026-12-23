@@ -18,7 +18,7 @@ namespace DotAsset
         {
             "SourceSize", "TextureType", "TextureShape", "sRGB", "AlphaSource", "AlphaIsTransparency", "ReadWrite", "Mipmaps",
             "MaxSize", "Compression", "CrunchedCompression", "CompressionQuality", "NPOTScale", "FilterMode", "WrapMode",
-            "AnisoLevel", "SpriteMode", "PixelsPerUnit", "Platforms",
+            "AnisoLevel", "SpriteMode", "PixelsPerUnit", "Platforms", "Sprites",
         };
 
         public override string Summary
@@ -64,6 +64,13 @@ namespace DotAsset
                 if (platformError != null)
                 {
                     ctx.Log.Error("Targets[" + i + "].Texture.Platforms: " + platformError);
+                    return ExitCode.Refused;
+                }
+                JToken sheet = Json.Get(tex, "Sprites");
+                string sheetError = sheet == null ? null : SpriteSheet.CheckShape(sheet);
+                if (sheetError != null)
+                {
+                    ctx.Log.Error("Targets[" + i + "].Texture.Sprites" + sheetError);
                     return ExitCode.Refused;
                 }
                 var many = Json.Get(targets[i], "AssetPaths");
@@ -137,6 +144,7 @@ namespace DotAsset
             ctx.BeginTarget();
             var errors = new List<string>();
             var changes = new List<JObject>();
+            var gone = new List<string>();
             using (var snapshot = new AssetSnapshot(importer))
             {
                 JToken tex = Json.Get(target, "Texture");
@@ -153,6 +161,12 @@ namespace DotAsset
                     JObject before = TextureState(ti, platforms);
                     ApplyTexture(ti, tex, errors);
                     Diff("Texture", before, TextureState(ti, platforms), changes);
+                    JToken sheet = Json.Get(tex, "Sprites");
+                    string sheetError = errors.Count > 0 || sheet == null ? null : SpriteSheet.Apply(ti, sheet, changes, gone);
+                    if (sheetError != null)
+                    {
+                        errors.Add("Texture.Sprites: " + sheetError);
+                    }
                 }
                 var props = Json.Obj(target, "Properties");
                 if (errors.Count == 0 && props != null)
@@ -176,6 +190,10 @@ namespace DotAsset
                 {
                     ctx.FailTarget(path, errors.Count > 0 ? errors[0] : ctx.TargetError);
                     return false;
+                }
+                foreach (string name in gone)
+                {
+                    ctx.Log.Warn(path + ": " + name + " is gone, references to it break");
                 }
                 if (changes.Count == 0)
                 {
@@ -260,7 +278,7 @@ namespace DotAsset
         static string TakesOver(string sprite, string owner)
         {
             return "sprite '" + sprite + "' would " + (owner != null ? "take over the id of '" + owner + "'" : "get another id")
-                + ", prefabs that use it would show another frame. Give m_InternalID and m_SpriteID for every sprite, ImporterExport -full lists them";
+                + ", prefabs that use it would show another frame. Use Texture.Sprites, it keeps the ids by name. Give m_InternalID and m_SpriteID for every sprite to write the raw list, ImporterExport -full lists them";
         }
 
         // The summary ImporterExport prints, its Platforms replaced by the named platforms' settings, overridden or not.
@@ -268,6 +286,8 @@ namespace DotAsset
         {
             JObject state = ImporterExportCommand.TextureSummary(t);
             state.Remove("Platforms");
+            // SpriteSheet.Apply plans these one by one.
+            state.Remove("Sprites");
             // The summary shows these two for a sprite only, a spec can set them on any texture.
             state["SpriteMode"] = t.spriteImportMode.ToString();
             state["PixelsPerUnit"] = Json.F(t.spritePixelsPerUnit);

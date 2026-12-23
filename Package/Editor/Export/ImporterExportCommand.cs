@@ -74,6 +74,10 @@ namespace DotAsset
             {
                 summary["SpriteMode"] = t.spriteImportMode.ToString();
                 summary["PixelsPerUnit"] = Json.F(t.spritePixelsPerUnit);
+                if (t.spriteImportMode == SpriteImportMode.Multiple)
+                {
+                    summary["Sprites"] = SpriteSheet.Read(t);
+                }
             }
             var platforms = new JObject();
             foreach (string platform in new[] { "Standalone", "Android", "iPhone", "WebGL", "PS4", "PS5", "XboxOne", "GameCoreXboxSeries", "Switch", "Server" })

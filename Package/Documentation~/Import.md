@@ -75,28 +75,23 @@ A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "las
 
 ## Slice a sprite sheet
 
-Slicing changes import settings, so it is an [EditImporter](Edit.md#editimporter) spec and needs `-apply`. For a texture that is not sliced yet, with two 32 by 32 frames side by side:
+Slicing changes import settings, so it is an [EditImporter](Edit.md#sprite-sheets) spec and needs `-apply`. For frames of 32 by 32 pixels:
 
 ```json
 {
   "Targets": [
     {
       "AssetPath": "Assets/Art/Hero.png",
-      "Texture": { "TextureType": "Sprite", "SpriteMode": "Multiple" },
-      "Properties": {
-        "m_SpriteSheet.m_Sprites": [
-          { "m_Name": "walk_0", "m_Rect": [0, 0, 32, 32], "m_Alignment": 9, "m_Pivot": [0.5, 0] },
-          { "m_Name": "walk_1", "m_Rect": [32, 0, 32, 32], "m_Alignment": 9, "m_Pivot": [0.5, 0] }
-        ]
+      "Texture": {
+        "TextureType": "Sprite", "SpriteMode": "Multiple",
+        "Sprites": { "Grid": { "CellSize": [32, 32] }, "Name": "walk_{0}", "Pivot": [0.5, 0] }
       }
     }
   ]
 }
 ```
 
-`m_Rect` is `[x, y, width, height]` in pixels from the bottom left corner. `m_Alignment` `9` takes the pivot from `m_Pivot`, here bottom center, as fractions of the frame. Unity gives each sprite its ids.
-
-This is for the first slicing. A sheet that already has sprites needs the ids of each, see [EditImporter](Edit.md#editimporter).
+The cells count from the top left, row by row: `walk_0`, `walk_1` and so on. The pivot is the bottom centre, as fractions of the frame. Run it again when the image grew by rows at the bottom, sprites in use keep their ids. For frames of different sizes give a list with a `Rect` each, see [Sprite sheets](Edit.md#sprite-sheets).
 
 ## Exit codes
 

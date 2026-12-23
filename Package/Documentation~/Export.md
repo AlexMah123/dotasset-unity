@@ -278,6 +278,8 @@ A clip always has its timing. `EaseInDuration`, `EaseOutDuration`, `BlendInDurat
              "Compression": "Compressed", "ReadWrite": false, "Platforms": { "Android": { "MaxSize": 1024, "Format": "ASTC_6x6" } } }
 ```
 
+A sheet (`SpriteMode` `Multiple`) also has `Sprites`, each with `Name`, `Rect`, `Pivot` and `Border`, in the form [`Texture.Sprites`](Edit.md#sprite-sheets) takes back. `-full` lists their ids in `Properties`.
+
 Models add one with scale, animation, mesh and material import settings, the clip list, and `Meshes`, the meshes the import made:
 
 ```json

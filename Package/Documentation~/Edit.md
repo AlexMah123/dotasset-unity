@@ -255,13 +255,47 @@ A material inside a model (`.fbx`) is refused, it is rebuilt on every import. Ex
 | `SpriteMode` | `None`, `Single`, `Multiple`, `Polygon` |
 | `PixelsPerUnit` | number |
 | `Platforms` | `{"<platform>": {"Override" (default true), "MaxSize", "Format" (a TextureImporterFormat name), "Compression", "CompressionQuality", "CrunchedCompression"}}`. Platform names: `Standalone`, `Android`, `iPhone`, `WebGL`, ... |
+| `Sprites` | the sprites of a sheet, a grid or a list, see [Sprite sheets](#sprite-sheets) |
 | `SourceSize` | read-only, ignored |
 
 `Properties` writes importer fields by serialized path, as `ImporterExport` lists them, for models, audio and anything else. These are not always the names in the `.meta` file: its `meshes.globalScale` is `m_GlobalScale` here. A dry run restores the importer from a snapshot and does not reimport.
 
 The dry run's plan lists each value it would change, before and after: `Texture.<key>` for texture keys, `Texture.Platforms.<platform>` for a platform block, the serialized path for `Properties`. An asset that already has every value is left alone, not reimported or journaled. The journal keeps only the `.meta` (the source file is never written), so `UndoRun` puts the old settings back and reimports.
 
-A prefab references a sprite of a sheet by its id, and in a raw `m_SpriteSheet.m_Sprites` list the id stays with the position, not the name. A list that would give a sprite another one's id fails the target. To add a frame later, write the whole list and give `m_InternalID` and `m_SpriteID` for every sprite: the old values as `ImporterExport -full` lists them, and new, unused ones for the new frame.
+A prefab references a sprite of a sheet by its id, and in a raw `m_SpriteSheet.m_Sprites` list the id stays with the position, not the name. A list that would give a sprite another one's id fails the target. Use `Texture.Sprites`, it keeps the ids by name. A raw list has to give `m_InternalID` and `m_SpriteID` for every sprite: the old values as `ImporterExport -full` lists them, and new, unused ones for a new frame.
+
+### Sprite sheets
+
+`Texture.Sprites` slices a sheet, the first time and again later. It needs `TextureType` `Sprite` and `SpriteMode` `Multiple`, in the spec or already set. Either a grid:
+
+```json
+{ "Targets": [ { "AssetPath": "Assets/Art/Hero.png", "Texture": { "TextureType": "Sprite", "SpriteMode": "Multiple",
+  "Sprites": { "Grid": { "CellSize": [32, 32], "Offset": [0, 0], "Padding": [0, 0] }, "Name": "walk_{0}", "Pivot": [0.5, 0] } } } ] }
+```
+
+or a list, as `ImporterExport` prints it in `Summary`:
+
+```json
+{ "Targets": [ { "AssetPath": "Assets/Textures/Rock.png", "Texture": { "TextureType": "Sprite", "SpriteMode": "Multiple",
+  "Sprites": [ { "Name": "pebble", "Rect": [0, 0, 32, 32], "Pivot": [0.5, 0.5], "Border": [0, 0, 0, 0] },
+               { "Name": "boulder", "Rect": [32, 0, 32, 32] } ] } } ] }
+```
+
+| Key | Meaning |
+| --- | --- |
+| `Grid` | `CellSize` `[width, height]` or `Count` `[columns, rows]`, plus `Offset` and `Padding` (default 0). Cells count from the top left, row by row. Only whole cells become sprites, empty ones too |
+| `Name` (grid) | `{0}` is the cell's number from 0. Default `<file>_{0}` |
+| `Name` | the sprite's name, once per list |
+| `OldName` | the name the sprite had, it keeps its ids and references. Once renamed, the same spec changes nothing |
+| `Rect` | `[x, y, width, height]` in pixels of the source image from the **bottom left**, whatever `MaxSize` is |
+| `Pivot` | fractions of the sprite, default the centre |
+| `Border` | `[left, bottom, right, top]` in pixels, default 0 |
+
+- The list replaces all sprites of the sheet. A sprite it leaves out is gone, and the run warns: `walk_7 is gone, references to it break`.
+- **A name the sheet has keeps its ids**, in any order, so a prefab that shows `walk_1` still shows `walk_1`. Only the keys given change, the outline, physics shape and bones stay. A new name needs a `Rect` and gets new ids.
+- In a grid the number belongs to the place. More rows at the bottom keep every number, more columns or another cell size put other pictures under the old names: check the `Rect` changes in the plan, or use a list.
+- A name used twice, a rect outside the image or without a size, or an unknown `OldName` fails the target. To swap two names, rename through a free one in two runs.
+- The plan has one entry per sprite, `Texture.Sprites.<name>`, and `Texture.Sprites` when the order changes.
 
 ## EditAnimatorController
 

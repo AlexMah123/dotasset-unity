@@ -2048,12 +2048,13 @@ def editor_open(base):
     return "editor pid" in r.stdout
 
 
-def write_png(path, size=4):
-    """A size x size grey RGBA PNG, enough for Unity to import a texture."""
+def write_png(path, size=4, height=None):
+    """A size x size (or size x height) grey RGBA PNG, enough for Unity to import a texture."""
+    height = height or size
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-    rows = b"".join(b"\x00" + b"\x80\x80\x80\xff" * size for _ in range(size))
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+    rows = b"".join(b"\x00" + b"\x80\x80\x80\xff" * size for _ in range(height))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, height, 8, 6, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
@@ -2167,6 +2168,52 @@ def check_importer(base, tmp):
     if kind != "Default":
         return "after undoing EditImporter the texture is %s, expected Default" % kind
     return resave_journals_meta(base, texture)
+
+
+def check_sprite_sheet(base, tmp):
+    # A sheet sliced, a sprite of it in a prefab, the image grown by a row by another program and sliced again after a
+    # real refresh: the prefab still names the same sprite.
+    sheet = ROOT + "/Walk.png"
+    prefab = ROOT + "/Walker.prefab"
+    image = os.path.join(project_of(base), *sheet.split("/"))
+    path = spec("sprite_sheet", {"Targets": [{"AssetPath": sheet, "Texture": {
+        "TextureType": "Sprite", "SpriteMode": "Multiple",
+        "Sprites": {"Grid": {"CellSize": [32, 32]}, "Name": "walk_{0}", "Pivot": [0.5, 0]}}}]}, tmp)
+
+    def slice_sheet(height, names):
+        write_png(image, 64, height)
+        problem = fresh_host(base) or expect(base, "EditImporter -apply", ["EditImporter", "--args", '-spec="%s" -apply' % path], 0)
+        if problem:
+            return problem
+        got = [s["Name"] for s in export_of("ImporterExport", base, sheet).get("Summary", {}).get("Sprites") or []]
+        return None if got == names else "a sheet of 64 x %d has the sprites %s, expected %s" % (height, got, names)
+
+    def shown():
+        renderer = component(export_of("PrefabExport", base, prefab), "Walker", "SpriteRenderer") or {}
+        return (renderer.get("Properties") or {}).get("m_Sprite")
+
+    problem = slice_sheet(64, ["walk_%d" % i for i in range(4)])
+    if problem:
+        return problem
+    create = spec("walker", {"Assets": [{"Kind": "Prefab", "Path": prefab, "Root": "Walker", "Components": [
+        {"Type": "SpriteRenderer", "Properties": {"m_Sprite": {"Asset": sheet, "Sub": "walk_1"}}}]}]}, tmp)
+    problem = expect(base, "CreateAsset Walker.prefab", ["CreateAsset", "--args", '-spec="%s"' % create], 0)
+    if problem:
+        return problem
+
+    def text():
+        with open(os.path.join(project_of(base), *prefab.split("/")), "rb") as f:
+            return f.read()
+
+    before, saved = shown(), text()
+    if "walk_1" not in json.dumps(before):
+        return "the prefab shows %s, expected walk_1" % before
+    problem = slice_sheet(96, ["walk_%d" % i for i in range(6)])
+    if problem:
+        return problem
+    if shown() != before or text() != saved:
+        return "after slicing again the prefab shows %s, expected %s" % (shown(), before)
+    return None
 
 
 def resave_journals_meta(base, texture):
@@ -2406,6 +2453,7 @@ NEEDS = {
     # "step name": "reason: one sentence",
     "unity cli: list, run, batch": "outside process: the Unity CLI calls the adapter in the editor or the warm host.",
     "duplicate in the open scene": "editor open: 2022.3 duplicates through the editor's Selection, on a loaded scene.",
+    "sprite sheet: slice again": "real import: another program grows the image, and Unity finds it by a refresh.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2483,6 +2531,7 @@ def steps_of(specs):
         ("audit material and fix", check_audit_material, None),
         ("missing script, audit, fix", check_missing_script, None),
         ("texture audit, export, fix", check_importer, None),
+        ("sprite sheet: slice again", check_sprite_sheet, None),
         ("rename shader property", check_rename_shader_property, None),
         ("rebind animation", check_rebind_animation, None),
         ("remap script by guid", check_remap_script, None),

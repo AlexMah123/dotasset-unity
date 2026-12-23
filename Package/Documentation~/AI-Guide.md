@@ -25,6 +25,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Change fields of a ScriptableObject or any asset object, insert or remove list entries | `EditAsset` | Edit |
 | Change material values, textures, keywords, shader, render queue, variant parent | `EditMaterial` | Edit |
 | Change texture import settings (type, sRGB, compression, max size, mipmaps, platform overrides), or any importer field | `EditImporter` | Edit |
+| Slice a sprite sheet, or slice it again without breaking the sprites in use | `EditImporter` `Texture.Sprites` | Edit |
 | Add or change Animator parameters, layers, states, blend trees, transitions and conditions | `EditAnimatorController` | Edit |
 | Rename a parameter and every condition and blend tree that reads it | `EditAnimatorController` op `RenameParameter` | Edit |
 | Set or remove an animation clip's curves, keys and events, change its loop settings or frame rate | `EditAnimationClip` | Edit |

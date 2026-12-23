@@ -131,6 +131,8 @@ namespace DotAsset.Tests
             string run = "-run=" + Path.GetFileName(Path.GetDirectoryName(journal)) + " -apply";
             UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
             RunResult refused;
+            // Unity 2022.3 keeps the file open after the edit, so it could not be held alone.
+            AssetDatabase.ReleaseCachedFileHandles();
             using (new FileStream(DotAssetPaths.Absolute(Mat), FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 refused = RunDispatcher.Run("UndoRun", new string[0], run, false);

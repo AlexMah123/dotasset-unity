@@ -580,7 +580,10 @@ namespace DotAsset.Tests
         [TestCase("RunTestFreeze", "RunTestGone", "DotAsset.Tests.")]
         [TestCase("RunTestOuter/Inner", "RunTestOuter/Gone", "DotAsset.Tests.")]
         [TestCase("RunTestGlobalEffect", "RunTestGone", "")]
+#if UNITY_2023_1_OR_NEWER
+        // Only as an argument of generic classes, which Unity 2022.3 does not store.
         [TestCase("RunTestPayload", "RunTestGone", "DotAsset.Tests.")]
+#endif
         public void RenameSerializeReferenceTypeReachesVariantsAndScenes(string cls, string gone, string ns)
         {
             UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
@@ -644,7 +647,11 @@ namespace DotAsset.Tests
             string own = Prefab<RunTestRefs>("Own", r => Fill(r, 100));
             string plain = Prefab<RunTestRefs>("Plain", r => r.item = new RunTestBurn { x = 1 });
             string added = Variant("Added", plain, r => { }, r => r.item = new RunTestFreeze { x = 2 });
-            string box = Prefab<RunTestRefs>("Box", r => r.item = new RunTestBox<RunTestFreeze> { held = new RunTestFreeze { x = 3 } });
+            var paths = new List<string> { own, added };
+#if UNITY_2023_1_OR_NEWER
+            // Unity 2022.3 stores no generic class in a [SerializeReference] field.
+            paths.Add(Prefab<RunTestRefs>("Box", r => r.item = new RunTestBox<RunTestFreeze> { held = new RunTestFreeze { x = 3 } }));
+#endif
             // A ScriptableObject stored in a prefab.
             string sub = Prefab<BoxCollider>("Sub", c => { });
             var holder = ScriptableObject.CreateInstance<RunTestRefHolder>();
@@ -652,7 +659,8 @@ namespace DotAsset.Tests
             holder.effect = new RunTestFreeze { x = 4 };
             AssetDatabase.AddObjectToAsset(holder, sub);
             AssetDatabase.SaveAssetIfDirty(holder);
-            foreach (string path in new[] { own, added, box, sub })
+            paths.Add(sub);
+            foreach (string path in paths)
             {
                 string values = Values(path);
                 Break(path, "RunTestFreeze", "RunTestGone");

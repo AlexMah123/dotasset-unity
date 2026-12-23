@@ -766,7 +766,13 @@ namespace DotAsset.Tests
                     {
                         mat.renderQueue = 2470;
                         EditorUtility.SetDirty(mat);
+#if UNITY_6000_0_OR_NEWER
                         AssetDatabase.SaveAssetIfDirty(mat);
+#else
+                        // Unity 2022.3 asks the hook only in SaveAssets. SaveAssetIfDirty passes it by there, which is
+                        // why every command calls Keep itself.
+                        AssetDatabase.SaveAssets();
+#endif
                     }
                     else if (action == "Move")
                     {

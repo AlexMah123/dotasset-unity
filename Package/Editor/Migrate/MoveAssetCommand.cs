@@ -11,6 +11,7 @@ namespace DotAsset
     // Also flags what a GUID cannot carry: Resources.Load paths and other path strings in code.
     // Usage: dotasset.py MoveAsset --args '-from=Assets/Old/Gun.prefab -to=Assets/Weapons/Gun.prefab -apply'
     //        dotasset.py MoveAsset --args '-spec="C:/temp/moves.json" -apply'    {"Moves": [{"From": ..., "To": ...}]}
+    // Refuses a move that would break a link by path in a UXML or USS file, which it cannot rewrite yet.
     // Docs/Migrate.md
     public sealed class MoveAssetCommand : DotAssetCommand
     {
@@ -41,10 +42,12 @@ namespace DotAsset
             // A dry run moves nothing, so it tracks the paths earlier moves would free and fill: a chain A to B,
             // B to C checks the same way it runs.
             var plan = new DryRunPaths();
-            foreach (var move in moves)
+            var links = new LinkCheck(ctx, moves);
+            for (int i = 0; i < moves.Count; i++)
             {
-                string from = move.Key;
-                string to = move.Value;
+                links.Next(i);
+                string from = moves[i].Key;
+                string to = moves[i].Value;
                 string label = from + " -> " + to;
                 bool isFolder = plan.IsFolder(from);
                 if (!plan.Exists(from))
@@ -88,11 +91,8 @@ namespace DotAsset
                     continue;
                 }
                 string parent = Path.GetDirectoryName(to).Replace('\\', '/');
-                if (!plan.IsFolder(parent))
-                {
-                    ctx.Log.Info((ctx.DryRun ? "would create folder " : "creating folder ") + parent);
-                }
-                else if (!plan.Touches(from) && !plan.Touches(to))
+                bool newFolder = !plan.IsFolder(parent);
+                if (!newFolder && !plan.Touches(from) && !plan.Touches(to))
                 {
                     string problem = AssetDatabase.ValidateMoveAsset(from, to);
                     if (!string.IsNullOrEmpty(problem))
@@ -100,6 +100,18 @@ namespace DotAsset
                         ctx.FailTarget(label, problem);
                         continue;
                     }
+                }
+
+                string broken = links.Reason(i);
+                if (broken != null)
+                {
+                    ctx.FailTarget(label, broken);
+                    continue;
+                }
+
+                if (newFolder)
+                {
+                    ctx.Log.Info((ctx.DryRun ? "would create folder " : "creating folder ") + parent);
                 }
 
                 scripts = scripts ?? AssetScan.All(new[] { "Assets" }, p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -135,8 +147,10 @@ namespace DotAsset
                 moved++;
                 ctx.Log.Info("moved " + label);
             }
+            links.Next(moves.Count);
             if (!ctx.DryRun)
             {
+                links.Reimport();
                 ctx.Log.Info("moved " + moved + " of " + moves.Count);
             }
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
@@ -203,7 +217,7 @@ namespace DotAsset
                 moves.Add(new KeyValuePair<string, string>(from, to));
             }
 
-            static bool Within(string path, string root, out string rest)
+            public static bool Within(string path, string root, out string rest)
             {
                 rest = null;
                 if (string.Equals(path, root, StringComparison.OrdinalIgnoreCase))
@@ -258,6 +272,160 @@ namespace DotAsset
             {
                 string original = Original(path);
                 return original != null && AssetDatabase.IsValidFolder(original);
+            }
+        }
+
+        // The links by path in UXML and USS files that the moves of one spec would break. A link holds when, after all of
+        // them, it still names the asset it names now, so a sheet and its icon can move in two pairs. A link with a GUID
+        // follows its asset, Unity goes by the GUID and only warns about the old path. A link broken before stays out.
+        sealed class LinkCheck
+        {
+            readonly RunContext ctx;
+            readonly List<KeyValuePair<string, string>> moves;
+            readonly List<TextLinks.Link> links;
+            // Moves that failed or will be refused, which the others cannot count on.
+            readonly bool[] off;
+            readonly string[] reasons;
+            readonly bool atomic;
+            int failures;
+
+            // Reads the text files once, before the first move.
+            public LinkCheck(RunContext ctx, List<KeyValuePair<string, string>> moves)
+            {
+                this.ctx = ctx;
+                this.moves = moves;
+                atomic = ctx.Args.Has("atomic") || !ctx.Args.Off("atomic");
+                off = new bool[moves.Count];
+                reasons = new string[moves.Count];
+                failures = ctx.FailedTargets.Count;
+                links = TextLinks.All(ctx.Log).Where(l => l.Path != null && (Moves(l.Path) || Moves(l.File))
+                    && TextLinks.OnDisk(l.Path) && TextLinks.ByGuid(l) == null).ToList();
+                Check(0);
+            }
+
+            bool Moves(string path)
+            {
+                string rest;
+                return moves.Any(m => DryRunPaths.Within(path, m.Key, out rest));
+            }
+
+            // Why move i would break a link, or null.
+            public string Reason(int i)
+            {
+                return reasons[i];
+            }
+
+            // Call before move i, and with the number of moves at the end. A move that failed in between can break links
+            // the others counted on. With -atomic they are all rolled back, so only -atomic=false looks again.
+            public void Next(int i)
+            {
+                if (ctx.FailedTargets.Count == failures)
+                {
+                    return;
+                }
+                failures = ctx.FailedTargets.Count;
+                off[i - 1] = true;
+                if (!atomic)
+                {
+                    Check(i);
+                }
+            }
+
+            // Gives every move from first on that breaks a link its reason, and again without those until the rest hold.
+            void Check(int first)
+            {
+                bool again = links.Count > 0;
+                while (again)
+                {
+                    var found = new Dictionary<int, TextLinks.Link>();
+                    var more = new Dictionary<int, int>();
+                    foreach (TextLinks.Link link in links)
+                    {
+                        int byTarget, byFile;
+                        string target = After(link.Path, first, out byTarget);
+                        string file = After(link.File, first, out byFile);
+                        if (string.Equals(link.PathFrom(file), target, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                        int move = byTarget >= 0 ? byTarget : byFile;
+                        if (move < 0)
+                        {
+                            // Only moves already made are left to blame.
+                            if (first == moves.Count)
+                            {
+                                ctx.Log.Warn(file + " lost its link to " + target + ", line " + link.Line + ": another move of this run failed. Change the link by hand");
+                            }
+                            continue;
+                        }
+                        if (found.ContainsKey(move))
+                        {
+                            more[move]++;
+                            continue;
+                        }
+                        found[move] = link;
+                        more[move] = 0;
+                        reasons[move] = byTarget >= 0
+                            ? link.File + " links to " + (Same(link.Path, moves[move].Key) ? "it" : link.Path) + " by path, line " + link.Line
+                            : (Same(link.File, moves[move].Key) ? "its" : link.File + " has a") + " relative link to " + link.Path
+                                + (Same(link.File, moves[move].Key) ? string.Empty : " that") + " would break, line " + link.Line;
+                    }
+                    foreach (var pair in found)
+                    {
+                        off[pair.Key] = true;
+                        reasons[pair.Key] += (more[pair.Key] > 0 ? " (and " + more[pair.Key] + " more)" : string.Empty)
+                            + ". MoveAsset cannot rewrite UXML and USS yet: change the link by hand"
+                            + (pair.Value.Relative != null ? ", or move both" : string.Empty);
+                    }
+                    again = found.Count > 0;
+                }
+            }
+
+            // Call after the last move. Between two moves Unity can import a file while its link names nothing, and a link
+            // that is right again at the end does not bring the asset back by itself.
+            public void Reimport()
+            {
+                if (atomic && ctx.FailedTargets.Count > 0)
+                {
+                    return;
+                }
+                var files = new HashSet<string>(StringComparer.Ordinal);
+                foreach (TextLinks.Link link in links)
+                {
+                    int byTarget, byFile;
+                    string target = After(link.Path, 0, out byTarget);
+                    string file = After(link.File, 0, out byFile);
+                    if ((byTarget >= 0 || byFile >= 0) && Same(link.PathFrom(file), target))
+                    {
+                        files.Add(file);
+                    }
+                }
+                TextLinks.Reimport(files, "its links moved along", ctx.Log);
+            }
+
+            static bool Same(string a, string b)
+            {
+                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            }
+
+            // Where path is after the moves that go through. by is the first of them, from first on, that takes it, or -1.
+            string After(string path, int first, out int by)
+            {
+                by = -1;
+                for (int i = 0; i < moves.Count; i++)
+                {
+                    string rest;
+                    if (off[i] || !DryRunPaths.Within(path, moves[i].Key, out rest))
+                    {
+                        continue;
+                    }
+                    path = moves[i].Value + rest;
+                    if (by < 0 && i >= first)
+                    {
+                        by = i;
+                    }
+                }
+                return path;
             }
         }
 

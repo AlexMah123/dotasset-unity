@@ -1680,6 +1680,7 @@ class PackageFiles(unittest.TestCase):
     FILE_WRITES = {
         "Core/RunJournal.cs": (24, "the journal: backups, restores, its own records"),
         "Core/TaskQueue.cs": (14, "queue tasks, results and the heartbeat under Library/DotAsset"),
+        "Core/TextLinks.cs": (1, "no write, it asks where a local package's file is on disk"),
         "Core/DotAssetPaths.cs": (6, "ReplaceText (temp file then replace) and pruning old exports and reports"),
         "Audit/AuditReport.cs": (3, "the report and its own fix spec, -report checked by PathRefusal"),
         "Core/Cli.cs": (2, "the -resultFile of a command-line run"),

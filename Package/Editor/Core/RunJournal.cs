@@ -864,6 +864,10 @@ namespace DotAsset
             {
                 AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
             }
+            if (reimport.Count > 0)
+            {
+                TextLinks.Reimport(TextLinks.UsersOf(reimport, reimport, log), "it links to a restored file", log);
+            }
             log.Info("restored " + restored + " of " + list.Count + " journaled path(s)" + (problems.Count > 0 ? ", stopped at the first failure" : string.Empty));
             return problems;
         }

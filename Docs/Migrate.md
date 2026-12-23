@@ -48,6 +48,15 @@ python dotasset.py MoveAsset --args '-spec="C:/temp/moves.json" -apply'
 
 Missing parent folders are created, and removed again when the move fails. `To` must not exist, and a folder cannot move into itself. Moves run in spec order, each one sees the project as the previous one left it, so a chain (`A` to `B`, then `B` to `C`) works and a swap needs a temporary name. So does a rename that changes only the case (`Red.mat` to `RED.mat`): one move is refused (exit 1) with a reason that says so, since Unity takes both names for the same asset. Move it to `Red_tmp.mat` and then to `RED.mat` in one spec. Each move goes through `AssetDatabase.MoveAsset`, which keeps the GUID and the `.meta`. The run warns for every `.cs` under `Assets` that contains the old path, or, under a `Resources` folder, the old `Resources.Load` path.
 
+UI Toolkit files (`.uxml`, `.uss`, `.tss`) can link to a file by its path alone, and such a link breaks when the file moves. `MoveAsset` cannot rewrite those links yet, so it fails the target instead (exit 1, in the dry run too), before it writes anything:
+
+- Something that moves is linked by path: `Assets/UI/Base.uss links to it by path, line 12`. Links from `Assets` and every embedded or local package count: `url(...)`, `@import`, `src="..."` and `project:` links, written from the project root (`/Assets/...`) or relative to the file.
+- A file that moves has a relative link that would break: `its relative link to Assets/UI/Icon.png would break, line 12`.
+
+Files that link to each other with relative links move together, as one folder or as several pairs of one spec: only the state after the last move counts, and the run then imports those files again. A link that also holds `fileID`, `guid` and `type`, as UI Builder writes it, never stops a move: Unity goes by the GUID and at most warns about the old path at the next import. For any other link, change it to that form by hand first. Comments, `resource(...)`, links with another scheme (`unity-theme:`, `http:`) and links that are broken already are skipped. With `-atomic=false`, when one move of a pair is made and the other then fails, a W line names the link that broke.
+
+Not seen: a relative path in a UXML attribute other than `src`, paths with CSS escapes (`\`), and a high resolution `@2x` image, which Unity finds by its name beside the normal one. Move those two together.
+
 ## DuplicateAsset
 
 `-from`, `-to`, or `-spec` with `{"Copies": [{"From", "To"}]}`. The copy gets new GUIDs; references inside a copied folder still point at the originals. Missing parent folders are created and removed again when the copy fails. A folder cannot be copied into itself.
@@ -219,6 +228,7 @@ Every writing run keeps the files it touches, as they were before it, in `Librar
 - A scene `CreateAsset` added to the Build Settings (`AddToBuild`) leaves the scene list again. Refused when the list changed after the run, including another active build profile on Unity 6. The dry run lists it as `remove from build`.
 - Refused as a whole, nothing restored, when any of those paths changed after the run (an edit by hand, a later run), is a scene open in the editor or the prefab in Prefab Mode, or has unsaved changes in the editor. A path already as it was before the run (put back by an undo that stopped partway, or a created file that is gone again) is not a change.
 - A journal with an entry that is not a path under `Assets/` or `Packages/` (or a Build Settings entry) is refused as a whole: `not a project asset path, the journal was changed by something else`.
+- A `.uxml`, `.uss` or `.tss` file with a link to a restored file is imported again, its bytes untouched: Unity does not always do that by itself, after a move for one, and the file would stay without its icon or style. The log names each one.
 - A run is undone once. The dry run lists each path as `rewrite`, `restore` (absent now) or `delete` (created by the run).
 - The undo writes a journal of its own.
 - When other callers share the project, set `--caller` (or `DOTASSET_CALLER`) on every call, so `-run=last` refuses their runs. A caller that sets none cannot be told apart from another that sets none, so the run's id stays the safe choice.

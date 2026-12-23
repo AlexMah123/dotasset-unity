@@ -188,7 +188,6 @@ An export shows `m_Mode` and `m_CallState` as names (`Void`, `RuntimeOnly`, `Edi
 | `AssetPath` | the asset file. Prefabs and scenes are refused, use `EditPrefab` / `EditScene`. So are imported assets (textures, models, audio): their objects are rebuilt from the source file on every import, change them with `EditImporter` |
 | `Sub`, `SubType` | a named sub-asset instead of the main object; `SubType` when names repeat |
 | `Properties`, `ArrayOps` | as above |
-| the typed keys below | tags, layers, sorting layers, collisions and the build list by name |
 
 A snapshot of the object is taken first and restored when the target fails or the run is dry. For a script's ScriptableObject the snapshot is its serialized JSON, so restoring it never runs `Awake` or `OnEnable`.
 
@@ -238,7 +237,7 @@ They apply before `Properties` and `ArrayOps`, and a key on the wrong file refus
 
 | Key | File | Meaning |
 | --- | --- | --- |
-| `AddTags`, `RemoveTags` | `TagManager.asset` | names. A tag already there, or already gone, changes nothing. Unity's own tags cannot be removed |
+| `AddTags`, `RemoveTags` | `TagManager.asset` | names. A tag already there, or already gone, changes nothing. A name in both ends up added. Unity's own tags cannot be removed |
 | `Layers` | `TagManager.asset` | `{"8": "Ground"}`, `""` clears. Layers 0, 1, 2, 4 and 5 are Unity's and refused. A name on two layers fails |
 | `SortingLayers` | `TagManager.asset` | the whole list, back to front, with `Default` in it. A name that stays keeps its id. A layer left out is warned about: renderers on it lose it |
 | `Collisions` | `DynamicsManager.asset` (3D), `Physics2DSettings.asset` (2D) | `[{"A": "Enemy", "B": 8, "Collide": false}]`, a layer name or 0-31. Pairs not named stay. Names set by an earlier target of the same spec count |

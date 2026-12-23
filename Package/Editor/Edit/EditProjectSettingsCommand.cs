@@ -129,7 +129,7 @@ namespace DotAsset
                     }
                     if (string.Equals(path, TagManager, StringComparison.OrdinalIgnoreCase) && ctx.FailedTargets.Count == failed)
                     {
-                        // Write drops the copy's changes with it, so they are read before that.
+                        // After -apply the copy is gone and the live object has the names.
                         layers = LayerNames(copy) ?? LayerNames(SettingsFile.Live(TagManager));
                     }
                 }

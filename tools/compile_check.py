@@ -7,7 +7,7 @@ temporary folder, and touches nothing in the project. Each project must have ope
 Two more passes swap Unity's base class library for .NET Standard 2.1 and for Microsoft's .NET Framework 4.8
 reference assemblies, which refuse what Unity's own profile lets through, e.g. string.Contains(char).
 Warnings about obsolete APIs in the package fail the check, as the code rules forbid them.
-Usage: python tools/compile_check.py [project ...]   (default: every ../DotAssetTest-* that uses this package)
+Usage: python tools/compile_check.py [project ...]   (default: every DotAssetTest-* next to the main checkout that uses this package)
 """
 import glob
 import json
@@ -47,12 +47,31 @@ def sources(root=EDITOR):
 OPTIONAL = [("DotAsset.Editor.UnityCli", os.path.join(EDITOR, "UnityCli"))]
 
 
+def main_checkout(repo):
+    """The folder of the main checkout that repo is a worktree of, repo itself for the main checkout or without git."""
+    try:
+        r = subprocess.run(["git", "-C", repo, "rev-parse", "--git-common-dir"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace")
+    except OSError:
+        return repo
+    if r.returncode != 0:
+        return repo
+    return os.path.dirname(os.path.abspath(os.path.join(repo, r.stdout.strip())))
+
+
+def installs_package(project):
+    try:
+        with open(os.path.join(project, "Packages", "manifest.json"), encoding="utf-8-sig") as f:
+            return "com.alexmah.dotasset" in json.load(f).get("dependencies", {})
+    except (OSError, ValueError):
+        return False
+
+
 def default_projects():
-    """Sibling DotAssetTest-* projects that install this package, one per Unity version."""
+    """DotAssetTest-* projects next to the main checkout that install this package, one per Unity version."""
     seen, picked = set(), []
-    for project in sorted(glob.glob(os.path.join(os.path.dirname(REPO), "DotAssetTest-*"))):
-        manifest = os.path.join(project, "Packages", "manifest.json")
-        if not os.path.isfile(manifest) or "DotAsset/Package" not in open(manifest, encoding="utf-8").read():
+    for project in sorted(glob.glob(os.path.join(os.path.dirname(main_checkout(REPO)), "DotAssetTest-*"))):
+        if not installs_package(project):
             continue
         version = unity_version(project)
         if version not in seen:

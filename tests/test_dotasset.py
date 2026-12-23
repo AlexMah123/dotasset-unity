@@ -1816,6 +1816,176 @@ class PackageFiles(unittest.TestCase):
                     json.loads("{" + body + "}")  # a fragment such as "ArrayOps": [...]
 
 
+class OnProject(unittest.TestCase):
+    """tools/on_project.py points a test project at the package of the checkout it runs from, under a lock."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.main = os.path.join(self.tmp, "Tool")
+        self.tree = os.path.join(self.main, ".claude", "worktrees", "x")
+        os.makedirs(os.path.join(self.main, "Package"))
+        os.makedirs(os.path.join(self.tree, "Package"))
+        self.project = make_project(os.path.join(self.tmp, "DotAssetTest-A"))
+        os.makedirs(os.path.join(self.project, "Packages"))
+        os.makedirs(os.path.join(self.project, "Library"))
+        self.manifest = os.path.join(self.project, "Packages", "manifest.json")
+        self.packages_lock = os.path.join(self.project, "Packages", "packages-lock.json")
+        self.lock = os.path.join(self.project, "Library", "DotAssetAgent.lock")
+        self.original = (b'{\r\n  "dependencies": {\r\n    "com.alexmah.dotasset": "file:../../Tool/Package",\r\n'
+                         b'    "com.unity.timeline": "1.8.13"\r\n  }\r\n}\r\n')
+        self.original_lock = b'{"dependencies": {}}\n'
+        self.put(self.manifest, self.original)
+        self.put(self.packages_lock, self.original_lock)
+        self.seen = os.path.join(self.tmp, "seen.json")
+
+    def put(self, path, data):
+        with open(path, "wb") as f:
+            f.write(data)
+
+    def get(self, path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    def module(self, name):
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        try:
+            return importlib.import_module(name)
+        finally:
+            sys.path.pop(0)
+
+    def tool(self, *argv, repo=None):
+        on_project = self.module("on_project")
+        err = StringIO()
+        with mock.patch.object(on_project, "REPO", repo or self.tree), \
+                mock.patch.object(on_project, "main_checkout", lambda _: self.main), redirect_stderr(err):
+            code = on_project.main(["--project", self.project] + list(argv))
+        return code, err.getvalue()
+
+    def command(self, exit_code=0):
+        """Keeps the manifest it saw and rewrites the packages lock, as Unity does."""
+        script = ("import shutil, sys\n"
+                  "shutil.copyfile(sys.argv[1], sys.argv[3])\n"
+                  "open(sys.argv[2], 'w').write('rewritten')\n"
+                  "sys.exit(%d)" % exit_code)
+        return ["--", sys.executable, "-c", script, self.manifest, self.packages_lock, self.seen]
+
+    def assert_restored(self):
+        self.assertEqual(self.get(self.manifest), self.original)
+        self.assertEqual(self.get(self.packages_lock), self.original_lock)
+        self.assertFalse(os.path.exists(self.lock))
+
+    def stale_record(self, pid):
+        """What a killed tool leaves: a repointed manifest and the lock that holds the originals."""
+        self.put(self.lock, json.dumps({
+            "Pid": pid, "Package": "gone", "Started": 0, "Repointed": True,
+            "Manifest": base64.b64encode(self.original).decode("ascii"),
+            "PackagesLock": base64.b64encode(self.original_lock).decode("ascii"),
+        }).encode("utf-8"))
+        self.put(self.manifest, self.original.replace(b"../../Tool/Package", b"C:/gone/Package"))
+        self.put(self.packages_lock, b"stale")
+
+    def test_the_command_sees_this_checkout_and_both_files_come_back(self):
+        code, err = self.tool(*self.command())
+        self.assertEqual(code, 0, err)
+        package = os.path.join(self.tree, "Package").replace("\\", "/")
+        self.assertEqual(self.get(self.seen),
+                         self.original.replace(b"../../Tool/Package", package.encode("utf-8")))
+        self.assert_restored()
+
+    def test_a_failing_command_still_restores(self):
+        code, err = self.tool(*self.command(exit_code=7))
+        self.assertEqual(code, 7, err)
+        self.assert_restored()
+
+    def test_from_the_main_checkout_the_manifest_is_left_alone(self):
+        code, err = self.tool(*self.command(), repo=self.main)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.get(self.seen), self.original)
+        self.assertEqual(self.get(self.packages_lock), b"rewritten")
+        self.assertFalse(os.path.exists(self.lock))
+
+    def test_a_record_from_a_dead_pid_is_restored_and_taken_over(self):
+        self.stale_record(999999)
+        code, err = self.tool(*self.command())
+        self.assertEqual(code, 0, err)
+        self.assertIn(b"com.alexmah.dotasset", self.get(self.seen))
+        self.assertNotIn(b"C:/gone", self.get(self.seen))
+        self.assert_restored()
+
+    def test_restore_alone(self):
+        self.stale_record(999999)
+        code, err = self.tool("--restore")
+        self.assertEqual(code, 0, err)
+        self.assert_restored()
+
+    def test_a_live_holder_is_refused_and_named(self):
+        self.stale_record(os.getpid())
+        held = self.get(self.manifest)
+        for argv in (self.command(), ["--wait", "1"] + self.command(), ["--restore"]):
+            code, err = self.tool(*argv)
+            self.assertEqual(code, 2, err)
+            self.assertIn("pid %d" % os.getpid(), err)
+        self.assertEqual(self.get(self.manifest), held)
+        self.assertFalse(os.path.exists(self.seen))
+
+    def test_a_dead_holder_whose_unity_still_runs_is_not_touched(self):
+        self.stale_record(999999)
+        held = self.get(self.manifest)
+        on_project = self.module("on_project")
+        with mock.patch.object(on_project.dotasset, "project_locked", lambda _: True):
+            code, err = self.tool(*self.command())
+        self.assertEqual(code, 2, err)
+        self.assertIn("--quit", err)
+        self.assertEqual(self.get(self.manifest), held)
+        self.assertTrue(os.path.exists(self.lock))
+
+    def test_unity_that_will_not_quit_keeps_the_lock(self):
+        on_project = self.module("on_project")
+        held = iter([False])  # free when the turn starts, held from then on
+        call, quits = subprocess.call, []
+
+        def run(command):
+            if "--quit" not in command:
+                return call(command)
+            quits.append(command[1:])
+            return 2
+
+        with mock.patch.object(on_project.dotasset, "project_locked", lambda _: next(held, True)), \
+                mock.patch.object(on_project.subprocess, "call", run):
+            code, err = self.tool(*self.command())
+        self.assertEqual(code, 1, err)
+        self.assertEqual(quits, [[on_project.WRAPPER, "--project", self.project, "--quit"]])
+        self.assertNotEqual(self.get(self.manifest), self.original)
+        with open(self.lock, encoding="utf-8") as f:
+            record = json.load(f)
+        self.assertEqual(base64.b64decode(record["Manifest"]), self.original)
+
+    def test_a_manifest_that_points_elsewhere_without_a_lock_is_never_guessed(self):
+        elsewhere = self.original.replace(b"../../Tool/Package", b"C:/gone/Package")
+        self.put(self.manifest, elsewhere)
+        for argv in (self.command(), ["--restore"]):
+            code, err = self.tool(*argv)
+            self.assertEqual(code, 2, err)
+        self.assertEqual(self.get(self.manifest), elsewhere)
+        self.assertFalse(os.path.exists(self.lock))
+
+    def test_compile_check_finds_the_projects_from_a_worktree(self):
+        compile_check = self.module("compile_check")
+        main = os.path.join(self.tmp, "Repo")
+        tree = os.path.join(main, ".claude", "worktrees", "y")
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C"]
+        os.makedirs(main)
+        for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "-m", "x"], ["worktree", "add", "-q", tree]):
+            subprocess.run(git + [main] + args, check=True, capture_output=True)
+        other = make_project(os.path.join(self.tmp, "DotAssetTest-B"), "2022.3.1f1")
+        os.makedirs(os.path.join(other, "Packages"))
+        self.put(os.path.join(other, "Packages", "manifest.json"), b'{"dependencies": {"com.unity.timeline": "1.8.13"}}')
+        with mock.patch.object(compile_check, "REPO", tree):
+            found = compile_check.default_projects()
+        self.assertEqual([os.path.realpath(p) for p in found], [self.project])
+
+
 class SmokeLeakCheck(unittest.TestCase):
     """The smoke test's check that a run wrote nothing outside its own folder."""
 

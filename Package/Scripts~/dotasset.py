@@ -42,6 +42,7 @@ Python 3.8+, standard library only.
 
 import argparse
 import base64
+import errno
 import glob
 import io
 import json
@@ -82,6 +83,9 @@ EXIT_UNKNOWN = 4
 
 # DotAssetVersion.Format: every run result carries it, the wrapper's own --json report too.
 FORMAT_VERSION = 1
+
+# The package this copy of the wrapper came with, bumped together with DotAssetVersion.cs and package.json.
+VERSION = "0.13.3"
 
 BUSY_STATES = {"busy", "compiling", "importing", "playmode", "reloading", "starting"}
 
@@ -491,9 +495,18 @@ def live_editor(queue_root):
 
 # ---------------------------------------------------------------- result printing
 
+def warn_if_old(result):
+    # The wrapper is often a copy in the project, which an updated package leaves behind.
+    package = str(result.get("DotAssetVersion"))
+    if re.match(r"^\d+\.\d+\.\d+", package) and package != VERSION:
+        log("warning: dotasset.py is %s, the project's package is %s. Copy it again: Window > DotAsset > Copy dotasset.py, "
+            "or from Library/PackageCache/com.alexmah.dotasset@*/Scripts~/" % (VERSION, package))
+
+
 def print_result(result, quiet):
     if AGENT:
         print_agent(result)
+        warn_if_old(result)
         return
     for line in result.get("Lines") or []:
         level, _, text = line.partition(" ")
@@ -517,6 +530,7 @@ def print_result(result, quiet):
     log(result.get("Summary") or "no summary")
     if result.get("LogFile"):
         log("log: " + result["LogFile"])
+    warn_if_old(result)
 
 
 def print_agent(result):
@@ -760,6 +774,7 @@ LOG_HINTS = [
     (r"Scripts have compiler errors|error CS\d+", "the project does not compile, fix the errors above (the Unity log has them) and rerun", True),
     (r"another Unity instance is running|Multiple Unity instances cannot open the same project", "another Unity instance has the project open", True),
     (r"No valid Unity Editor license|Couldn't find a valid license|License is not active", "Unity has no active license for batch mode, open the Hub once and sign in", True),
+    (r"An error occurred while resolving packages", "Unity could not fetch a package. A git URL needs Git on PATH and network access", True),
     (r"executeMethod class '?DotAsset.Cli'? could not be found|Could not find method DotAsset", "the DotAsset package is not in this project, or did not compile", True),
     (r"Aborting batchmode due to failure", "Unity aborted batch mode, see the Unity log", False),
 ]
@@ -784,6 +799,14 @@ def explain_unity_log(path):
     errors = [l for l in text.splitlines() if re.search(r"error CS\d+", l)]
     for line in errors[:15]:
         print(line, flush=True)
+    lines = text.splitlines()
+    unresolved = next((i for i, l in enumerate(lines) if "An error occurred while resolving packages" in l), None)
+    if unresolved is not None and not started:
+        # The cause (no git, no network) is on the lines below it
+        for line in lines[unresolved:unresolved + 10]:
+            if line.startswith("Exiting"):
+                break
+            print(line, flush=True)
     for hint in hints:
         log("hint: " + hint)
     if not hints and not errors:
@@ -1684,12 +1707,7 @@ def mcp_text(text, is_error):
 
 
 def package_version():
-    # The package's version when the wrapper runs from its Scripts~ folder, unknown for a copy elsewhere.
-    try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "package.json"), encoding="utf-8") as f:
-            return str(json.load(f)["version"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return "unknown"
+    return VERSION
 
 
 def project_of(args):
@@ -1709,14 +1727,64 @@ def run_once(args, project, run, assets_text, extra):
     return route(args, project, run, assets, extra)
 
 
+class ClosableStdout:
+    """stdout whose reader may stop early (| head -1). Printing then stops, the run and its exit code go on."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.closed_by_reader = False
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def write(self, text):
+        if not self.closed_by_reader:
+            try:
+                return self.stream.write(text)
+            except OSError as e:
+                self.give_up(e)
+        return len(text)
+
+    def flush(self):
+        if not self.closed_by_reader:
+            try:
+                self.stream.flush()
+            except OSError as e:
+                self.give_up(e)
+
+    def give_up(self, error):
+        # Windows reports a closed pipe as EINVAL (22), elsewhere it is EPIPE (32)
+        if not isinstance(error, BrokenPipeError) and error.errno not in (errno.EINVAL, errno.EPIPE):
+            raise error
+        self.closed_by_reader = True
+        # What is still buffered is flushed at exit, send it nowhere
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, self.stream.fileno())
+            os.close(devnull)
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
 def main(argv=None):
     # Asset names can hold characters a Windows console code page cannot print, never fail on those.
+    # A pipe or file gets UTF-8 so its reader gets the paths as they are, unless the caller chose an encoding.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             try:
-                stream.reconfigure(errors="replace")
+                if stream.isatty() or os.environ.get("PYTHONIOENCODING"):
+                    stream.reconfigure(errors="replace")
+                else:
+                    stream.reconfigure(encoding="utf-8", errors="replace")
             except (ValueError, OSError):
                 pass
+    if sys.stdout is None:
+        return run_command_line(argv)
+    with redirect_stdout(ClosableStdout(sys.stdout)):
+        return run_command_line(argv)
+
+
+def run_command_line(argv):
     p = argparse.ArgumentParser(prog="dotasset.py", description="DotAsset: run export, import, edit, migrate and audit tasks on a Unity project.")
     p.add_argument("run", nargs="?", help="run name, e.g. PrefabExport")
     p.add_argument("assets", nargs="?", default="", help="comma-separated asset paths or folders")

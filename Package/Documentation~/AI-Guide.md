@@ -77,6 +77,8 @@ An agent can mix them in one task: build and test through the Unity CLI, change 
 
 The wrapper is `dotasset.py` (in the package's `Scripts~/`, or copied to the project root by the **Copy dotasset.py** button in `Window > DotAsset`). Run it from anywhere inside the project, or give `--project`.
 
+A copy does not update with the package: after a run it prints a `warning: dotasset.py is ...` line when the versions differ, so copy it again.
+
 | Wrapper flag | Effect |
 | --- | --- |
 | `--project DIR` | the Unity project, default the one containing the current directory, or `DOTASSET_PROJECT` |

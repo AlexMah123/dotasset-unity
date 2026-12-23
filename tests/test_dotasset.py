@@ -194,6 +194,11 @@ if mode == "compile_error":
     with open(log, "w") as f:
         f.write("Assets/Foo.cs(3,1): error CS1002: ; expected\nScripts have compiler errors.\n")
     sys.exit(1)
+if mode == "unresolved":
+    with open(log, "w") as f:
+        f.write("noise before\nAn error occurred while resolving packages:\n  Project has invalid dependencies:\n"
+                "    com.alexmah.dotasset: No 'git' executable was found.\nExiting without the bug reporter.\n")
+    sys.exit(1)
 if mode == "crash":
     with open(log, "w") as f:
         f.write("Crash!!!\n")
@@ -1883,6 +1888,70 @@ class PackageFiles(unittest.TestCase):
                     json.loads(body)
                 except ValueError:
                     json.loads("{" + body + "}")  # a fragment such as "ArrayOps": [...]
+
+
+class InstalledWrapper(Base):
+    """inst-2: the wrapper prints UTF-8, knows when it is old, explains a failed package and survives a closed pipe."""
+
+    def test_piped_output_is_utf8(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        r = subprocess.run([sys.executable, os.path.join(PACKAGE, "Scripts~", "dotasset.py"), "--project", self.project,
+                            "--unity", self.fake_unity, "PrefabExport", "Assets/\u042f\u0449\u0438\u043a \u00e9.prefab"],
+                           capture_output=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("Assets/\u042f\u0449\u0438\u043a \u00e9.prefab", r.stdout.decode("utf-8", "replace"))
+
+    def test_an_old_copy_says_so(self):
+        newer, same = "99.0.0", json.loads(read(os.path.join(PACKAGE, "package.json")))["version"]
+        for version in (newer, same, None, "test"):
+            def respond(t):
+                reply = result(t["RunName"])
+                if version:
+                    reply["DotAssetVersion"] = version
+                return reply
+
+            editor = FakeEditor(self.project, respond)
+            editor.start()
+            try:
+                for flags in ([], ["--agent"]):
+                    code, out = self.call(*(flags + ["PrefabExport", "Assets/A.prefab"]))
+                    self.assertEqual(code, 0, out)
+                    self.assertEqual(out.count("warning: dotasset.py is"), 1 if version == newer else 0, out)
+                    if version == newer:
+                        self.assertIn("warning: dotasset.py is %s, the project's package is %s. Copy it again" % (same, newer), out)
+            finally:
+                ops.AGENT = False
+                editor.stop.set()
+                editor.join()
+
+    def test_wrapper_version_matches_package(self):
+        version = json.loads(read(os.path.join(PACKAGE, "package.json")))["version"]
+        self.assertEqual(getattr(ops, "VERSION", None), version)
+        self.assertEqual(ops.package_version(), version)
+
+    def test_unresolved_package_gets_a_hint(self):
+        os.environ["FAKE_UNITY_MODE"] = "unresolved"
+        code, out = self.call("PrefabExport", "Assets/A.prefab", "--unity", self.fake_unity)
+        self.assertEqual(code, 1, out)
+        self.assertIn("A git URL needs Git on PATH and network access", out)
+        self.assertIn("No 'git' executable was found", out)
+        self.assertNotIn("noise before", out)
+        self.assertNotIn("Exiting without", out)
+
+    def test_a_closed_pipe_keeps_the_exit_code(self):
+        class Closed(StringIO):
+            def write(self, text):
+                raise OSError(22, "Invalid argument")
+
+        editor = FakeEditor(self.project, lambda t: result(t["RunName"], outputs=[]))
+        editor.start()
+        try:
+            with redirect_stdout(Closed()):
+                code = ops.main(["--project", self.project, "--agent", "EditPrefab", "--args", "-apply"])
+        finally:
+            ops.AGENT = False
+            editor.stop.set()
+        self.assertEqual(code, 0)
 
 
 class ManualInPackage(Base):

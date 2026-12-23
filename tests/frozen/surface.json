@@ -321,7 +321,7 @@
   },
   "unity-cli": {
     "dotasset list": [],
-    "dotasset run": ["args", "assets", "caller", "confirm", "name, required", "timeout"]
+    "dotasset run": ["args", "assets", "confirm", "name, required", "owner", "timeout"]
   },
   "wrapper-options": {
     "--agent": "switch",

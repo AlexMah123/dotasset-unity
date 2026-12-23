@@ -164,7 +164,7 @@ unity command dotasset run --name PrefabExport --assets "Assets/Prefabs/Player.p
 | `args` | the run's arguments as in `--args` |
 | `assets` | the entry assets, comma-separated as the AssetList |
 | `confirm` | `true` adds `-apply` to an Edit or Migrate run, which without it only plans. `-apply` in `args` writes the same way, so a dry run leaves both out. Other runs ignore it: Import runs write either way, Export and Audit runs never write |
-| `caller` | who is calling, as the wrapper's `--caller`: the journal keeps it, so `UndoRun -run=last` with the same `caller` takes back your own run. Give it last and after `--`: `... --confirm true -- --caller me`. The CLI has a `--caller` of its own and drops one given before the `--` without a word. `DOTASSET_CALLER` is not read here |
+| `owner` | who starts the run, as the wrapper's `--caller`: the journal keeps it, so `UndoRun -run=last` with the same `owner` (or the same `--caller` in the wrapper) takes back your own run. `DOTASSET_CALLER` is not read here |
 | `timeout` | whole seconds the CLI waits, default 1800 (`--timeout 1.5` is refused, exit 2). A run that outlasts it still finishes and writes, so read its log before you rerun it |
 
 Unlike `dotasset.py`, this route imports nothing before a run and has no `--refresh`. After another program wrote a file (a script, a PNG), run `unity recompile` first.

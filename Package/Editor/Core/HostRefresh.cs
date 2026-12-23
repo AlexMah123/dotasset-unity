@@ -245,17 +245,22 @@ namespace DotAsset
             return hashInUse;
         }
 
-        static Held Compare(string path)
+        internal static Held Compare(string path)
         {
             try
             {
+                string abs = DotAssetPaths.Absolute(path);
+                if (!File.Exists(abs) && AssetDatabase.GetMainAssetTypeAtPath(path) == null)
+                {
+                    // Deleted, and Unity knows: an open scene stays open, with no file a refresh could read over it.
+                    return Held.Nothing;
+                }
                 Func<byte[], Hash128> hash = HashInUse();
                 Hash128 file = hash == null ? default(Hash128) : KeptHash(FileHash, path);
                 if (!file.isValid)
                 {
                     return Held.Unproven;
                 }
-                string abs = DotAssetPaths.Absolute(path);
                 if (!File.Exists(abs) || hash(File.ReadAllBytes(abs)) != file)
                 {
                     return Held.Changed;

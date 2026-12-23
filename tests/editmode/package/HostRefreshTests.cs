@@ -263,6 +263,37 @@ namespace DotAsset.Tests
             Assert.AreEqual(HostRefresh.Held.Nothing, HostRefresh.Look(false, out reason), "the content is back: " + reason);
         }
 
+        // DeleteAsset on the scene open in the editor: it stays open, and Unity knows that its file is gone.
+        [Test]
+        public void AnOpenSceneThatWasDeletedDoesNotStopTheRefresh()
+        {
+            open = EditorSceneManager.OpenScene(Scene, OpenSceneMode.Additive);
+            Assert.IsTrue(AssetDatabase.DeleteAsset(Scene));
+            string reason;
+            Assert.AreEqual(HostRefresh.Held.Nothing, HostRefresh.Look(false, out reason), reason);
+            EditorSceneManager.MarkSceneDirty(open);
+            Assert.AreEqual(HostRefresh.Held.Nothing, HostRefresh.Look(false, out reason), reason);
+        }
+
+        [Test]
+        public void AnOpenSceneDeletedByAnotherProgramStopsTheRefresh()
+        {
+            open = EditorSceneManager.OpenScene(Scene, OpenSceneMode.Additive);
+            File.Delete(Absolute(Scene));
+            string reason;
+            Assert.AreEqual(HostRefresh.Held.Changed, HostRefresh.Look(false, out reason));
+            StringAssert.StartsWith(Scene + " is open and was deleted on disk", reason);
+        }
+
+        // The test projects use this package from a folder, a user's comes from Library/PackageCache like this one.
+        [Test]
+        public void AFileOfAnInstalledPackageIsCompared()
+        {
+            const string json = "Packages/com.unity.nuget.newtonsoft-json/package.json";
+            StringAssert.Contains("PackageCache", Path.GetFullPath(json));
+            Assert.AreEqual(HostRefresh.Held.Nothing, HostRefresh.Compare(json));
+        }
+
         [Test]
         public void AnUnsavedProjectSettingIsSeen()
         {

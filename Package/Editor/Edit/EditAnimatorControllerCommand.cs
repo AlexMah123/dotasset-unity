@@ -400,9 +400,14 @@ namespace DotAsset
                         {
                             string path = Json.Str(op, "State");
                             JObject old = DefaultValues(owner, path);
+                            // The transitions from and to a state go with it.
+                            AnimatorStateMachine layer = controller.layers[LayerIndex(op)].stateMachine;
+                            int transitions = CountTransitions(layer);
                             owner.RemoveState(state);
-                            log.Info("removed state " + path);
-                            Planned("removed state " + InLayer(op, path));
+                            transitions -= CountTransitions(layer);
+                            string gone = transitions > 0 ? ", " + transitions + " transition(s) with it" : string.Empty;
+                            log.Info("removed state " + path + gone);
+                            Planned("removed state " + InLayer(op, path) + gone);
                             Planned(MachineOf(op, path), old, DefaultValues(owner, path));
                         }
                         return;
@@ -1095,6 +1100,12 @@ namespace DotAsset
             }
 
             // Another state of any layer still playing this tree.
+            static int CountTransitions(AnimatorStateMachine sm)
+            {
+                return sm.anyStateTransitions.Length + sm.entryTransitions.Length + sm.states.Sum(s => s.state.transitions.Length)
+                    + sm.stateMachines.Sum(m => sm.GetStateMachineTransitions(m.stateMachine).Length + CountTransitions(m.stateMachine));
+            }
+
             bool UsedElsewhere(BlendTree tree, AnimatorState except)
             {
                 var states = new Dictionary<AnimatorState, string>();

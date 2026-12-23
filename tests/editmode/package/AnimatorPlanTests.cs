@@ -54,7 +54,7 @@ namespace DotAsset.Tests
                     return new[] { "{'Op': 'SetState', 'State': 'Closed', 'Speed': 2}", "Base Layer/Closed Speed: 1.0 -> 2.0" };
                 case "RemoveState":
                     return new[] { "{'Op': 'RemoveState', 'State': 'Closed'}",
-                        "op: removed state Base Layer/Closed", "Base Layer DefaultState: \"Closed\" -> \"Opened\"" };
+                        "op: removed state Base Layer/Closed, 1 transition(s) with it", "Base Layer DefaultState: \"Closed\" -> \"Opened\"" };
                 case "SetDefaultState":
                     return new[] { "{'Op': 'SetDefaultState', 'State': 'Opened'}", "Base Layer DefaultState: \"Closed\" -> \"Opened\"" };
                 case "AddTransition":
@@ -116,6 +116,14 @@ namespace DotAsset.Tests
             // The same tree built again reads the same, and still rewrites the file.
             Ok("EditAnimatorController", Spec("{'Targets': [{'AssetPath': '" + Door + "', 'Ops': [" + tree + "]}]}") + " -apply");
             CollectionAssert.AreEqual(new[] { "op: rebuilt the blend tree of Base Layer/Closed" }, Lines(Dry(tree)));
+        }
+
+        // Closed -> Opened goes too, although the op names only Opened.
+        [Test]
+        public void RemovingAStatePlansTheTransitionsIntoIt()
+        {
+            CollectionAssert.AreEqual(new[] { "op: removed state Base Layer/Opened, 1 transition(s) with it" },
+                Lines(Dry("{'Op': 'RemoveState', 'State': 'Opened'}")));
         }
 
         [Test]

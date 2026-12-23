@@ -172,7 +172,15 @@ namespace DotAsset
                 {
                     ctx.WarnIfSavedWithErrors(path);
                 }
-                if (count == 0 && !AssetScan.HasExtension(path, ".prefab", ".unity"))
+                // Unity compares a variant with its parent, so a new parent changes what the variant overrides. EditMaterial shows that.
+                var material = AssetDatabase.LoadMainAssetAtPath(path) as Material;
+                string parent = material != null && material.parent != null ? AssetDatabase.GetAssetPath(material.parent) : null;
+                if (parent != null && active.RemoveAll(x => x.From == parent) > 0)
+                {
+                    ctx.Log.Warn(path + " is a material variant of " + parent + ", its parent is left as it is. "
+                        + "EditMaterial with \"Parent\" changes it, until then it blocks DeleteAsset");
+                }
+                if (count == 0 && active.Count > 0 && !AssetScan.HasExtension(path, ".prefab", ".unity"))
                 {
                     // Prefabs and scenes often only inherit the reference from a source prefab, which is its own candidate.
                     ctx.Log.Warn(path + " depends on " + string.Join(", ", active.Select(x => x.From)) + " but holds no reference this run can repoint, "

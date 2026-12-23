@@ -1,4 +1,7 @@
+using System.Linq;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
 
 namespace DotAsset.Tests
 {
@@ -161,6 +164,36 @@ namespace DotAsset.Tests
             Assert.AreEqual(new[] { null, "", "Plain" }, new[] { asm, ns, cls });
             Assert.IsFalse(ManagedTypes.Parse("Game Bad,Name", out asm, out ns, out cls));
             Assert.IsFalse(ManagedTypes.Parse("", out asm, out ns, out cls));
+        }
+    }
+
+    // RemapReference on a material variant and on clips.
+    public sealed class RemapReferenceRunTests : RunFixture
+    {
+        const string Blue = Folder + "/Blue.mat";
+
+        static string RedToBlue()
+        {
+            AssetDatabase.CopyAsset(Red, Blue);
+            return "-from=" + Red + " -to=" + Blue + " -scandir=" + Folder;
+        }
+
+        [TestCase("")]
+        [TestCase(" -apply")]
+        public void AMaterialVariantKeepsItsParentAndTheWarningSaysSo(string apply)
+        {
+            const string variant = Folder + "/RedVariant.mat";
+            var material = new Material(AssetDatabase.LoadAssetAtPath<Material>(Red));
+            material.parent = AssetDatabase.LoadAssetAtPath<Material>(Red);
+            AssetDatabase.CreateAsset(material, variant);
+            RunResult r = Ok("RemapReference", RedToBlue() + apply);
+            string lines = string.Join("\n", r.Lines.ToArray());
+            string warning = r.Lines.SingleOrDefault(l => l.Contains(variant));
+            Assert.IsNotNull(warning, lines);
+            StringAssert.Contains(variant + " is a material variant of " + Red, warning);
+            StringAssert.Contains("EditMaterial with \"Parent\"", warning);
+            StringAssert.DoesNotContain("import settings", lines);
+            Assert.AreEqual(Red, AssetDatabase.GetAssetPath(AssetDatabase.LoadAssetAtPath<Material>(variant).parent));
         }
     }
 }

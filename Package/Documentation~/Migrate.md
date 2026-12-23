@@ -132,6 +132,7 @@ python dotasset.py RemapReference --args '-spec="C:/temp/remap.json" -apply'
 - Inside prefab instances only overridden values are rewritten. Inherited values change when the source prefab, a candidate of its own, is fixed.
 - Prefab to prefab: outermost instances of `From` are swapped with `PrefabUtility.ReplacePrefabAssetOfPrefabInstance`, which carries overrides across by name. Instances nested inside other instances are reported, swap them in that prefab.
 - A prefab variant whose base is `From` keeps its base: the run warns and changes only the variant's references.
+- A material variant whose parent is `From` keeps its parent: the run warns, and the variant still blocks `DeleteAsset`. `EditMaterial` with `Parent` changes it, its dry run shows the values that change with it.
 - `To` itself, and the prefabs and models `To` nests or is a variant of, are left pointing at `From` with a warning: repointing them would nest `To` inside itself. Other assets `To` references are remapped, a cycle of plain field references is fine. With several pairs this is decided per pair.
 - Children map by name and position among same-named siblings, components by type and position among that type.
 - `From` and `To` must be the same kind of asset.

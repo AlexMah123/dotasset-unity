@@ -40,8 +40,12 @@ namespace DotAsset
         // False while every op so far was a Set that found its values already there, the target needs no save.
         public bool Touched { get; private set; }
 
-        // Set on dry runs: every property value the ops changed, {Object, Property, Before, After}.
+        // Set on dry runs, in the order the ops run: {Action "op", Detail} for every op but Set, and every property
+        // value the ops changed, {Object, Property, Before, After}.
         public List<JObject> PlanChanges;
+
+        // What the current op did, in the words of its log line.
+        string done;
 
         // A scene: roots may be added. A prefab: everything stays under its one root.
         public HierarchyEditor(Scene scene, bool useUndo, RunLog log)
@@ -96,6 +100,7 @@ namespace DotAsset
                 {
                     return false;
                 }
+                int planned = PlanChanges != null ? PlanChanges.Count : 0;
                 try
                 {
                     ApplyOne(name, op, label);
@@ -112,10 +117,21 @@ namespace DotAsset
                 if (name != "Set")
                 {
                     Touched = true;
+                    if (PlanChanges != null)
+                    {
+                        // Before the values the op wrote, an added component's Properties.
+                        PlanChanges.Insert(planned, new JObject { ["Action"] = "op", ["Detail"] = done });
+                    }
                 }
                 Refresh();
             }
             return true;
+        }
+
+        void Done(string text)
+        {
+            done = text;
+            log.Info(text);
         }
 
         void Fail(string label, string message)
@@ -245,7 +261,17 @@ namespace DotAsset
                     }
                     if (ctx.DryRun)
                     {
-                        ctx.PlanChanges(path, editor.PlanChanges);
+                        foreach (JObject entry in editor.PlanChanges)
+                        {
+                            if (entry["Action"] != null)
+                            {
+                                ctx.PlanFile("op", path, (string)entry["Detail"]);
+                            }
+                            else
+                            {
+                                ctx.PlanChanges(path, new List<JObject> { entry });
+                            }
+                        }
                         ctx.Log.Info(path + ": " + editor.Changes + " op(s) would apply");
                         continue;
                     }
@@ -354,7 +380,11 @@ namespace DotAsset
                     GameObject go = Find(op, "Path", label);
                     if (go != null)
                     {
-                        SetGameObjectFields(go, op, label);
+                        if (SetGameObjectFields(go, op, label))
+                        {
+                            string fields = string.Join(", ", OpKeys[name].Skip(2).Where(key => Json.Has(op, key)).ToArray());
+                            Done("set " + (fields.Length > 0 ? fields : "nothing") + " on " + HierarchyPath.Of(go));
+                        }
                     }
                     return;
                 }
@@ -460,7 +490,7 @@ namespace DotAsset
                     }
                 }
             }
-            log.Info("added GameObject " + HierarchyPath.Of(go));
+            Done("added GameObject " + HierarchyPath.Of(go));
         }
 
         void AddPrefabInstance(JToken op, string label)
@@ -504,7 +534,7 @@ namespace DotAsset
                 SetSiblingIndex(instance, Json.Int(op, "SiblingIndex", 0));
             }
             SetGameObjectFields(instance, op, label);
-            log.Info("added instance of " + prefabPath + " at " + HierarchyPath.Of(instance));
+            Done("added instance of " + prefabPath + " at " + HierarchyPath.Of(instance));
         }
 
         void Delete(JToken op, string label)
@@ -533,7 +563,7 @@ namespace DotAsset
             {
                 Object.DestroyImmediate(go);
             }
-            log.Info("deleted " + path);
+            Done("deleted " + path);
         }
 
         void Rename(JToken op, string label)
@@ -555,7 +585,7 @@ namespace DotAsset
                 Undo.RecordObject(go, "Rename");
             }
             go.name = newName;
-            log.Info("renamed " + before + " to " + HierarchyPath.Of(go));
+            Done("renamed " + before + " to " + HierarchyPath.Of(go));
         }
 
         void Reparent(JToken op, string label)
@@ -602,7 +632,7 @@ namespace DotAsset
                 }
                 SetSiblingIndex(go, Json.Int(op, "SiblingIndex", 0));
             }
-            log.Info("moved " + before + " to " + HierarchyPath.Of(go));
+            Done("moved " + before + " to " + HierarchyPath.Of(go));
         }
 
         bool SetGameObjectFields(GameObject go, JToken op, string label)
@@ -736,7 +766,7 @@ namespace DotAsset
             {
                 return null;
             }
-            log.Info("added " + TypeResolver.DisplayName(type) + " to " + HierarchyPath.Of(go));
+            Done("added " + TypeResolver.DisplayName(type) + " to " + HierarchyPath.Of(go));
             return c;
         }
 
@@ -777,7 +807,7 @@ namespace DotAsset
             {
                 Object.DestroyImmediate(c);
             }
-            log.Info("removed " + what + " from " + HierarchyPath.Of(go));
+            Done("removed " + what + " from " + HierarchyPath.Of(go));
         }
 
         static bool RequiresType(Type owner, Type required)
@@ -874,7 +904,7 @@ namespace DotAsset
                     return;
                 }
                 PrefabUtility.RevertObjectOverride(target, mode);
-                log.Info("reverted overrides on " + PropertyIO.Describe(target));
+                Done("reverted overrides on " + PropertyIO.Describe(target));
                 return;
             }
             GameObject root = PrefabUtility.GetOutermostPrefabInstanceRoot(go);
@@ -884,7 +914,7 @@ namespace DotAsset
                 return;
             }
             PrefabUtility.RevertPrefabInstance(go, mode);
-            log.Info("reverted every override of " + HierarchyPath.Of(go));
+            Done("reverted every override of " + HierarchyPath.Of(go));
         }
 
         void UnpackPrefab(JToken op, string label)
@@ -901,7 +931,7 @@ namespace DotAsset
             }
             PrefabUnpackMode unpack = Json.Bool(op, "Completely", false) ? PrefabUnpackMode.Completely : PrefabUnpackMode.OutermostRoot;
             PrefabUtility.UnpackPrefabInstance(go, unpack, useUndo ? InteractionMode.UserAction : InteractionMode.AutomatedAction);
-            log.Info("unpacked " + HierarchyPath.Of(go));
+            Done("unpacked " + HierarchyPath.Of(go));
         }
 
         void RemoveMissingScripts(JToken op, string label)
@@ -944,7 +974,7 @@ namespace DotAsset
                     removed += GameObjectUtility.RemoveMonoBehavioursWithMissingScript(go);
                 }
             }
-            log.Info("removed " + removed + " missing script component(s)");
+            Done("removed " + removed + " missing script component(s)" + (Json.Has(op, "Path") ? " from " + HierarchyPath.Of(targets[0]) : string.Empty));
         }
     }
 }

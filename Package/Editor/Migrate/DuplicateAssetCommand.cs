@@ -32,15 +32,17 @@ namespace DotAsset
             {
                 return ExitCode.Refused;
             }
+            // The copies a dry run planned, the next ones see them as if they were made.
+            var planned = new List<KeyValuePair<string, string>>();
             foreach (var copy in copies)
             {
                 string label = copy.Key + " -> " + copy.Value;
-                if (!AssetDatabase.IsValidFolder(copy.Key) && AssetDatabase.GetMainAssetTypeAtPath(copy.Key) == null)
+                if (!Exists(planned, copy.Key))
                 {
                     ctx.FailTarget(label, "nothing at " + copy.Key);
                     continue;
                 }
-                if (AssetDatabase.IsValidFolder(copy.Value) || AssetDatabase.GetMainAssetTypeAtPath(copy.Value) != null)
+                if (Exists(planned, copy.Value))
                 {
                     ctx.FailTarget(label, copy.Value + " already exists");
                     continue;
@@ -50,7 +52,7 @@ namespace DotAsset
                     ctx.FailTarget(label, copy.Value + CreateAssetCommand.NotImportedReason);
                     continue;
                 }
-                if (AssetDatabase.IsValidFolder(copy.Key) && copy.Value.StartsWith(copy.Key + "/", StringComparison.OrdinalIgnoreCase))
+                if (Exists(planned, copy.Key, true) && copy.Value.StartsWith(copy.Key + "/", StringComparison.OrdinalIgnoreCase))
                 {
                     ctx.FailTarget(label, "cannot copy a folder into itself");
                     continue;
@@ -65,6 +67,7 @@ namespace DotAsset
                 {
                     ctx.Log.Info("would copy " + label);
                     ctx.PlanFile("copy", copy.Key, copy.Value);
+                    planned.Add(copy);
                     continue;
                 }
                 string error;
@@ -87,6 +90,26 @@ namespace DotAsset
                 ctx.Log.Info("copied " + label);
             }
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
+        }
+
+        // Is there an asset or folder (folderOnly: a folder) at path, once the planned copies are made?
+        static bool Exists(List<KeyValuePair<string, string>> planned, string path, bool folderOnly = false)
+        {
+            // A folder a planned copy makes on its way.
+            if (planned.Exists(c => c.Value.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+            // Back through the copies, latest first, to what is on disk now.
+            for (int i = planned.Count - 1; i >= 0; i--)
+            {
+                string to = planned[i].Value;
+                if (string.Equals(path, to, StringComparison.OrdinalIgnoreCase) || path.StartsWith(to + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    path = planned[i].Key + path.Substring(to.Length);
+                }
+            }
+            return AssetDatabase.IsValidFolder(path) || (!folderOnly && AssetDatabase.GetMainAssetTypeAtPath(path) != null);
         }
     }
 }

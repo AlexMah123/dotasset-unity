@@ -59,7 +59,7 @@ Not seen: a relative path in a UXML attribute other than `src`, paths with CSS e
 
 ## DuplicateAsset
 
-`-from`, `-to`, or `-spec` with `{"Copies": [{"From", "To"}]}`. The copy gets new GUIDs; references inside a copied folder still point at the originals. Missing parent folders are created and removed again when the copy fails. A folder cannot be copied into itself.
+`-from`, `-to`, or `-spec` with `{"Copies": [{"From", "To"}]}`. The copy gets new GUIDs; references inside a copied folder still point at the originals. Missing parent folders are created and removed again when the copy fails. A folder cannot be copied into itself. A dry run counts the copies before it, so a later one can copy an earlier one's result, and two to one destination fail.
 
 ## DeleteAsset
 

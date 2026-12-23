@@ -332,6 +332,17 @@ namespace DotAsset.Tests
             Assert.IsTrue(JToken.DeepEquals(hierarchy, Export("PrefabExport", Crate)["Hierarchy"]), "the resave changed Crate");
         }
 
+        // voc-2: Unity 6.7 leaves a file alone when nothing would change, the run counted it as resaved all the same.
+        [Test]
+        public void ResaveAssetSaysWhichFilesItDidNotChange()
+        {
+            Ok("ResaveAsset", "-apply", Red);
+            string before = Text(Red);
+            RunResult r = Ok("ResaveAsset", "-apply", Red);
+            Assert.AreEqual(before, Text(Red), "a second resave changed the file");
+            Says(r, null, "resaved 0 asset(s), 1 unchanged");
+        }
+
         [Test]
         public void RemoveMissingScriptsTakesOnlyTheMissingOne()
         {

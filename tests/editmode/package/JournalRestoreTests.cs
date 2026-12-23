@@ -453,7 +453,7 @@ namespace DotAsset.Tests
             string c = Material("C");
             RunResult resave = RunHolding(b, "ResaveAsset", new[] { a, b, c }, "-apply -atomic=false");
             AssertOnlyFailed(resave, b);
-            StringAssert.Contains("resaved 2 asset(s)", string.Join("\n", resave.Lines.ToArray()));
+            StringAssert.IsMatch(@"resaved (2 asset\(s\)|0 asset\(s\), 2 unchanged)", string.Join("\n", resave.Lines.ToArray()));
         }
 
         // A new file has nothing to copy, so here the journal's own log is what cannot be written.

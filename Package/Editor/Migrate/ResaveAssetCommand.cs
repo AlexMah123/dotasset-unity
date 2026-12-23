@@ -129,6 +129,7 @@ namespace DotAsset
                 return ExitCode.Failed;
             }
             var before = list.ToDictionary(p => p, WriteTimes);
+            var content = list.ToDictionary(p => p, Content);
             int errors = ctx.Log.ErrorMessages.Count;
             RunJournal.MetaOnlySaves = true;
             try
@@ -142,6 +143,8 @@ namespace DotAsset
             // Unity returns nothing and only logs what it could not save. A file it wrote all the same counts as saved.
             List<string> logged = ctx.Log.ErrorMessages.Skip(errors).ToList();
             int resaved = list.Count;
+            // Unity leaves a file alone when nothing would change (6000.7), or writes the same bytes again.
+            int unchanged = 0;
             foreach (string path in list)
             {
                 string error = logged.FirstOrDefault(m => AssetScan.Names(m, path));
@@ -150,8 +153,13 @@ namespace DotAsset
                     ctx.FailTarget(path, "Unity did not write the file: " + error);
                     resaved--;
                 }
+                else if (Content(path) == content[path])
+                {
+                    unchanged++;
+                    resaved--;
+                }
             }
-            ctx.Log.Info("resaved " + resaved + " asset(s)");
+            ctx.Log.Info("resaved " + resaved + " asset(s)" + (unchanged > 0 ? ", " + unchanged + " unchanged" : string.Empty));
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 
@@ -226,6 +234,12 @@ namespace DotAsset
         {
             string file = DotAssetPaths.Absolute(path);
             return File.GetLastWriteTimeUtc(file).Ticks + "|" + File.GetLastWriteTimeUtc(file + ".meta").Ticks;
+        }
+
+        // The bytes of the file and its .meta, as hashes.
+        static string Content(string path)
+        {
+            return RunJournal.Hash(path) + "|" + RunJournal.Hash(path + ".meta");
         }
 
         // Importers of formats Unity reads but never writes (PNG, FBX, WAV, MP4, TTF). Not IsForeignAsset, which is

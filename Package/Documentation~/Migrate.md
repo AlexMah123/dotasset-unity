@@ -105,6 +105,8 @@ A prefab with a Missing Script fails its target, in the dry run too: Unity does 
 
 A prefab that holds `[SerializeReference]` data of a type no compiled class has, on its own objects or inside a generic argument, fails its target too, in the dry run as well: Unity would replace that data with null in the file. Run `RenameSerializeReferenceType` first. An override in a prefab variant or a nested instance, a scene and a ScriptableObject keep such data through a resave, so they are resaved with a warning. For a scene the warning goes by its text, and a type covered by `[MovedFrom]` is named as well.
 
+The run ends with `resaved N asset(s)`. A file whose bytes and `.meta` are what they were (Unity 6000.7 does not write one that would not change) counts as `unchanged` instead: `resaved 0 asset(s), 1 unchanged`.
+
 ## RemapReference
 
 ```bash

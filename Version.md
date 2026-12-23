@@ -6,6 +6,27 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.15.0
+
+What a small game built with DotAsset, then renamed, moved and cleaned up, showed: runs that lost data without a word, and audits that missed what was broken. Each fix came with a test that failed on the code before it. Several runs now refuse what they used to accept.
+
+- `UndoRun` refuses, in the dry run too, when it would delete an asset that others use by now, or bring back a reference to an asset deleted since, and names each one. New `-force` goes on with warnings. Before, both happened with exit 0. A journal of 0.14.0 or older does not say which references were broken before its run, so undoing a repair of that time can need `-force`
+- `AuditMissingReference` R7 finds a UnityEvent call, such as a button's `On Click`, to a method its target does not have. Unity skips such a call without a message
+- `AuditMissingReference -deep` R6 finds a curve of an animation clip whose object is gone, after a rename under an Animator
+- `AuditMissingReference` R2 also finds a script reference that is empty (`m_Script: {fileID: 0}`) on an object Unity cannot load
+- `RemoveMissingScripts` also removes sub-objects with a missing script from `.asset` files, on Unity 6. So a run over a folder can change more files than before: read its plan
+- `unity command dotasset run` takes `--owner`, the counterpart of the wrapper's `--caller`: `UndoRun -run=last` then takes back your own run
+- Fixed: a scene open in a `--serve` host, or in the editor when the run comes through the Unity CLI, whose file another program changed, is no longer saved over that change. The target fails, `--open-scene` loads the disk version. Exports and audits of it warn that they show the open copy
+- Fixed: `RenameField`, `RemapScript` and `RenameSerializeReferenceType` refuse a scene that is open in a `--serve` host, as they did in an open editor. Before, the next `EditScene` wrote the old field back and the values were lost
+- Fixed: `RenameField` also renames overrides of array elements (`hp.Array.data[0]`) and those Unity wrapped over two lines. Before, prefab variants and scenes lost these values. An override that is already there under the new name keeps its value. An auto-property goes by the name Unity saves (`<Name>k__BackingField`), and scripts that hold the old name as a string are named
+- Fixed: `ResaveAsset` names the prefab and scene overrides that stay under a field's old name when the field was renamed with `[FormerlySerializedAs]`: Unity ignores them. Use `RenameField` instead
+- Fixed: `RemapReference` keeps the binding table of an animation clip, which its write emptied before, and says that a material variant keeps its parent
+- Fixed: `DeleteAsset` counts an `.asmdef` that others name, by name or GUID, as used
+- Fixed: the dry run of `EditAnimatorController` lists what changes, and counts the transitions that go with a removed state
+- Fixed: a font that drew text no longer keeps a `--serve` host from importing new files
+- Docs: [Game-Start](Package/Documentation~/Game-Start.md) takes an empty folder to a Unity project an agent can work in, with a template for the project's `CLAUDE.md`
+- Docs: [Own-Runs](Package/Documentation~/Own-Runs.md) shows how to write a run of your own, and lists the few C# names that will stay stable from 1.0.0 on
+
 ### 0.14.0 (breaking)
 
 What a new game needs on day one: project settings, sprite sheets and Unity's own asset types from a spec, and files you write to disk are seen by the next run. Two changes are breaking.

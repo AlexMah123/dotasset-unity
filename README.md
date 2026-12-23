@@ -24,6 +24,8 @@ To change one value in one file, a plain edit is just as good. DotAsset pays off
 
 ## Try it in five minutes
 
+No Unity project yet? [Game-Start](Package/Documentation~/Game-Start.md) goes from an empty folder to a project an agent can work in.
+
 You need Unity 2022.3 or 6000.x on Windows (signed in once in Unity Hub), Git on your PATH, and Python 3.8 or newer. If `python` answers "Python was not found", that is the Microsoft Store alias: install Python.
 
 **1. Add the package.** In Unity: Window > Package Manager > + > Add package from git URL.
@@ -128,7 +130,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 | ScriptableObject | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Material | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Animator Controller | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Animation clip (`.anim`) | ✓ | ✓ | ✓ | ✓ | references |
+| Animation clip (`.anim`) | ✓ | ✓ | ✓ | ✓ | references, lost objects |
 | Timeline (needs `com.unity.timeline`) | ✓ | | | ✓ | references |
 | Texture, model, audio import settings, sprite sheets | ✓ | | ✓ | ✓ | textures, references |
 | Physics materials, render textures, terrain layers, avatar masks, override controllers, lighting settings | ✓ | ✓ | ✓ | ✓ | references |
@@ -161,8 +163,8 @@ With the editor open, a run goes to the editor's task queue. With it closed, the
 - **Dry run.** Edit and Migrate runs write nothing without `-apply`. `CreateAsset` writes without it.
 - **All or nothing.** A failed target saves nothing. A Migrate run also rolls back its other targets, Edit and Import runs do that with `-atomic`.
 - **Strict input.** Unknown arguments and spec keys are refused. A value of the wrong type fails its target.
-- **Your unsaved work.** A run refuses to write an asset or scene that has unsaved changes in the editor.
-- **Undo.** `UndoRun` restores the files a run changed, and refuses if one changed again since. The newest 200 journals are kept, up to 2 GB, so version control is still your backup.
+- **Your unsaved work.** A run refuses to write an asset or scene that has unsaved changes in the editor, and an open scene whose file another program changed.
+- **Undo.** `UndoRun` restores the files a run changed. It refuses if one changed again since, or if others would lose an asset they use by now. The newest 200 journals are kept, up to 2 GB, so version control is still your backup.
 
 Most writes go through Unity's own API. `RemapScript`, `RenameField` and `RenameSerializeReferenceType` rewrite the YAML text and let Unity import it again, which needs Asset Serialization Mode set to Force Text.
 
@@ -198,7 +200,7 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - Only Windows is tested. The wrapper has macOS and Linux code paths that nothing confirms.
 - `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips, scenes, physics materials, render textures and a few other native types. It cannot make Input Actions, Timelines, meshes, textures or sprite atlases.
 - No run edits Input Actions or the tracks of a Timeline.
-- `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls.
+- `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls, but `AuditMissingReference` finds such calls.
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
 - `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.
 
@@ -239,11 +241,13 @@ They combine well: let the Unity CLI or an MCP server compile, test and build, a
 
 ## Documentation
 
+- [Game-Start](Package/Documentation~/Game-Start.md): from an empty folder to a project an agent can work in
 - [AI-Guide](Package/Documentation~/AI-Guide.md): which run to use, call templates, pitfalls
 - [Export](Package/Documentation~/Export.md), [Import](Package/Documentation~/Import.md), [Edit](Package/Documentation~/Edit.md), [Migrate](Package/Documentation~/Migrate.md), [Audit](Package/Documentation~/Audit.md): specs and formats
+- [Own runs](Package/Documentation~/Own-Runs.md): write a run in C#, and which names stay stable
 - [Unity CLI and MCP](Package/Documentation~/Unity-CLI-and-MCP.md): what Unity's own tools did when tested
 - [Comparison](Docs/Comparison.md): other tools, free and paid
-- [Development](Docs/Development.md): how it works, how it is tested, writing your own run
+- [Development](Docs/Development.md): how it works, how it is tested, adding a run to DotAsset itself
 
 ## Contributors
 

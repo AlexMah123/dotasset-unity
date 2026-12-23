@@ -18,10 +18,11 @@ namespace DotAsset
             [CliArg("args", "The run's arguments as on the dotasset.py command line, e.g. \"-spec=Assets/Specs/red.json\"")] string args = "",
             [CliArg("assets", "Comma-separated asset paths or folders for runs that take entry assets, as the AssetList of dotasset.py")] string assets = "",
             [CliArg("confirm", "true adds -apply, so an Edit or Migrate run writes. -apply in args writes too, so a dry run leaves both out. Import runs write either way")] bool confirm = false,
-            [CliArg("timeout", "Seconds the caller waits. A run that outlasts it still finishes and writes, read its log before rerunning")] double timeout = 1800)
+            [CliArg("timeout", "Seconds the caller waits. A run that outlasts it still finishes and writes, read its log before rerunning")] double timeout = 1800,
+            [CliArg("caller", "Who is calling, kept in the run's journal like --caller of dotasset.py: UndoRun -run=last refuses another caller's run. On the command line give it last and after --, as in -- --caller me: the CLI keeps a --caller before that for itself")] string caller = "")
         {
             // A string, not string[]: the CLI takes an array only as JSON, and refuses a repeated --assets.
-            RunResult result = await EditorRun.RunAsync(name, RunArgs.SplitList(assets), args, confirm);
+            RunResult result = await EditorRun.RunAsync(name, RunArgs.SplitList(assets), args, confirm, caller);
             if (!EditorRun.Worked(result))
             {
                 throw new InvalidOperationException(EditorRun.Describe(result));

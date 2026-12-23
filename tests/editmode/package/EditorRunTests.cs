@@ -102,5 +102,27 @@ namespace DotAsset.Tests
             yield return Wait(run);
             Assert.AreEqual(0, run.Result.ExitCode, EditorRun.Describe(run.Result));
         }
+
+        [UnityTest]
+        public IEnumerator TheCallerIsKeptInTheJournal()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            AssetDatabase.CreateAsset(new UnityEngine.AnimationClip(), Folder + "/A.anim");
+            string args = "-from=" + Folder + "/A.anim -to=" + Folder + "/B.anim";
+            Task<RunResult> move = EditorRun.RunAsync("MoveAsset", null, args, true, "agent-a");
+            yield return Wait(move);
+            Assert.AreEqual(0, move.Result.ExitCode, EditorRun.Describe(move.Result));
+            Assert.AreEqual("agent-a", (string)RunJournal.AllNewestFirst()[0]["Caller"]);
+            Assert.IsNull(RunJournal.Caller, "the next run would be this caller's too");
+            // An empty caller is none.
+            Task<RunResult> other = EditorRun.RunAsync("UndoRun", null, "-run=last", true, string.Empty);
+            yield return Wait(other);
+            Assert.AreEqual(2, other.Result.ExitCode, EditorRun.Describe(other.Result));
+            StringAssert.Contains("was started by caller agent-a, not by this caller (no --caller)", EditorRun.Describe(other.Result));
+            Task<RunResult> undo = EditorRun.RunAsync("UndoRun", null, "-run=last", true, "agent-a");
+            yield return Wait(undo);
+            Assert.AreEqual(0, undo.Result.ExitCode, EditorRun.Describe(undo.Result));
+            Assert.IsNotNull(AssetDatabase.LoadMainAssetAtPath(Folder + "/A.anim"));
+        }
     }
 }

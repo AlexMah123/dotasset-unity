@@ -11,7 +11,8 @@ namespace DotAsset
     // settled, as a queued run is. Call it on the main thread, it continues there.
     internal static class EditorRun
     {
-        public static async Task<RunResult> RunAsync(string runName, IList<string> assets, string extraArgs, bool apply)
+        // caller is who started the run, for its journal, null or empty when unknown.
+        public static async Task<RunResult> RunAsync(string runName, IList<string> assets, string extraArgs, bool apply, string caller = null)
         {
             // Checked again after each wait, in the same update as the run, so no queued task slips in between.
             while (SceneSettle.Busy)
@@ -26,7 +27,16 @@ namespace DotAsset
             {
                 extraArgs = (extraArgs ?? string.Empty) + " -apply";
             }
-            RunResult result = RunDispatcher.Run(runName, assets, extraArgs, !Application.isBatchMode);
+            RunResult result;
+            RunJournal.Caller = string.IsNullOrEmpty(caller) ? null : caller;
+            try
+            {
+                result = RunDispatcher.Run(runName, assets, extraArgs, !Application.isBatchMode);
+            }
+            finally
+            {
+                RunJournal.Caller = null;
+            }
             var settled = new TaskCompletionSource<RunResult>();
             if (!SceneSettle.Begin(result, settled.SetResult))
             {

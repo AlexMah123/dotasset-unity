@@ -189,6 +189,20 @@ namespace DotAsset.Tests
             Assert.AreEqual(after, Text(wave), "an edit that changed nothing saved the clip");
         }
 
+        // voc-2: the array written by ArrayOps was never compared with what OnValidate made of it.
+        [Test]
+        public void EditAssetFailsWhenUnityChangesWhatArrayOpsWrote()
+        {
+            string data = Folder + "/Data.asset";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'ScriptableObject', 'Type': 'RunTestHiddenAsset', 'Path': '" + data + @"', 'Properties': {}}]}"));
+            string before = Text(data);
+            RunResult r = Run("EditAsset", Spec(@"{'Targets': [{'AssetPath': '" + data + @"', 'ArrayOps': [{'Property': 'data.numbers', 'Append': 5000}]}]}") + " -apply");
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(1, r.ExitCode, lines);
+            StringAssert.Contains("Unity changed", lines);
+            Assert.AreEqual(before, Text(data), lines);
+        }
+
         [Test]
         public void EditAnimationClipWithAMistypedPropertySavesNothing()
         {

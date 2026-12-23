@@ -197,7 +197,7 @@ namespace DotAsset
                 }
                 try
                 {
-                    ApplyArrayOps(so, arrayOps, wc);
+                    ApplyArrayOps(so, arrayOps, written, wc);
                 }
                 catch (SpecValueException e)
                 {
@@ -325,7 +325,7 @@ namespace DotAsset
         }
 
         // [{"Property": "items", "Insert": 2, "Value": {...}}, {"Property": "items", "Append": {...}}, {"Property": "items", "Remove": 3}]
-        static void ApplyArrayOps(SerializedObject so, JArray ops, WriteContext wc)
+        static void ApplyArrayOps(SerializedObject so, JArray ops, List<string> written, WriteContext wc)
         {
             foreach (JToken op in ops)
             {
@@ -362,6 +362,8 @@ namespace DotAsset
                     wc.Fail(array, "is not an array");
                     return;
                 }
+                // Compared after the write too, OnValidate can change what an entry holds or how many there are.
+                Remember(written, array);
                 if (Json.Has(op, "Remove"))
                 {
                     int index = Json.Int(op, "Remove", -1);

@@ -1,0 +1,79 @@
+{
+  "CommandGroup": {
+    "Audit": "Audit",
+    "Edit": "Edit",
+    "Export": "Export",
+    "Import": "Import",
+    "Migrate": "Migrate"
+  },
+  "DotAssetCommand": {
+    "Arguments": "IEnumerable<string> Arguments",
+    "Execute": "ExitCode Execute(RunContext ctx)",
+    "Group": "CommandGroup Group",
+    "Name": "string Name",
+    "Summary": "string Summary",
+    "TakesAssetList": "bool TakesAssetList",
+    "WritesWithoutApply": "bool WritesWithoutApply"
+  },
+  "DotAssetPaths": {
+    "ReplaceText": "static void ReplaceText(string path, string text)"
+  },
+  "ExitCode": {
+    "Failed": "Failed",
+    "IssuesFound": "IssuesFound",
+    "Refused": "Refused",
+    "Success": "Success"
+  },
+  "PrefabSession": {
+    "Dispose": "void Dispose()",
+    "Open": "static PrefabSession Open(string path, out string error)",
+    "Path": "string Path",
+    "Root": "GameObject Root",
+    "Save": "bool Save(out string error)"
+  },
+  "RunArgs": {
+    "Get": "string Get(string key, string fallback = null)",
+    "GetFloat": "float GetFloat(string key, float fallback)",
+    "GetInt": "int GetInt(string key, int fallback)",
+    "GetList": "List<string> GetList(string key)",
+    "Has": "bool Has(string key)"
+  },
+  "RunContext": {
+    "AddOutput": "void AddOutput(string absolutePath)",
+    "Apply": "bool Apply",
+    "Args": "RunArgs Args",
+    "Assets": "IReadOnlyList<string> Assets",
+    "BeforeSave": "void BeforeSave(string path)",
+    "BeforeSave 2": "void BeforeSave(string path, params Object[] targets)",
+    "BeginTarget": "void BeginTarget()",
+    "DryRun": "bool DryRun",
+    "FailTarget": "void FailTarget(string target, string reason)",
+    "Group": "CommandGroup Group",
+    "InEditor": "bool InEditor",
+    "Keep": "bool Keep(string target, string path, bool metaOnly = false)",
+    "Log": "RunLog Log",
+    "PlanChanges": "void PlanChanges(string target, List<JObject> changes)",
+    "PlanFile": "void PlanFile(string action, string path, string detail)",
+    "Progress": "void Progress(int done, int total, string label)",
+    "ReadyToSave": "bool ReadyToSave(out string error)",
+    "RunName": "string RunName",
+    "SaveFailed": "bool SaveFailed(string target)",
+    "TargetError": "string TargetError",
+    "TargetFailed": "bool TargetFailed()",
+    "WarnIfSavedWithErrors": "void WarnIfSavedWithErrors(string target)"
+  },
+  "RunJournal": {
+    "Keep": "static void Keep(string path)"
+  },
+  "RunLog": {
+    "Error": "void Error(string message)",
+    "Info": "void Info(string message)",
+    "Warn": "void Warn(string message)"
+  },
+  "SceneSession": {
+    "Dispose": "void Dispose()",
+    "Open": "static SceneSession Open(string path, string label, out string error)",
+    "Save": "bool Save(out string error)",
+    "Scene": "Scene Scene"
+  }
+}

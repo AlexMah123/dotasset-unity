@@ -568,6 +568,22 @@ def written_keys():
     return found
 
 
+PAGE = os.path.join(ROOT, "Package", "Documentation~", "Own-Runs.md")
+SAMPLE = os.path.join(ROOT, "tests", "editmode", "package", "OwnRuns", "StableNamesCommand.cs")
+
+
+def api():
+    """{class: {member: signature}} of the stable table in Own-Runs.md. A second overload is named "Member 2"."""
+    found = {}
+    for cls, row in re.findall(r"^\| `(\w+)` \| (`.*) \|\s*$", read(PAGE), re.M):
+        found[cls] = {}
+        for signature in re.findall(r"`([^`]+)`", row):
+            name = signature.split("(")[0].split(" ")[-1]
+            overloads = sum(1 for other in found[cls] if other.split(" ")[0] == name)
+            found[cls][name if not overloads else "%s %d" % (name, overloads + 1)] = signature
+    return found
+
+
 def frozen(name):
     return json.loads(read(FILES[name]))
 
@@ -634,6 +650,21 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(sorted(k for k in MADE_BY if k in written or k not in formats), [])
 
 
+class ApiTests(unittest.TestCase):
+    """The C# a project's own run may use. OwnRunTests in Unity compares the page's table with the real code."""
+
+    def test_the_stable_table_matches_the_frozen_one(self):
+        lines = text_differences(frozen("api"), api())
+        if lines:
+            self.fail("the stable table of Own-Runs.md: " + verdict(lines))
+
+    def test_the_sample_command_uses_every_stable_name(self):
+        code = TOKEN.sub(lambda m: "" if m.group(0).startswith("/") else m.group(0), read(SAMPLE))
+        unused = [cls + "." + name for cls, members in api().items() for name in members
+                  if not re.search(r"\b(?:\w+\.|override [\w<>]+ )%s\b|= %s;|, %s," % ((name.split(" ")[0],) * 3), code)]
+        self.assertEqual(unused, [], "add them to " + os.path.basename(SAMPLE))
+
+
 class SurfaceTests(unittest.TestCase):
     maxDiff = None
 
@@ -691,7 +722,7 @@ def update(argv):
         print("not written:\n  " + "\n  ".join(problems))
         return 1
     was = {name: frozen(name) if os.path.exists(path) else {} for name, path in FILES.items()}
-    new = {"surface": found}
+    new = {"surface": found, "api": api()}
     if args.project:
         unity = found_by_unity(args.project)
         if not unity:
@@ -711,7 +742,7 @@ def update(argv):
     return 0
 
 
-# formats.json and forms.json hold one text per name, only an optional key that is always there now is no break.
+# The other files hold one text per name, only an optional key that is always there now is no break.
 def text_differences(was, found):
     lines = []
     for group in sorted(set(was) | set(found)):
@@ -727,8 +758,8 @@ def text_differences(was, found):
     return sorted(lines, key=lambda line: line.startswith("ADDED"))
 
 
-FILES = {name: os.path.join(FROZEN, name + ".json") for name in ("surface", "formats", "forms")}
-DIFFERENCES = {"surface": differences, "formats": text_differences, "forms": text_differences}
+FILES = {name: os.path.join(FROZEN, name + ".json") for name in ("surface", "api", "formats", "forms")}
+DIFFERENCES = {"surface": differences, "api": text_differences, "formats": text_differences, "forms": text_differences}
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ Asset-level moves and project-wide reference changes, the repairs after a rename
 | `RemapScript` | repoints components and ScriptableObjects from one script GUID to another script |
 | `RenameField` | renames a serialized field of a script and the scripts that inherit it, in assets and prefab overrides, values kept |
 | `RenameSerializeReferenceType` | repoints `[SerializeReference]` data from an old type name to a compiled type, values kept |
-| `RemoveMissingScripts` | removes Missing Script components from prefabs and scenes |
+| `RemoveMissingScripts` | removes Missing Script components from prefabs and scenes, and sub-objects with a missing script from `.asset` files |
 | `RebindAnimation` | rewrites curve paths or property names in clips (`.anim`, and inside `.controller` and `.playable` files) after a GameObject, bone or animated field was renamed or moved |
 | `RenameShaderProperty` | renames a saved shader property in `.mat` files, values kept |
 | `UndoRun` | puts back every file an earlier writing run wrote, from its journal |
@@ -263,6 +263,12 @@ python dotasset.py RemoveMissingScripts --args '-spec="Library/DotAsset/Audit/Au
 ```
 
 Give at least one of AssetList, `-scandir`, or `-spec` with `{"Files": [...]}` (the fix spec `AuditMissingReference` writes); with none the run is refused rather than sweeping the whole project. An empty `Files` list does nothing. Missing scripts on objects inside a prefab instance are left alone and reported: those inherited from the source prefab with the source path to clean, those added as overrides on the instance (every component a variant adds is one) with a warning to remove them in the Inspector, unpack the instance, or `RemapScript` the GUID.
+
+An `.asset` file loses the sub-objects whose script is missing, for example the overrides of a removed package in a volume profile. References to them inside the file become empty. The file stays as it is, with a warning, in three cases:
+
+- Its main object is the one with the missing script. Use `RemapScript` with the GUID.
+- The script of one of them is still in the project, but Unity finds no class for it. Fix the script, the data is intact.
+- Unity is 2022.3, which has no call for this. It needs Unity 6.
 
 ## Exit codes
 

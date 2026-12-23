@@ -59,7 +59,7 @@ When issues have a mechanical fix the audit writes `<report>.fix.json` next to t
 | `AuditTexture` | `EditImporter` | T1 T2 T3 T4 T5 T6 T8 |
 | `AuditMaterial` | `EditMaterial` | M4, and M5 with `-dropkeywords` |
 | `AuditUnusedAsset` | `DeleteAsset` | U1, as `{"Assets": [...]}`. `DeleteAsset` checks the references and the project-named roots again and refuses anything still used |
-| `AuditMissingReference` | `RemoveMissingScripts` | R2 on ordinary objects. Missing scripts added on prefab instances (variants included) are listed but left, with a warning. The report's `MissingScripts` lists each GUID for `RemapScript`, which fixes all of them. An empty script reference has no GUID to remap |
+| `AuditMissingReference` | `RemoveMissingScripts` | R2 on ordinary objects, and in Unity 6 on the sub-objects of an `.asset`. An `.asset` whose main object lost its script is not in it. Missing scripts added on prefab instances (variants included) are listed but left, with a warning. The report's `MissingScripts` lists each GUID for `RemapScript`, which fixes all of them. An empty script reference has no GUID to remap |
 
 Read it, delete what should stay, run `FixRun` without `-apply`, then with it:
 

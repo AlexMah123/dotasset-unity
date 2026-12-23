@@ -122,8 +122,89 @@ namespace DotAsset.Tests
             AssetDatabase.AddObjectToAsset(own, main);
             AssetDatabase.SaveAssetIfDirty(main);
             AssetDatabase.ImportAsset(Profile, ImportAssetOptions.ForceUpdate);
-            StringAssert.Contains(Empty, Text(Profile), "ScriptableWizard is saved in another way now, take another built-in class");
+            string saved = Text(Profile);
+            StringAssert.Contains(Empty, saved, "ScriptableWizard is saved in another way now, take another built-in class");
             Report("AuditMissingReference", 0, "", Profile);
+            Ok("RemoveMissingScripts", "-apply", Profile);
+            Assert.AreEqual(saved, Text(Profile));
         }
+
+        [Test]
+        public void RemoveMissingScriptsCleansAnAssetAndUndoBringsItBack()
+        {
+            NewProfile();
+            byte[] before = File.ReadAllBytes(Absolute(Profile));
+            JObject report = Report("AuditMissingReference", 3, "", Profile);
+#if UNITY_6000_0_OR_NEWER
+            Assert.AreEqual("RemoveMissingScripts", (string)report["FixRun"]);
+            RunResult dry = Ok("RemoveMissingScripts", FixSpec(report));
+            Assert.IsTrue(Planned(dry, "Path", Profile) && Planned(dry, "Detail", "2 object(s) with a missing script"), string.Join("\n", dry.Lines.ToArray()));
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Profile)), "the dry run wrote");
+            Ok("RemoveMissingScripts", FixSpec(report) + " -apply");
+            string after = Text(Profile);
+            StringAssert.DoesNotContain("m_Name: Deleted", after);
+            StringAssert.DoesNotContain("m_Name: Emptied", after);
+            StringAssert.Contains("m_Name: Kept", after);
+            StringAssert.Contains("any: {fileID: 0}", after);
+            Report("AuditMissingReference", 0, "", Profile);
+            Ok("UndoRun", "-run=last -apply");
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Profile)), "the undo did not bring the bytes back");
+#else
+            Assert.IsNull((string)report["FixRun"], "2022.3 cannot remove them");
+            RunResult r = Ok("RemoveMissingScripts", "-apply", Profile);
+            StringAssert.Contains("needs Unity 6", string.Join("\n", r.Lines.ToArray()));
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Profile)));
+#endif
+        }
+
+        [Test]
+        public void RemoveMissingScriptsLeavesAnAssetWhoseMainObjectLostItsScript()
+        {
+            NewProfile(() => Change("Profile", "guid: " + AssetDatabase.AssetPathToGUID(ScriptPath<RunTestHolder>()), "guid: " + Ghost));
+            byte[] before = File.ReadAllBytes(Absolute(Profile));
+            JObject report = Report("AuditMissingReference", 3, "", Profile);
+            Assert.AreEqual(3, R2(report, Profile).Length, report.ToString());
+            Assert.IsNull((string)report["FixRun"], report.ToString());
+            string lines = string.Join("\n", Ok("RemoveMissingScripts", "-apply", Profile).Lines.ToArray());
+            StringAssert.Contains("RemapScript", lines);
+            StringAssert.Contains("main object", lines);
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Profile)));
+        }
+
+        // The script is there without a class Unity can use, so the data is not lost yet.
+        [Test]
+        public void RemoveMissingScriptsLeavesAnAssetWhoseScriptIsStillThere()
+        {
+            // Unity logs that the class is no component.
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            const string script = "Packages/com.alexmah.dotasset/Editor/Core/Json.cs";
+            NewProfile(() => Change("Kept", "guid: " + ScriptGuid(), "guid: " + AssetDatabase.AssetPathToGUID(script)));
+            byte[] before = File.ReadAllBytes(Absolute(Profile));
+            string lines = string.Join("\n", Ok("RemoveMissingScripts", "-apply", Profile).Lines.ToArray());
+            StringAssert.Contains("the script of Kept is still there (" + script + ")", lines);
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Profile)));
+        }
+
+#if UNITY_6000_0_OR_NEWER
+        [Test]
+        public void RemoveMissingScriptsFailsAnAssetUnityCouldNotWrite()
+        {
+            NewProfile();
+            byte[] before = File.ReadAllBytes(Absolute(Profile));
+            RunResult r;
+            using (new FileStream(Absolute(Profile), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                r = Run("RemoveMissingScripts", "-apply", Profile);
+            }
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(1, r.ExitCode, lines);
+            CollectionAssert.Contains(r.FailedTargets, Profile, lines);
+            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Profile)), "the asset changed after all");
+            // Nothing of the removal may wait in memory for the next save.
+            Assert.AreEqual(2, AssetDatabase.GetScriptableObjectsWithMissingScriptCount(Profile), lines);
+            Assert.IsFalse(AssetDatabase.LoadAllAssetsAtPath(Profile).Any(o => o != null && EditorUtility.IsDirty(o)), lines);
+            Ok("RemoveMissingScripts", "-apply", Profile);
+        }
+#endif
     }
 }

@@ -5,8 +5,9 @@ using UnityEngine;
 
 namespace DotAsset
 {
-    // Removes "Missing Script" components from prefabs and scenes. Ones inside a prefab instance belong to the
-    // source prefab and are reported, not touched. Run RemapScript first if the script still exists under a new GUID.
+    // Removes "Missing Script" components from prefabs and scenes, and sub-objects with a missing script from .asset
+    // files (Unity 6). Ones inside a prefab instance belong to the source prefab and are reported, not touched, and so is
+    // an .asset whose main object lost its script. Run RemapScript first if the script still exists under a new GUID.
     // Usage: dotasset.py RemoveMissingScripts Assets/Prefabs[,Assets/Scenes/Main.unity] --args "-apply"
     //        dotasset.py RemoveMissingScripts --args "-scandir=Assets -apply"
     //        dotasset.py RemoveMissingScripts --args '-spec="<AuditMissingReference fix spec>" -apply'
@@ -15,7 +16,7 @@ namespace DotAsset
     {
         public override string Summary
         {
-            get { return "Removes Missing Script components from prefabs and scenes"; }
+            get { return "Removes Missing Script components from prefabs and scenes, and such sub-objects from .asset files"; }
         }
 
         public override IEnumerable<string> Arguments
@@ -25,7 +26,7 @@ namespace DotAsset
 
         public override ExitCode Execute(RunContext ctx)
         {
-            System.Func<string, bool> filter = p => AssetScan.HasExtension(p, ".prefab", ".unity");
+            System.Func<string, bool> filter = p => AssetScan.HasExtension(p, ".prefab", ".unity", ".asset");
             var entries = new List<string>(ctx.Assets);
             if (ctx.Args.Has("spec"))
             {
@@ -71,10 +72,10 @@ namespace DotAsset
             }
             foreach (string skipped in entries.Where(e => !AssetDatabase.IsValidFolder(e) && !filter(e)))
             {
-                ctx.Log.Warn(skipped + " is not a prefab or scene, a missing script there needs RemapScript");
+                ctx.Log.Warn(skipped + " is not a prefab, scene or .asset file, a missing script there needs RemapScript");
             }
             List<string> paths = entries.Count > 0
-                ? AssetScan.Expand(entries, filter, ctx.Log).Where(filter).ToList()
+                ? MissingScripts.Expand(entries, filter, ctx.Log).Where(filter).ToList()
                 : AssetScan.All(AssetScan.Roots(ctx.Args), filter);
             int total = 0;
             for (int i = 0; i < paths.Count; i++)
@@ -84,7 +85,8 @@ namespace DotAsset
                 ctx.BeginTarget();
                 string error;
                 int removed;
-                bool ok = path.EndsWith(".unity") ? Scene(ctx, path, out removed, out error) : Prefab(ctx, path, out removed, out error);
+                bool ok = path.EndsWith(".unity") ? Scene(ctx, path, out removed, out error)
+                    : AssetScan.HasExtension(path, ".asset") ? Asset(ctx, path, out removed, out error) : Prefab(ctx, path, out removed, out error);
                 if (!ok || (ctx.DryRun && ctx.TargetFailed()))
                 {
                     ctx.FailTarget(path, error ?? ctx.TargetError);
@@ -96,11 +98,11 @@ namespace DotAsset
                 }
                 if (removed > 0)
                 {
-                    ctx.PlanFile("rewrite", path, removed + " missing script component(s)");
+                    ctx.PlanFile("rewrite", path, removed + (AssetScan.HasExtension(path, ".asset") ? " object(s) with a missing script" : " missing script component(s)"));
                 }
                 total += removed;
             }
-            ctx.Log.Info((ctx.DryRun ? "would remove " : "removed ") + total + " missing script component(s) in " + paths.Count + " file(s) checked");
+            ctx.Log.Info((ctx.DryRun ? "would remove " : "removed ") + total + " missing script(s) in " + paths.Count + " file(s) checked");
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 
@@ -144,6 +146,80 @@ namespace DotAsset
                 removed += missing;
             }
             return removed;
+        }
+
+        // Sub-objects of an .asset, found in its text, so a binary file has none.
+        static bool Asset(RunContext ctx, string path, out int removed, out string error)
+        {
+            removed = 0;
+            error = null;
+            List<MissingScripts.Entry> missing;
+            try
+            {
+                missing = MissingScripts.InAsset(path);
+            }
+            catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException)
+            {
+                error = "cannot read the file: " + e.Message;
+                return false;
+            }
+            if (missing.Count == 0)
+            {
+                return true;
+            }
+            string skipped = MissingScripts.NotRemovable(path, missing);
+            if (skipped != null)
+            {
+                ctx.Log.Warn(path + ": " + missing.Count + " missing script(s) left as they are, " + skipped);
+                return true;
+            }
+            error = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
+            if (error != null)
+            {
+                return false;
+            }
+            foreach (MissingScripts.Entry entry in missing)
+            {
+                ctx.Log.Info(path + ": " + entry.Label + " has a missing script" + (entry.Class.Length > 0 ? ", its class was " + entry.Class : string.Empty));
+            }
+            if (ctx.DryRun)
+            {
+                removed = missing.Count;
+                return true;
+            }
+            if (!RunContext.TryKeep(path, out error))
+            {
+                return false;
+            }
+            int gone;
+            using (RunDispatcher.MuteEngineLog())
+            {
+                gone = MissingScripts.Remove(path);
+            }
+            Object main = AssetDatabase.LoadMainAssetAtPath(path);
+            if (gone != missing.Count)
+            {
+                error = "Unity would remove " + gone + " object(s), the file has " + missing.Count + " with a missing script";
+            }
+            else
+            {
+                // Unity removes them in memory only.
+                EditorUtility.SetDirty(main);
+                ctx.BeforeSave(path, main);
+                AssetDatabase.SaveAssetIfDirty(main);
+                if (ctx.Saved(out error))
+                {
+                    removed = gone;
+                    return true;
+                }
+            }
+            // Reads the file again, so that no later save writes the removal after all.
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o != null))
+            {
+                EditorUtility.ClearDirty(o);
+            }
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            return false;
         }
 
         static bool Prefab(RunContext ctx, string path, out int removed, out string error)

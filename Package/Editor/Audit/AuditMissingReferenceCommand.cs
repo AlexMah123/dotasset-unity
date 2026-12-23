@@ -117,19 +117,29 @@ namespace DotAsset
             if (missingScripts.Count > 0 || emptyScripts.Count > 0)
             {
                 var fixFiles = missingScripts.Values.SelectMany(v => v).Concat(emptyScripts).Distinct()
-                    .Where(f => AssetScan.HasExtension(f, ".prefab", ".unity")).OrderBy(f => f).Select(f => (object)f).ToArray();
+                    .Where(f => AssetScan.HasExtension(f, ".prefab", ".unity") || Removable(f)).OrderBy(f => f).Select(f => (object)f).ToArray();
                 if (fixFiles.Length > 0)
                 {
-                    // Only ScriptableObjects or controllers affected: nothing for RemoveMissingScripts, RemapScript is the fix.
+                    // Only main objects or controllers affected: nothing for RemoveMissingScripts, RemapScript is the fix.
                     report.FixSpec = new JObject
                     {
-                        ["// note"] = "Prefabs and scenes with Missing Script components, for RemoveMissingScripts. ScriptableObjects and controllers cannot lose the component, RemapScript their GUIDs (MissingScripts in the report).",
+                        ["// note"] = "Prefabs and scenes with Missing Script components and .asset files with sub-objects whose script is missing, for RemoveMissingScripts. It cannot remove the main object of an .asset or anything from a controller, RemapScript their GUIDs (MissingScripts in the report).",
                         ["Files"] = new JArray(fixFiles),
                     };
                     report.FixRun = "RemoveMissingScripts";
                 }
             }
             return report.Finish();
+        }
+
+        static bool Removable(string path)
+        {
+            if (!AssetScan.HasExtension(path, ".asset"))
+            {
+                return false;
+            }
+            List<MissingScripts.Entry> missing = MissingScripts.InAsset(path);
+            return missing.Count > 0 && MissingScripts.NotRemovable(path, missing) == null;
         }
 
         static void TextPass(RunContext ctx, string path, AuditReport report, Dictionary<string, List<string>> missingScripts, Dictionary<string, List<string>> missingTypes,

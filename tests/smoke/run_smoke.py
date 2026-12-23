@@ -1618,6 +1618,7 @@ REF_SOURCE = ("using System;\nusing UnityEngine;\n\n"
 
 
 NEXT_GUID = "d07a55e7f1e1d0000000000000000ae7"
+BROKEN_GUID = "d07a55e7f1e1d0000000000000000b0c"
 
 
 def check_files_on_disk(base, tmp):
@@ -1636,6 +1637,42 @@ def check_files_on_disk(base, tmp):
     if props.get("damage") != 12 or icon not in json.dumps(props.get("icon")):
         return "Next.asset holds %s, expected damage 12 and %s" % (props, icon)
     return None
+
+
+def check_compile_error(base, tmp):
+    # A script that does not compile: the last good build keeps running, and every run says so with the first error.
+    # Once the script is fixed the warning is gone. However the step ends, the script goes and that is compiled too.
+    path = os.path.join(project_of(base), *(ROOT + "/DotAssetSmokeBroken.cs").split("/"))
+    source = "public static class DotAssetSmokeBroken\n{\n    public static int Value = %s;\n}\n"
+    said = "warning: the scripts do not compile, this run used the last good build: "
+
+    def warned(label):
+        r = subprocess.run(base + ["--agent", "MaterialExport", ROOT + "/Red.mat"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+        lines = [l for l in r.stdout.splitlines() if l.startswith(said)]
+        if r.returncode != 0:
+            raise RuntimeError(run_failed(label, r))
+        return lines[0] if lines else ""
+
+    problem = None
+    try:
+        write_script(base, "DotAssetSmokeBroken", BROKEN_GUID, None, source % "NoSuchName")
+        line = warned("MaterialExport next to a broken script")
+        if "DotAssetSmokeBroken.cs" not in line or "error CS0103" not in line:
+            problem = "MaterialExport next to a broken script does not name its error: \"%s\"" % line
+        else:
+            # Unity compiles only what changed, the error must still be named by a run that causes no compile.
+            line = warned("MaterialExport again")
+            problem = None if "error CS0103" in line else "the second run no longer names the error: \"%s\"" % line
+        if not problem:
+            write_script(base, "DotAssetSmokeBroken", BROKEN_GUID, None, source % "1")
+            line = warned("MaterialExport after the fix")
+            problem = "the script is fixed, the warning is still there: " + line if line else None
+    finally:
+        for file in (path, path + ".meta"):
+            if os.path.isfile(file):
+                os.remove(file)
+        line = warned("MaterialExport after the script was removed")
+    return problem or ("the script is gone, the warning is still there: " + line if line else None)
 
 
 def check_open_scene_changed(base, tmp):
@@ -2612,6 +2649,7 @@ def run(args, tmp):
 NEEDS = {
     # "step name": "reason: one sentence",
     "files on disk, next run": "restart: the script compiles and reloads the domain while the task waits in the queue.",
+    "script that does not compile": "restart: a real compile fails, no reload follows, and the fix reloads the domain.",
     "open scene changed on disk": "editor open: only the editor's window shows the modal dialog a refresh must not cause.",
     "unity cli: list, run, batch": "outside process: the Unity CLI calls the adapter in the editor or the warm host.",
     "duplicate in the open scene": "editor open: 2022.3 duplicates through the editor's Selection, on a loaded scene.",
@@ -2674,6 +2712,7 @@ def steps_of(specs):
         ("duplicate in the open scene", check_open_scene_duplicate, None),
         ("settle: edit, reload", check_settle, None),
         ("files on disk, next run", check_files_on_disk, None),
+        ("script that does not compile", check_compile_error, None),
         ("open scene changed on disk", check_open_scene_changed, None),
         ("edit material dry and apply", check_edit_material, None),
         ("unity cli: list, run, batch", check_unity_cli, None),

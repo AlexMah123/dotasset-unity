@@ -286,7 +286,7 @@ namespace DotAsset
             bool builtin = path == "Library/unity default resources" || path == "Resources/unity_builtin_extra";
             if (!builtin && AssetDatabase.GetMainAssetTypeAtPath(path) == null)
             {
-                error = "no asset at " + path;
+                error = AssetScan.Missing(path);
                 return null;
             }
 

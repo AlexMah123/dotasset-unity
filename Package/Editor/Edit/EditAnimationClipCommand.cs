@@ -231,7 +231,7 @@ namespace DotAsset
             error = null;
             if (AssetDatabase.GetMainAssetTypeAtPath(path) == null)
             {
-                error = "no asset at that path";
+                error = AssetScan.Missing(path);
                 return null;
             }
             List<AnimationClip> clips = AnimationClipExportCommand.ClipsIn(path);

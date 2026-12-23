@@ -513,7 +513,8 @@ namespace DotAsset
             RunJournal.Caller = Json.Str(task, "Caller");
             try
             {
-                result = RunDispatcher.Run(runName, assets, extra, !Application.isBatchMode);
+                result = RunDispatcher.Run(runName, assets, extra, !Application.isBatchMode,
+                    notRefreshed == null ? null : "files written to disk were not imported before this run: " + notRefreshed);
             }
             catch (Exception e)
             {
@@ -529,11 +530,6 @@ namespace DotAsset
             {
                 RunJournal.TaskId = null;
                 RunJournal.Caller = null;
-            }
-            if (notRefreshed != null)
-            {
-                result.Lines.Add("W files written to disk were not imported before this run: " + notRefreshed);
-                result.Warnings++;
             }
             // Report the run only after Unity's own follow-up on the open scenes it saved, see SceneSettle. The result
             // waits on disk, so a domain reload in the meantime still reports it (SweepStaleProcessing). The settle

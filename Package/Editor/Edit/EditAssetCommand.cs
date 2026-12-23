@@ -139,7 +139,7 @@ namespace DotAsset
             System.Type main = AssetDatabase.GetMainAssetTypeAtPath(path);
             if (main == null)
             {
-                error = "no asset at " + path;
+                error = AssetScan.Missing(path);
                 return null;
             }
             if (main == typeof(GameObject))

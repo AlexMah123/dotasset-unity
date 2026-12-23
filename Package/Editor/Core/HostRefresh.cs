@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
+using UnityEditor.Compilation;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -142,7 +143,8 @@ namespace DotAsset
             foreach (string path in DirtyFiles())
             {
                 yield return Unsaved(path, path + " has unsaved changes in the editor",
-                    "Save them (File > Save Project), or discard them with Reimport on the asset");
+                    path.StartsWith("ProjectSettings/", StringComparison.Ordinal) ? "Save them (File > Save Project)"
+                        : "Save them (File > Save Project), or discard them with Reimport on the asset");
             }
         }
 
@@ -278,6 +280,61 @@ namespace DotAsset
                 // Held by another program, or refused by Unity.
                 return Held.Unproven;
             }
+        }
+    }
+
+    // The errors of the last script compile. It causes no domain reload then: the last good build keeps running, and a
+    // type written since is not in it. Kept in SessionState, a reload for another reason does not fix them.
+    [InitializeOnLoad]
+    internal static class CompileErrors
+    {
+        const string Key = "DotAsset.CompileErrors";
+
+        static CompileErrors()
+        {
+            CompilationPipeline.compilationStarted += context => SessionState.EraseString(Key);
+            CompilationPipeline.assemblyCompilationFinished += (assembly, messages) => Add(messages);
+        }
+
+        static void Add(CompilerMessage[] messages)
+        {
+            string[] errors = messages.Where(m => m.type == CompilerMessageType.Error).Select(m => m.message.Split('\n')[0].Trim()).ToArray();
+            if (errors.Length > 0)
+            {
+                SessionState.SetString(Key, SessionState.GetString(Key, string.Empty) + string.Join("\n", errors) + "\n");
+            }
+        }
+
+        static string[] Known
+        {
+            get { return SessionState.GetString(Key, string.Empty).Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries); }
+        }
+
+        // What every run warns while the scripts do not compile, null when they do.
+        public static string Warning
+        {
+            get { return WarningFor(EditorUtility.scriptCompilationFailed, Known); }
+        }
+
+        // What a type that was not found adds, null when the scripts compile.
+        public static string Hint
+        {
+            get { return EditorUtility.scriptCompilationFailed ? "the scripts do not compile: " + First(Known) : null; }
+        }
+
+        public static string WarningFor(bool failed, IList<string> errors)
+        {
+            if (!failed)
+            {
+                return null;
+            }
+            return "the scripts do not compile, this run used the last good build: " + First(errors)
+                + (errors.Count > 1 ? " (and " + (errors.Count - 1) + " more)" : string.Empty);
+        }
+
+        static string First(IList<string> errors)
+        {
+            return errors.Count > 0 ? errors[0] : "the errors are in Unity's Console";
         }
     }
 }

@@ -73,9 +73,12 @@ namespace DotAsset
             }
             name = name.Trim();
 
+            // Written by Unity for a property, not by an agent: no script is searched for it.
+            bool given = true;
             if (name.StartsWith("PPtr<", StringComparison.Ordinal) && name.EndsWith(">", StringComparison.Ordinal))
             {
                 name = name.Substring(5, name.Length - 6).TrimStart('$');
+                given = false;
             }
 
             if (name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && (name.StartsWith("Assets/", StringComparison.Ordinal) || name.StartsWith("Packages/", StringComparison.Ordinal)))
@@ -84,7 +87,7 @@ namespace DotAsset
                 Type cls = script != null ? script.GetClass() : null;
                 if (cls == null)
                 {
-                    error = "no class found in script " + name + " (the class name must match the file name, and the project must compile)";
+                    error = "no class found in script " + name + " (the class name must match the file name, and the project must compile)" + WhyMissing(name);
                     return null;
                 }
                 return Check(cls, baseType, name, out error);
@@ -130,7 +133,7 @@ namespace DotAsset
             string shortName = name.IndexOf('.') >= 0 ? name.Substring(name.LastIndexOf('.') + 1) : name;
             if (!byShortName.TryGetValue(shortName, out candidates))
             {
-                error = "type '" + name + "' not found";
+                error = "type '" + name + "' not found" + (given ? WhyMissing(shortName) : string.Empty);
                 return null;
             }
             var matching = candidates.Where(t => baseType == null || baseType.IsAssignableFrom(t)).ToList();
@@ -160,6 +163,13 @@ namespace DotAsset
             }
             error = "type '" + name + "' is ambiguous, use the full name: " + string.Join(", ", matching.Select(t => t.FullName).Take(8));
             return null;
+        }
+
+        // The cause when it is not a wrong name: a compile error, or a script Unity has not seen.
+        static string WhyMissing(string name)
+        {
+            string why = CompileErrors.Hint ?? AssetScan.ScriptNotImported(name);
+            return why == null ? string.Empty : ", " + why;
         }
 
         static Type Check(Type t, Type baseType, string name, out string error)

@@ -137,6 +137,49 @@ namespace DotAsset
             return extensions.Any(e => string.Equals(e, ext, StringComparison.OrdinalIgnoreCase));
         }
 
+        const string RefreshHint = "Unity has not imported it. Rerun with --refresh always";
+
+        // The error for a path Unity has no asset at, with the reason when the file is there.
+        public static string Missing(string path)
+        {
+            return "no asset at " + path + (WaitsForImport(path) ? ", the file is on disk but " + RefreshHint : string.Empty);
+        }
+
+        // On disk, unknown to Unity, and a file a refresh would import. Unity never imports hidden files, backups
+        // ("name~"), .tmp and .meta files.
+        static bool WaitsForImport(string path)
+        {
+            path = DotAssetPaths.Normalize(path);
+            return (path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal))
+                && !path.Split('/').Any(p => p.StartsWith(".", StringComparison.Ordinal) || p.EndsWith("~", StringComparison.Ordinal))
+                && !HasExtension(path, ".tmp", ".meta")
+                && CreateAssetCommand.OnDiskNotImported(path);
+        }
+
+        // Why the type is not there: a script of its name waits for its import. Null when none does.
+        public static string ScriptNotImported(string typeName)
+        {
+            string path = typeName;
+            if (!typeName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!typeName.All(c => char.IsLetterOrDigit(c) || c == '_'))
+                {
+                    return null;
+                }
+                try
+                {
+                    path = Directory.GetFiles(DotAssetPaths.Absolute("Assets"), typeName + ".cs", SearchOption.AllDirectories)
+                        .Select(DotAssetPaths.ToProjectRelative).FirstOrDefault(WaitsForImport);
+                }
+                catch (Exception)
+                {
+                    // A folder that cannot be read, only the hint is lost.
+                    return null;
+                }
+            }
+            return path != null && WaitsForImport(path) ? path + " is on disk but " + RefreshHint : null;
+        }
+
         // Entry assets as given, folders expanded to the assets beneath them that pass the filter.
         public static List<string> Expand(IEnumerable<string> assetsOrFolders, Func<string, bool> filter, RunLog log)
         {
@@ -151,7 +194,7 @@ namespace DotAsset
                 }
                 if (AssetDatabase.GetMainAssetTypeAtPath(path) == null)
                 {
-                    log.Error("no asset at " + path);
+                    log.Error(Missing(path));
                     continue;
                 }
                 result.Add(path);

@@ -97,7 +97,8 @@ namespace DotAsset
             return new MuteScope();
         }
 
-        public static RunResult Run(string runName, IList<string> assets, string extraArgs, bool inEditor)
+        // warning is one the caller knew before the run, so that the count, the summary and the log file have it too.
+        public static RunResult Run(string runName, IList<string> assets, string extraArgs, bool inEditor, string warning = null)
         {
             var watch = Stopwatch.StartNew();
             RunJournal.BeginRun();
@@ -116,6 +117,13 @@ namespace DotAsset
             };
 
             log.Info("DotAsset " + DotAssetVersion.Version + ", Unity " + Application.unityVersion + ", " + (inEditor ? "editor" : "batchmode"));
+            foreach (string known in new[] { warning, CompileErrors.Warning })
+            {
+                if (known != null)
+                {
+                    log.Warn(known);
+                }
+            }
             ExitCode code;
             if (IsRunning)
             {

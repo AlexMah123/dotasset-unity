@@ -162,6 +162,71 @@ namespace DotAsset.Tests
             Assert.AreEqual(77, Body(Crate).mass, "--refresh always lost the unsaved mass");
         }
 
+        // A warning known before the run is one of the run's own: in its count, summary, lines and log file.
+        [Test]
+        public void AWarningFromBeforeTheRunIsInAllOfItsResult()
+        {
+            Edit(Crate);
+            JObject result = Next("MaterialExport", "", Red);
+            const string said = "W files written to disk were not imported before this run: ";
+            StringAssert.Contains(said, Lines(result));
+            Assert.AreEqual(1, (int)result["Warnings"]);
+            StringAssert.Contains(" 1 warning(s)", (string)result["Summary"]);
+            StringAssert.Contains(said, File.ReadAllText((string)result["LogFile"]));
+        }
+
+        [Test]
+        public void FileOnDiskIsNamed()
+        {
+            string png = Folder + "/Written.png";
+            var texture = new Texture2D(4, 4);
+            File.WriteAllBytes(Absolute(png), texture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(texture);
+            StringAssert.Contains("E no asset at " + png + ", the file is on disk but Unity has not imported it. Rerun with --refresh always",
+                Lines(Next("ImporterExport", "", png, "never")));
+            // A wrong path, and a file Unity never imports, get no advice that cannot help.
+            File.WriteAllText(Absolute(Folder + "/Backup.mat~"), "x");
+            foreach (string path in new[] { Folder + "/Nowhere.png", Folder + "/Backup.mat~" })
+            {
+                string lines = Lines(Next("ImporterExport", "", path, "never"));
+                StringAssert.Contains("E no asset at " + path, lines);
+                StringAssert.DoesNotContain("on disk", lines);
+            }
+        }
+
+        [TestCase(false, new[] { "A.cs(1,1): error CS1002: ; expected" }, null)]
+        [TestCase(true, new string[0], "the errors are in Unity's Console")]
+        [TestCase(true, new[] { "A.cs(1,1): error CS1002: ; expected" }, "A.cs(1,1): error CS1002: ; expected")]
+        [TestCase(true, new[] { "A.cs(1,1): error CS1002: ; expected", "B", "C" }, "A.cs(1,1): error CS1002: ; expected (and 2 more)")]
+        public void CompileErrorsAreNamed(bool failed, string[] errors, string named)
+        {
+            Assert.AreEqual(named == null ? null : "the scripts do not compile, this run used the last good build: " + named,
+                CompileErrors.WarningFor(failed, errors));
+        }
+
+        [Test]
+        public void AScriptOnDiskIsNamedWhenItsTypeIsNotFound()
+        {
+            string script = Folder + "/NotImportedYet.cs";
+            File.WriteAllText(Absolute(script), "public class NotImportedYet { }\n");
+            try
+            {
+                string error;
+                Assert.IsNull(TypeResolver.Find("Game.NotImportedYet", null, out error));
+                Assert.AreEqual("type 'Game.NotImportedYet' not found, " + script
+                    + " is on disk but Unity has not imported it. Rerun with --refresh always", error);
+                Assert.IsNull(TypeResolver.Find(script, null, out error));
+                StringAssert.Contains("Rerun with --refresh always", error);
+                Assert.IsNull(TypeResolver.Find("NoSuchType", null, out error));
+                Assert.AreEqual("type 'NoSuchType' not found", error);
+            }
+            finally
+            {
+                // Gone before anything imports and compiles it.
+                File.Delete(Absolute(script));
+            }
+        }
+
         [Test]
         public void AnUnsavedAssetWrittenWithAnOldDateIsNotOverwritten()
         {
@@ -307,6 +372,8 @@ namespace DotAsset.Tests
                 string reason;
                 Assert.AreEqual(HostRefresh.Held.Changed, HostRefresh.Look(true, out reason));
                 StringAssert.StartsWith(tags + " has unsaved changes", reason);
+                // Reimport is for assets, a settings file has none.
+                StringAssert.DoesNotContain("Reimport", reason);
             }
             finally
             {

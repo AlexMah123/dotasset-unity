@@ -41,7 +41,7 @@ namespace DotAsset
                 {
                     if (AssetDatabase.GetMainAssetTypeAtPath(d) == null)
                     {
-                        ctx.Log.Error("-dependson: no asset at " + d);
+                        ctx.Log.Error("-dependson: " + AssetScan.Missing(d));
                         return ExitCode.Refused;
                     }
                 }

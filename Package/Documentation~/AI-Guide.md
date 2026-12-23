@@ -110,6 +110,8 @@ Files another program wrote (a new script, a copied PNG) are seen by the next `d
 
 That refresh never reads over unsaved work, so it is left out while an asset or Prefab Mode holds unsaved changes, or a scene open in the editor was changed on disk. The run then goes on with a warning that names the file, and new files stay unseen until the changes are saved or discarded. When the file of that asset, prefab or scene was itself changed on disk, a run that could write is refused with exit 2. For a scene, `--open-scene <scene>` loads the disk version.
 
+While the scripts do not compile, Unity keeps the last good build. Every run then warns `the scripts do not compile, this run used the last good build: <first error> (and N more)`: fix that error first, a new type or field is not there yet. An error `no asset at <path>, the file is on disk but Unity has not imported it` is no wrong path, rerun with `--refresh always`.
+
 Ctrl+C withdraws a task the editor has not taken, and stops a headless Unity.
 
 Export. Entry assets are a comma-separated `AssetList`; folders expand to the matching assets beneath them.
@@ -235,6 +237,7 @@ What a script can rely on from 0.12.0 on:
 | Unsaved changes in the editor (the asset, its scene or Prefab Mode), or an Untitled scene during `EditScene` | The target fails and the changes stay. Ask the user to save or discard them |
 | `<scene> is open and was changed on disk` (exit 2) | `--open-scene <scene>` loads the disk version, `--force` also discards unsaved changes in the editor. Ask the user before `--force` |
 | `<asset> has unsaved changes in the editor and was changed on disk` (exit 2) | Ask the user to save the asset (keeps theirs) or to use Reimport on it (takes the file) |
+| `type '<name>' not found` | A cause other than a wrong name is added to the error: the first compile error, or the script Unity has not imported |
 | `Unity changed <property> ... after the write` | `OnValidate` or a range check replaced the value, nothing was saved. Write a value the object keeps |
 | `RemapScript`, `RenameField` or the fast pass of `AuditMissingReference` reports nothing | They read YAML: set Project Settings > Editor > Asset Serialization Mode to Force Text |
 | Renaming a C# field loses its data | See [Which one after a change](Migrate.md#which-one-after-a-change) |

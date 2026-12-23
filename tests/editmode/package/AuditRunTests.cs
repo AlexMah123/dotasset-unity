@@ -205,6 +205,88 @@ namespace DotAsset.Tests
             Assert.IsEmpty(Issues(report, "R6"), report.ToString());
         }
 
+        static string Events(string name, System.Action<RunTestEvents> wire)
+        {
+            string path = Folder + "/" + name + ".prefab";
+            var go = new GameObject(name);
+            wire(go.AddComponent<RunTestEvents>());
+            PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+            return path;
+        }
+
+        [Test]
+        public void AuditMissingReferenceFindsACallToAMethodThatIsGone()
+        {
+            string menu = Events("Menu", e =>
+            {
+                UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(e.plain, e.Fire);
+                UnityEditor.Events.UnityEventTools.AddPersistentListener(e.moved, e.Take);
+                e.entries.Add(new RunTestEventEntry());
+                UnityEditor.Events.UnityEventTools.AddPersistentListener(e.entries[0].callback, e.Take);
+            });
+            string scene = Folder + "/MenuScene.unity";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Scene', 'Path': '" + scene + @"', 'Ops': [
+                {'Op': 'AddPrefabInstance', 'Prefab': '" + menu + @"', 'Name': 'Menu'}]}]}"));
+            Report("AuditMissingReference", 0, "", Folder);
+            Rewrite(menu, "m_MethodName: Fire", "m_MethodName: Play");
+            JObject report = Report("AuditMissingReference", 3, "", Folder);
+            // The scene's instance only repeats it.
+            JToken issue = Issues(report, "R7").Single();
+            Assert.AreEqual(menu, (string)issue["Asset"]);
+            Assert.AreEqual("Play", (string)issue["Method"]);
+            Assert.AreEqual("plain.m_PersistentCalls.m_Calls.Array.data[0]", (string)issue["Property"]);
+            Rewrite(menu, "m_MethodName: Play", "m_MethodName: Fire");
+            // There, but with other parameters: both dynamic calls pass a float.
+            Rewrite(menu, "m_MethodName: Take", "m_MethodName: Name");
+            report = Report("AuditMissingReference", 3, "", Folder);
+            Assert.AreEqual(2, Issues(report, "R7").Length, report.ToString());
+            StringAssert.Contains("only with other parameters", (string)Issues(report, "R7")[0]["Message"]);
+        }
+
+        [Test]
+        public void AuditMissingReferenceFindsACallAnInstanceInASceneBreaks()
+        {
+            string menu = Events("Menu", e => UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(e.plain, e.Fire));
+            string scene = Folder + "/MenuScene.unity";
+            const string call = "'plain.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName'";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Scene', 'Path': '" + scene + @"', 'Ops': [
+                {'Op': 'AddPrefabInstance', 'Prefab': '" + menu + @"', 'Name': 'Menu'},
+                {'Op': 'Set', 'Path': 'Menu', 'Component': 'RunTestEvents', 'Properties': {" + call + @": 'Gone'}}]}]}"));
+            JToken issue = Issues(Report("AuditMissingReference", 3, "", Folder), "R7").Single();
+            Assert.AreEqual(scene, (string)issue["Asset"]);
+            Assert.AreEqual("Menu", (string)issue["Object"]);
+        }
+
+        // Calls R7 must leave alone.
+        [Test]
+        public void AuditMissingReferenceLeavesCallsAloneThatWork()
+        {
+            string good = Events("Good", e =>
+            {
+                UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(e.plain, e.Fire);
+                UnityEditor.Events.UnityEventTools.AddStringPersistentListener(e.plain, e.Name, "x");
+                UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(e.plain, e.gameObject.SetActive, true);
+                var volume = (UnityEngine.Events.UnityAction<float>)System.Delegate.CreateDelegate(typeof(UnityEngine.Events.UnityAction<float>), e, "set_Volume");
+                UnityEditor.Events.UnityEventTools.AddFloatPersistentListener(e.plain, volume, 0.5f);
+                UnityEditor.Events.UnityEventTools.AddPersistentListener(e.moved, volume);
+                // No function picked, and no target.
+                UnityEditor.Events.UnityEventTools.AddPersistentListener(e.plain);
+            });
+            Report("AuditMissingReference", 0, "", good);
+            // The class was renamed: the saved name is the old one, the target is right.
+            Rewrite(good, "m_TargetAssemblyTypeName: DotAsset.Tests.RunTestEvents,", "m_TargetAssemblyTypeName: DotAsset.Tests.OldName,");
+            Report("AuditMissingReference", 0, "", good);
+            // Switched off.
+            string off = Events("Off", e =>
+            {
+                UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(e.plain, e.Fire);
+                e.plain.SetPersistentListenerState(0, UnityEngine.Events.UnityEventCallState.Off);
+            });
+            Rewrite(off, "m_MethodName: Fire", "m_MethodName: Gone");
+            Report("AuditMissingReference", 0, "", off);
+        }
+
         [Test]
         public void AuditTextureFindsANormalMapImportedAsDefaultAndItsFixImportsIt()
         {

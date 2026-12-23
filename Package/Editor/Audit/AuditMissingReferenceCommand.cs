@@ -20,7 +20,8 @@ namespace DotAsset
     //   R5  [SerializeReference] data whose type no compiled class has, read as null until RenameSerializeReferenceType
     //       repoints it. Hits outside scenes are confirmed by Unity, which also honours [MovedFrom]
     //   R6  a curve of an animation clip whose path no object that plays the clip has (-deep), see ClipPaths
-    // The text pass reads YAML (Force Text) and loads, or opens, only the files where R2 or R5 needs Unity to
+    //   R7  a UnityEvent call whose target has no such method, see EventCalls
+    // The text pass reads YAML (Force Text) and loads, or opens, only the files where R2, R5 or R7 needs Unity to
     // confirm what the text says. The -deep pass loads each asset.
     // Fix spec: R2 entries grouped by GUID, for RemapScript or RemoveMissingScripts.
     // Usage: dotasset.py AuditMissingReference [Assets/Prefabs,...] --args "-scandir=Assets -deep"
@@ -49,6 +50,7 @@ namespace DotAsset
             report.Rule("R4", "prefab instance whose source prefab is missing");
             report.Rule("R5", "[SerializeReference] data whose type no compiled class has");
             report.Rule("R6", "animation curve whose path no object that plays the clip has");
+            report.Rule("R7", "UnityEvent call to a method its target does not have");
 
             Func<string, bool> yaml = p => AssetScan.HasExtension(p, AssetScan.YamlExtensions);
             List<string> files = ctx.Assets.Count > 0 ? MissingScripts.Expand(ctx.Assets, yaml, ctx.Log) : AssetScan.All(AssetScan.Roots(ctx.Args), yaml);
@@ -56,6 +58,7 @@ namespace DotAsset
             var missingScripts = new Dictionary<string, List<string>>();
             var missingTypes = new Dictionary<string, List<string>>();
             var emptyScripts = new List<string>();
+            var scanned = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
             // Per run: in the editor the class outlives the run, and assets come and go between runs.
             guidExists.Clear();
 
@@ -67,7 +70,7 @@ namespace DotAsset
                     {
                         ctx.Progress(i, files.Count, files[i]);
                     }
-                    TextPass(ctx, files[i], report, missingScripts, missingTypes, emptyScripts);
+                    TextPass(ctx, files[i], report, missingScripts, missingTypes, emptyScripts, scanned);
                 }
             }
             else
@@ -146,7 +149,7 @@ namespace DotAsset
         }
 
         static void TextPass(RunContext ctx, string path, AuditReport report, Dictionary<string, List<string>> missingScripts, Dictionary<string, List<string>> missingTypes,
-            List<string> emptyScripts)
+            List<string> emptyScripts, HashSet<string> scanned)
         {
             string text;
             try
@@ -164,7 +167,7 @@ namespace DotAsset
             }
             var reported = new HashSet<string>();
             MissingTypes(ctx, path, text, report, missingTypes);
-            Confirm(ctx, path, text, report, emptyScripts);
+            Confirm(ctx, path, text, report, emptyScripts, scanned);
             var headers = DocHeader.Matches(text).Cast<Match>().ToList();
             foreach (Match m in Reference.Matches(text))
             {
@@ -212,22 +215,39 @@ namespace DotAsset
             }
         }
 
-        // R2 for an empty script reference: the text only tells which files to ask Unity about.
-        static void Confirm(RunContext ctx, string path, string text, AuditReport report, List<string> emptyScripts)
+        // R2 for an empty script reference, and R7: the text only tells which files to ask Unity about.
+        static void Confirm(RunContext ctx, string path, string text, AuditReport report, List<string> emptyScripts, HashSet<string> scanned)
         {
             var empty = text.IndexOf(MissingScripts.EmptyScript, StringComparison.Ordinal) < 0
                 ? new List<MissingScripts.Entry>() : MissingScripts.Entries(text).Where(e => e.Guid == null).ToList();
-            if (empty.Count == 0)
+            bool calls = EventCalls.Suspicious(text);
+            if (empty.Count == 0 && !calls)
             {
                 return;
             }
             if (path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
             {
-                ComponentAudit.WithScene(ctx, path, roots => empty = MissingScripts.NotLoaded(roots, empty));
+                ComponentAudit.WithScene(ctx, path, roots =>
+                {
+                    empty = MissingScripts.NotLoaded(roots, empty);
+                    if (calls)
+                    {
+                        EventCalls.Check(path, roots.SelectMany(r => r.GetComponentsInChildren<MonoBehaviour>(true)), scanned, report);
+                    }
+                });
             }
             else
             {
                 empty = MissingScripts.NotLoaded(path, empty);
+                if (calls)
+                {
+                    Object[] objects;
+                    using (RunDispatcher.MuteEngineLog())
+                    {
+                        objects = AssetDatabase.LoadAllAssetsAtPath(path);
+                    }
+                    EventCalls.Check(path, objects, scanned, report);
+                }
             }
             foreach (MissingScripts.Entry entry in empty)
             {

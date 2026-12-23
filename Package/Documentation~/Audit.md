@@ -6,7 +6,7 @@ Read-only checks that write a report JSON, and a fix spec where a fix is mechani
 
 | RunName | Checks |
 | --- | --- |
-| `AuditMissingReference` | references to deleted assets, Missing Scripts, missing sub-objects, missing prefab sources, `[SerializeReference]` data of a missing type, clips that lost their object (R1-R6) |
+| `AuditMissingReference` | references to deleted assets, Missing Scripts, missing sub-objects, missing prefab sources, `[SerializeReference]` data of a missing type, clips that lost their object, UnityEvent calls to a method that is gone (R1-R7) |
 | `AuditTexture` | texture import settings against how the texture is used (T1-T8) |
 | `AuditMaterial` | missing, broken or unsupported shaders, stale properties, stray keywords (M1-M5) |
 | `AuditMesh` | how prefabs and scenes use meshes: empty material slots, empty LOD levels, large meshes without LODs, non-convex MeshColliders on moving Rigidbodies (G1-G4) |
@@ -80,6 +80,7 @@ T4 (Read/Write) is in the fix spec too, though a script may need the pixels; rem
 | R4 | Error | `-deep`: a prefab instance whose source prefab is missing |
 | R5 | Error | `[SerializeReference]` data saved under a type no compiled class has, after a class was renamed or moved. Unity reads it as null. A resave of a prefab that holds it would delete it, `ResaveAsset` refuses that |
 | R6 | Warning | `-deep`: an animation curve whose path no object that plays the clip has, after a GameObject under an Animator was renamed or moved. Unity plays the clip without it and says nothing. Fix: `RebindAnimation` |
+| R7 | Error | a UnityEvent call (a button's `On Click`) whose target has no such method, or has it only with other parameters, after a method was renamed. Unity skips the call without a message. Fix: `EditPrefab` or `EditScene` `Set` on `<Property>.m_MethodName` |
 
 | Argument | Effect |
 | --- | --- |
@@ -90,7 +91,7 @@ The default pass reads the YAML of every `.prefab`, `.unity`, `.asset`, `.mat`, 
 
 R5 reads the type names in the YAML: `type: {class, ns, asm}` entries, the overrides of prefab variants and instances, and generic arguments. It reports the file that stores the data, not every variant that inherits it. Outside scenes, Unity confirms each hit, for which a prefab that names such a type is opened, so a type renamed with `[MovedFrom]` is not reported. Scenes are not opened, so for them such a type is reported too. The report's `MissingTypes` groups R5 by type with the files, compiled `Candidates` of the same class name (a type moved to another namespace or assembly), and a ready `RenameSerializeReferenceType` argument line.
 
-The text alone never makes an R2 with an empty reference. A file is loaded, and a scene opened, only when its text has an empty script reference.
+The text alone never makes an R7, or an R2 with an empty reference. A file is loaded, and a scene opened, only when its text leaves a doubt: an empty script reference, a call whose method the text does not prove, or a call a prefab instance overrides.
 
 R6 looks for the players of a clip in every prefab and scene of the project, not only the scanned ones: Animators, through controllers and override controllers, and Animation components. It reports a path only when none of them has it, because a clip shared by several objects often moves parts some of them lack. So a rename in one of two prefabs that play the clip is not seen. These clips are never reported:
 
@@ -99,6 +100,8 @@ R6 looks for the players of a clip in every prefab and scene of the project, not
 - A player has no children (the model comes at runtime), or its model's import settings optimize the hierarchy.
 
 Clips inside model files are not checked. A child that code adds at runtime below an Animator that has others can be a false report. Issues carry `Clip`, `Path` and `Players`.
+
+R7 looks a method up the way Unity does when the event fires, by the class the target has now, property setters (`set_volume`) and calls that pass the event's own value included. Not reported: a call with no target (R1 to R3 see a deleted one), with no function picked, or set to Off. A prefab instance's call is left to its source prefab when the scan includes that. A method the editor does not compile (`#if UNITY_ANDROID`) reads as gone. Issues carry `Object`, `Component`, `Property` (the call's property path), `Method` and `Target`.
 
 An R2 with an empty reference carries `Class`, the class name the file still holds, empty when it holds none. In a scene only components are checked, an object the scene stores without a GameObject is not seen.
 

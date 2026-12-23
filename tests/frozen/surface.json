@@ -106,6 +106,7 @@
     "R4": "AuditMissingReferenceCommand",
     "R5": "AuditMissingReferenceCommand",
     "R6": "AuditMissingReferenceCommand",
+    "R7": "AuditMissingReferenceCommand",
     "T1": "AuditTextureCommand",
     "T2": "AuditTextureCommand",
     "T3": "AuditTextureCommand",

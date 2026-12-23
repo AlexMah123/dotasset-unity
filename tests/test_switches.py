@@ -6,7 +6,7 @@ import unittest
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 EDITOR = os.path.join(ROOT, "Package", "Editor")
 # Keys that take a value, where Has only asks whether one was given.
-VALUE_KEYS = {"datasuffix", "normalsuffix", "scandir", "spec"}
+VALUE_KEYS = {"datasuffix", "normalsuffix", "scandir", "shader", "spec"}
 
 
 def switches():

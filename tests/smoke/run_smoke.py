@@ -1287,6 +1287,15 @@ def check_native_material(base, tmp):
     return None
 
 
+def check_shader_by_name(base, tmp):
+    # -shader reaches Unity through the wrapper's --args on both routes, the built-in Standard has no asset file.
+    export = export_of("ShaderExport", base, None, '-shader="Standard"')
+    gloss = export.get("Properties", {}).get("_Glossiness", {})
+    if len(gloss.get("Range", [])) != 2 or "AssetPath" in export:
+        return "ShaderExport of Standard gave _Glossiness %s, AssetPath %s" % (gloss, export.get("AssetPath"))
+    return None
+
+
 def check_audit_mesh(base, tmp):
     # A one-triangle OBJ goes through a real import, ImporterExport lists its mesh. A prefab draws it with an empty
     # material slot and has a non-convex MeshCollider under its Rigidbody, a scene holds an instance of it. AuditMesh
@@ -2473,6 +2482,7 @@ NEEDS = {
     "duplicate in the open scene": "editor open: 2022.3 duplicates through the editor's Selection, on a loaded scene.",
     "sprite sheet: slice again": "real import: another program grows the image, and Unity finds it by a refresh.",
     "native asset on a collider": "real import: the physics material is written by one Unity and loaded from disk by another.",
+    "shader export by name": "routes: a quoted -shader value travels the batch command line and the task queue.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2565,6 +2575,7 @@ def steps_of(specs):
         ("model meshes, mesh audit", check_audit_mesh, None),
         ("audio audit", check_audit_audio, None),
         ("native asset on a collider", check_native_material, None),
+        ("shader export by name", check_shader_by_name, None),
         ("unused assets, audit and delete", check_unused_asset, None),
     ]
 

@@ -10,6 +10,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | What a scene contains, what its prefab instances override | `SceneExport` | Export |
 | The fields of a ScriptableObject, or the objects inside any asset file | `AssetExport` | Export |
 | A material's shader properties, keywords, render queue, variant parent | `MaterialExport` | Export |
+| Which property name a shader uses, its ranges and keywords, no material needed | `ShaderExport` | Export |
 | An Animator Controller's parameters, layers, states, transitions, blend trees | `AnimatorControllerExport` | Export |
 | An animation clip's curves, keys, events and loop settings, also clips inside controllers and timelines | `AnimationClipExport` | Export |
 | A timeline's tracks, clips with their times, markers and signals, what each track binds to (needs `com.unity.timeline`) | `TimelineExport` | Export |

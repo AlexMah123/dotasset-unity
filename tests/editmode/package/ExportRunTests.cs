@@ -271,5 +271,104 @@ namespace DotAsset.Tests
             Export("AssetReferenceExport", Red, "-scandir=" + Folder);
             CollectionAssert.AreEquivalent(before, Fingerprint());
         }
+
+        const string RimName = "DotAsset Test/Rim Light";
+
+        // A range, a toggle tied to a keyword, a normal map and a hidden property.
+        static string NewShader()
+        {
+            string path = Folder + "/Rim.shader";
+            File.WriteAllText(DotAssetPaths.Absolute(path), @"Shader """ + RimName + @"""
+{
+    Properties
+    {
+        _Color (""Tint"", Color) = (1, 0.5, 0, 1)
+        _Gloss (""Gloss"", Range(0, 1)) = 0.5
+        [Normal] _BumpMap (""Normal"", 2D) = ""bump"" {}
+        [Toggle(_RIM)] _UseRim (""Rim"", Float) = 0
+        [HideInInspector] _SrcBlend (""Src"", Float) = 1
+    }
+    SubShader
+    {
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma shader_feature_local _RIM
+            float4 vert(float4 v : POSITION) : SV_POSITION { return UnityObjectToClipPos(v); }
+            fixed4 frag() : SV_Target { return 1; }
+            ENDCG
+        }
+    }
+}
+");
+            AssetDatabase.ImportAsset(path);
+            return path;
+        }
+
+        [Test]
+        public void AShaderExportsItsPropertiesAndKeywords()
+        {
+            string path = NewShader();
+            JObject rim = Export("ShaderExport", Folder);
+            Assert.AreEqual(path, (string)rim["AssetPath"]);
+            Assert.AreEqual(path, (string)rim["ShaderAsset"]);
+            Assert.AreEqual(RimName, (string)rim["Shader"]);
+            Assert.AreEqual(2000, (int)rim["RenderQueue"]);
+            Assert.AreEqual(1, (int)rim["PassCount"]);
+            Assert.IsNull(rim["HasErrors"], rim.ToString());
+            var properties = (JObject)rim["Properties"];
+            Assert.AreEqual(new[] { "_Color", "_Gloss", "_BumpMap", "_UseRim", "_SrcBlend" }, properties.Properties().Select(q => q.Name).ToArray());
+            Assert.AreEqual("Tint", (string)properties["_Color"]["Description"]);
+            Assert.AreEqual(new[] { 1.0, 0.5, 0.0, 1.0 }, properties["_Color"]["Default"].Select(v => (double)v).ToArray());
+            Assert.AreEqual("Range", (string)properties["_Gloss"]["Type"]);
+            Assert.AreEqual(new[] { 0.0, 1.0 }, properties["_Gloss"]["Range"].Select(v => (double)v).ToArray());
+            Assert.AreEqual("bump", (string)properties["_BumpMap"]["Default"]);
+            Assert.AreEqual("Tex2D", (string)properties["_BumpMap"]["Dimension"]);
+            CollectionAssert.Contains(properties["_BumpMap"]["Flags"].Select(f => (string)f).ToArray(), "Normal");
+            Assert.AreEqual(new[] { "Toggle(_RIM)" }, properties["_UseRim"]["Attributes"].Select(a => (string)a).ToArray());
+            Assert.IsNull(properties["_Gloss"]["Attributes"]);
+            Assert.IsNull(properties["_Gloss"]["Flags"]);
+            CollectionAssert.Contains(properties["_SrcBlend"]["Flags"].Select(f => (string)f).ToArray(), "HideInInspector");
+            JToken keyword = rim["Keywords"].Single(k => (string)k["Name"] == "_RIM");
+            Assert.AreEqual(new[] { "UserDefined", "Local" }, new[] { (string)keyword["Type"], (string)keyword["Scope"] });
+            Assert.IsFalse(rim["Keywords"].Any(k => (string)k["Type"] == "BuiltinDefault"), rim["Keywords"].ToString());
+
+            // By name, with the spaces and the / of it quoted.
+            JObject named = Export("ShaderExport", null, "-shader=\"" + RimName + "\"");
+            Assert.AreEqual(path, (string)named["AssetPath"]);
+        }
+
+        [Test]
+        public void ABuiltInShaderExportsByName()
+        {
+            RunResult r = Ok("ShaderExport", "-shader=Standard");
+            string file = r.Outputs.Last();
+            StringAssert.StartsWith("Standard_", Path.GetFileName(file));
+            JObject standard = JObject.Parse(File.ReadAllText(Absolute(file)));
+            Assert.AreEqual("Standard", (string)standard["Shader"]);
+            Assert.IsNull(standard["AssetPath"]);
+            Assert.IsNull(standard["Guid"]);
+            Assert.IsNull(standard["ShaderAsset"]);
+            Assert.AreEqual("Range", (string)standard["Properties"]["_Glossiness"]["Type"]);
+            Assert.AreEqual(2, standard["Properties"]["_Glossiness"]["Range"].Count());
+            Assert.Greater(standard["Keywords"].Count(), 0);
+            int shown = standard["Keywords"].Count();
+            int all = Export("ShaderExport", null, "-shader=Standard -full")["Keywords"].Count();
+            Assert.GreaterOrEqual(all, shown);
+        }
+
+        [Test]
+        public void AnUnknownShaderNameListsCloseOnes()
+        {
+            NewShader();
+            RunResult r = Run("ShaderExport", "-shader=\"Wrong/Rim Lig\"");
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(1, r.ExitCode, lines);
+            StringAssert.Contains(RimName, lines);
+            RunResult none = Run("ShaderExport", "");
+            Assert.AreEqual(2, none.ExitCode, string.Join("\n", none.Lines.ToArray()));
+        }
     }
 }

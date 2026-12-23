@@ -37,11 +37,12 @@ namespace DotAsset
             return json;
         }
 
-        public static string Save(RunContext ctx, string assetPath, JObject json)
+        // name is the file's name for an export without an asset, the run's name when null.
+        public static string Save(RunContext ctx, string assetPath, JObject json, string name = null)
         {
             string file = assetPath != null
                 ? DotAssetPaths.ExportFileFor(assetPath, ctx.Args.Get("outdir"))
-                : DotAssetPaths.ExportFileNamed(ctx.RunName, ctx.Args.Get("outdir"));
+                : DotAssetPaths.ExportFileNamed(name ?? ctx.RunName, ctx.Args.Get("outdir"));
             Json.WriteFile(file, json);
             ctx.AddOutput(file);
             if (string.IsNullOrEmpty(ctx.Args.Get("outdir")))

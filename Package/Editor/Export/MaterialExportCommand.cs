@@ -193,7 +193,7 @@ namespace DotAsset
             }
         }
 
-        static JToken DefaultOf(Shader shader, int index, ShaderPropertyType type)
+        internal static JToken DefaultOf(Shader shader, int index, ShaderPropertyType type)
         {
             switch (type)
             {

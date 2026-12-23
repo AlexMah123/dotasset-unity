@@ -10,6 +10,7 @@ Reads assets through Unity's serializer and writes grep-friendly JSON. Nothing i
 | `SceneExport` | Scene hierarchy in the same node format, prefab instances as overrides | `.unity` |
 | `AssetExport` | ScriptableObjects, and the main object plus sub-assets of any other asset file | anything but scenes and prefabs or models. Folders skip scripts, a script given by path exports as its `MonoScript` |
 | `MaterialExport` | Shader properties with values, keywords, render queue, variant parent, stale properties | `.mat` |
+| `ShaderExport` | A shader's properties with defaults, ranges and attributes, and its keywords, without a material | `.shader`, `.shadergraph` (folders expand), or `-shader=<name>` |
 | `AnimatorControllerExport` | Parameters, layers, state machines, states, transitions, conditions, blend trees | `.controller` |
 | `AnimationClipExport` | Clip settings, float curves with their keys, object reference curves, events | `.anim`, the clips inside `.controller` and `.playable` files, models by explicit path |
 | `TimelineExport` | Timeline duration and frame rate, tracks with their binding types, clips and markers. Needs `com.unity.timeline`, refused (exit 2) without it | `.playable` files that are timelines |
@@ -45,6 +46,7 @@ Per run:
 | `PrefabExport`, `SceneExport` | `-subtree=<path>` | Export only that GameObject and its children |
 | `AssetExport` | `-type=<type>` | When a folder is given, only assets whose main object is this type |
 | `AssetExport` | `-nosub` | Main object only |
+| `ShaderExport` | `-shader=<name>` | One shader by name, built-in ones included |
 | `AnimationClipExport` | `-nokeys` | Every curve with its `KeyCount` instead of its keys, for a long clip |
 | `AssetReferenceExport` | `-scandir=<dirs>` | Where to look for referencers, default `Assets` |
 | `AssetReferenceExport` | `-recursive` | Add `DependenciesRecursive` and `ReferencedByRecursive` |
@@ -195,6 +197,33 @@ ScriptableObject properties are the delta from a fresh instance. Other objects e
 ```
 
 `Properties` leaves out values at the shader default (all with `-full`) and is exactly what `EditMaterial` takes. A texture with tiling reads `{"Texture": ..., "Scale": [x, y], "Offset": [x, y]}`. Properties marked `[HideInInspector]` in the shader are left out unless `-full`. For a material variant, `Properties` holds only the variant's own overrides and `Inherited` the values it takes from its parent; `OverridesParent: true` in `PropertyInfo` marks the overrides. `StaleProperties` are saved values the shader no longer declares, `UndeclaredKeywords` are enabled keywords it does not declare; `AuditMaterial` flags both.
+
+## ShaderExport
+
+```bash
+python dotasset.py ShaderExport "Assets/Shaders,Assets/Art/Water.shadergraph"
+python dotasset.py ShaderExport --args '-shader="Universal Render Pipeline/Lit"'
+```
+
+Names a property before a material exists: URP Lit's color is `_BaseColor`. Give shader assets or folders, `-shader=<name>` for one shader by name, or both. With neither the run is refused (exit 2). A name Unity does not know fails (exit 1) and lists up to 10 names that contain the text after its last `/`.
+
+```json
+{
+  "Shader": "Game/Toon",
+  "ShaderAsset": "Assets/Shaders/Toon.shader",
+  "RenderQueue": 2000,
+  "PassCount": 2,
+  "Properties": {
+    "_Color": { "Type": "Color", "Description": "Tint", "Default": [1, 1, 1, 1] },
+    "_Gloss": { "Type": "Range", "Description": "Gloss", "Default": 0.5, "Range": [0, 1] },
+    "_BumpMap": { "Type": "Texture", "Description": "Normal", "Default": "bump", "Dimension": "Tex2D", "Flags": ["Normal"] },
+    "_UseRim": { "Type": "Float", "Description": "Rim", "Default": 0, "Attributes": ["Toggle(_RIM)"] }
+  },
+  "Keywords": [ { "Name": "_RIM", "Type": "UserDefined", "Scope": "Local" } ]
+}
+```
+
+`Properties` keeps the shader's order and lists hidden ones too, with `HideInInspector` in `Flags`. `Attributes` and `Flags` appear only when there are any: `Toggle(_RIM)` says that setting the property in an inspector enables the keyword `_RIM`. A texture's `Default` is the built-in texture's name. `Keywords` with `Scope` `Global` can be overridden by a global keyword, `Local` cannot. Unity's own `BuiltinDefault` keywords (stereo and such) need `-full`. `HasErrors: true` marks a shader that does not compile, `ShaderSupported` needs a graphics device. A built-in shader has no file, so no `AssetPath`, `Guid` or `ShaderAsset`, and its export file is named after the shader.
 
 ## AnimatorControllerExport
 

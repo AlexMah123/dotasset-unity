@@ -1,21 +1,26 @@
-"""The names callers type and read, taken from the source and compared with tests/frozen/surface.json.
+"""What callers type and read, frozen in tests/frozen. A name that changed fails the test, named in the message.
 
-A missing, changed or added name fails the test. Once the change is meant, approve it with
+BREAK: gone, another type, a new required argument. From 1.0.0 on only a major release may bring it.
+ADDED: a new run, key, op or argument. Any release may bring it.
+
+Both are approved the same way, so that every change is a line in the diff (a BREAK also needs --breaking):
     python tests/test_surface.py --update
-so that every change is a line in the diff. No Unity is needed.
+    python tests/test_surface.py --update --project <test project>
+The second also takes what the last EditMode run of the Frozen...Tests found in that project.
 
-Covered: run names with their group, arguments (own, common per group, which are switches or whole numbers), the spec's
-top-level arrays, spec keys and ops with their keys, CreateAsset kinds, audit rule ids, exit codes and group names, plan
-Action values, wrapper options, environment variables and scripting defines, the wrapper's line prefixes, MCP tools and
-Unity CLI commands.
+surface.json, read from the source here, no Unity needed: run names with their group, arguments and their defaults, the
+keys, ops, kinds and words of a spec, audit rule ids, exit codes, plan Action values, wrapper options, environment
+variables, line prefixes, MCP tools, Unity CLI commands.
+api.json, read from the stable table of Own-Runs.md here. OwnRunTests compares the table with the code.
+formats.json, from FrozenFormatTests in Unity: each key of the exports, reports, plans, results and journals with its
+JSON type. The tests here only check that the source still writes these keys.
+forms.json, from FrozenFormTests in Unity: how values, references and paths are written in a spec and read back.
+journal/, for FrozenJournalTests in Unity: journals of older versions that UndoRun has to restore. Never regenerated.
 
 NOT covered, so a change there goes unnoticed:
-- JSON key paths of results, exports, reports and journals, and the keys and values of a plan entry except Action
-- spec keys that are read but not checked against a list: value forms (colors, vectors, curves, gradients, managed
-  references), maps keyed by a property or platform name, keys read only with Json.Get/Str/Has
-- which block or run a key set belongs to beyond the source file that checks it
-- value words a key or argument takes (enum names, -kind, -type, Blending, Mode ...)
-- whether an argument is read, its default, and what a name means or does
+- which run a spec key belongs to beyond the source file that checks it, and whether an argument is still read
+- a default that is no plain literal, and what a name means or does
+- the members of Unity's own enums, only which enum a key takes
 - the text of messages, hints and summaries, and file and folder locations (Library/DotAsset/...)
 - commands a project adds in its own assemblies
 """
@@ -32,8 +37,11 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EDITOR = os.path.join(ROOT, "Package", "Editor")
 WRAPPER = os.path.join(ROOT, "Package", "Scripts~", "dotasset.py")
-FROZEN = os.path.join(ROOT, "tests", "frozen", "surface.json")
+FROZEN = os.path.join(ROOT, "tests", "frozen")
 APPROVE = "python tests/test_surface.py --update"
+
+# Categories whose value is a text that may grow at its end: one more choice, or an asset list taken now.
+OPEN_ENDED = ("runs", "wrapper-options")
 
 SPEC = importlib.util.spec_from_file_location("dotasset_surface", WRAPPER)
 ops = importlib.util.module_from_spec(SPEC)
@@ -59,7 +67,14 @@ REQUIRED = {
     "line-prefixes": (8, ["error:", "plan:", "missing output:", "[dotasset]"]),
     "mcp-tools": (2, ["dotasset_run", "dotasset_list"]),
     "unity-cli": (2, ["dotasset run", "dotasset list"]),
+    "spec-reads": (100, ["Op", "Properties", "$type", "Guid", "Append"]),
+    "defaults": (30, ["HierarchyEditor Active", "AuditTextureCommand -maxsize"]),
+    "words": (10, ["ValueCodec WeightedMode", "TypeCatalogExportCommand -kind"]),
+    "wrapper-report": (5, ["FormatVersion", "Outcome"]),
 }
+
+# These read the queue's own files, which only the package and its wrapper write.
+QUEUE_FILES = ("HostRefresh", "TaskQueue")
 
 # Allowed-key arguments that are not a list in themselves, with the category that reads what they stand for.
 READ_ELSEWHERE = {
@@ -282,6 +297,37 @@ def spec_surface(src, arrays, out):
         out["kinds"].setdefault(kind, names(base))
 
 
+def read_surface(src, out):
+    """Keys that are read one by one, their defaults, and the enums whose names a key or argument takes."""
+    literal = re.compile(r'^(?:"[^"]*"|-?[\d.]+f?|true|false)$')
+    for stem, text in src.items():
+        if stem in QUEUE_FILES:
+            continue
+        defaults = {}
+        for m in re.finditer(r"\b(Json|Args|args)\.(Get|Has|Str|Bool|Int|Obj|Arr|LooseBool|LooseInt|GetInt|GetFloat|GetList)\(", text):
+            parts = split(text, m.end() - 1)
+            if m.group(1) != "Json":
+                parts.insert(0, None)
+            got = LITERAL.match(parts[1]) if len(parts) > 1 else None
+            if not got:
+                continue
+            if m.group(1) == "Json":
+                out["spec-reads"][got.group(1)] = True
+            if len(parts) > 2 and literal.match(parts[2]):
+                defaults.setdefault(("" if m.group(1) == "Json" else "-") + got.group(1), set()).add(parts[2].strip('"'))
+        for key, values in defaults.items():
+            out["defaults"]["%s %s" % (stem, key)] = ", ".join(sorted(values))
+        for m in re.finditer(r"\bEnumNames\.TryParse\(", text):
+            variable = split(text, m.end() - 1)[-1].split(" ")[-1]
+            types = re.findall(r"^\s*([A-Z]\w*) %s;" % variable, text[:m.start()], re.M)
+            if types and types[-1] != "T":
+                out["words"]["%s %s" % (stem, types[-1])] = True
+        for name in re.findall(r"\w*Enum<(\w\w+)>\(", text):
+            out["words"]["%s %s" % (stem, name)] = True
+        if 'Args.Get("kind"' in text:
+            out["words"][stem + " -kind"] = names(re.findall(r'\bkind [!=]= "(\w+)"', text))
+
+
 def statement_block(text, start):
     """The method from start to the brace that closes its body."""
     depth, i = 0, text.index("{", start)
@@ -376,6 +422,12 @@ def wrapper_surface(src, out):
     for prefix in ops.AGENT_KEEP:
         out["line-prefixes"][prefix] = "kept under --agent"
 
+    # The report --json prints when the wrapper lost sight of the run.
+    for node in ast.walk(ast.parse(wrapper)):
+        if isinstance(node, ast.FunctionDef) and node.name == "unknown_outcome":
+            for key in re.findall(r'"([A-Z]\w+)"(?=:|\])', ast.get_source_segment(wrapper, node)):
+                out["wrapper-report"][key] = True
+
     for name in dir(ops):
         if name.startswith("EXIT_"):
             out["exit-codes"]["wrapper " + name] = getattr(ops, name)
@@ -393,8 +445,8 @@ def cli_surface(src, out):
     for i, m in enumerate(commands):
         body = text[m.end():commands[i + 1].start() if i + 1 < len(commands) else len(text)]
         out["unity-cli"]["%s %s" % (group, m.group(1))] = sorted(
-            name + (", required" if rest.rstrip().endswith("Required = true") else "")
-            for name, rest in re.findall(r'\[CliArg\("(\w+)",\s*"(?:\\.|[^"\\])*"([^\]]*)\)\]', body))
+            "%s: %s%s" % (name, kind, ", required" if rest.rstrip().endswith("Required = true") else "")
+            for name, rest, kind in re.findall(r'\[CliArg\("(\w+)",\s*"(?:\\.|[^"\\])*"([^\]]*)\)\]\s*(\w+)', body))
 
     text = src["ExitCodes"]
     for enum, prefix in (("ExitCode", "ExitCode "), ("CommandGroup", "group ")):
@@ -410,6 +462,7 @@ def surface():
     run_surface(src, arrays, out)
     spec_surface(src, arrays, out)
     plan_surface(src, out)
+    read_surface(src, out)
     wrapper_surface(src, out)
     cli_surface(src, out)
     return out
@@ -426,23 +479,74 @@ def too_little(found):
     return problems
 
 
-def differences(frozen, found):
+def changes(category, was, now):
+    """What turned was into now, as (breaks, additions)."""
+    if category == "spec-keys" and isinstance(was, int) and isinstance(now, int):
+        return ([], []) if was == now else (["read in %d place(s), was %d" % (now, was)], []) if now < was else ([], ["read in %d places, was %d" % (now, was)])
+    if isinstance(was, list) and isinstance(now, list):
+        return ["-" + v for v in was if v not in now], ["+" + v for v in now if v not in was]
+    if isinstance(was, str) and isinstance(now, str) and category in OPEN_ENDED and now.startswith(was + ", "):
+        return [], ["+" + now[len(was) + 2:]]
+    return ["%s -> %s" % (json.dumps(was), json.dumps(now))], []
+
+
+def key_set(label):
+    """Stem {A, B}, the label of a key list without a name, as (stem, keys)."""
+    got = re.match(r"^(\w+) \{(.*)\}$", label)
+    return (got.group(1), set(got.group(2).split(", "))) if got else None
+
+
+def grown(old, new):
+    """An unnamed key list is labelled by its keys, so one more key changes the label. {old label: new label} for
+    each list that only got longer."""
+    pairs = {}
+    for label in sorted(set(old) - set(new)):
+        was = key_set(label)
+        for other in sorted(set(new) - set(old) - set(pairs.values())):
+            now = key_set(other)
+            if was and now and was[0] == now[0] and was[1] < now[1] and new[other] >= old[label]:
+                pairs[label] = other
+                break
+    return pairs
+
+
+def differences(was, found):
+    """One line per name that differs. BREAK: a caller that worked stops working, or may. ADDED: nobody notices."""
     lines = []
-    for category in sorted(set(frozen) | set(found)):
-        old, new = frozen.get(category, {}), found.get(category, {})
+    for category in sorted(set(was) | set(found)):
+        old, new = was.get(category, {}), found.get(category, {})
+        longer = grown(old, new) if category == "spec-keys" else {}
         for name in sorted(set(old) | set(new)):
-            if name not in new:
-                lines.append("%s: missing '%s'" % (category, name))
+            if name in longer:
+                lines.append("ADDED %s '%s' is now '%s'" % (category, name, longer[name]))
+            elif name in longer.values():
+                continue
+            elif name not in new:
+                lines.append("BREAK %s: removed '%s'" % (category, name))
             elif name not in old:
-                lines.append("%s: added '%s'" % (category, name))
+                lines.append("ADDED %s: '%s'" % (category, name))
             elif old[name] != new[name]:
-                was, now = old[name], new[name]
-                if isinstance(was, list) and isinstance(now, list):
-                    change = " ".join(["-" + v for v in was if v not in now] + ["+" + v for v in now if v not in was])
-                else:
-                    change = "%s -> %s" % (json.dumps(was), json.dumps(now))
-                lines.append("%s: changed '%s' (%s)" % (category, name, change))
-    return lines
+                broken, added = changes(category, old[name], new[name])
+                if category == "argument-types":
+                    # A new switch is an addition, an argument that took a value before is not.
+                    known = {a.split(" -")[1] for c in ("arguments", "common-arguments") for a in was.get(c, {})}
+                    broken += [a for a in added if a[1:] in known]
+                    added = [a for a in added if a not in broken]
+                broken += [a for a in added if a.endswith(", required")]
+                lines.append("%s %s: changed '%s' (%s)" % ("BREAK" if broken else "ADDED", category, name,
+                                                          " ".join(broken + [a for a in added if a not in broken])))
+    return sorted(lines, key=lambda line: line.startswith("ADDED"))
+
+
+def verdict(lines):
+    """The failure message, or None."""
+    if not lines:
+        return None
+    breaks = [line for line in lines if line.startswith("BREAK")]
+    head = ("%d break(s), which need a major release from 1.0.0 on" % len(breaks) if breaks
+            else "only additions, which any release may bring")
+    return "%s:\n  %s\nIf this is meant, approve it with: %s%s" % (
+        head, "\n  ".join(lines), APPROVE, " --breaking" if breaks else "")
 
 
 def dump(found):
@@ -455,34 +559,179 @@ def dump(found):
     return "{\n" + ",\n".join(categories) + "\n}\n"
 
 
+def written_keys():
+    """Every JSON key the package writes, with the files that write it."""
+    found = {}
+    for stem, text in sources().items():
+        for key in re.findall(r'\[(?:"([^"]+)")\]\s*=(?!=)', text) + re.findall(r'new JProperty\("([^"]+)"', text):
+            found.setdefault(key, set()).add(stem)
+    return found
+
+
+def frozen(name):
+    return json.loads(read(FILES[name]))
+
+
+def last_keys(formats):
+    """The name at the end of every frozen key path: Hierarchy[].Path is Path."""
+    return {re.split(r"[.:] ?", path)[-1].replace("[]", "") for group in formats.values() for path in group}
+
+
+# Keys the source writes that no EditMode run shows, with the reason.
+NOT_SHOWN = {
+    "$unsupported": "a kind of property no field of a script has",
+    "Enabled": "a build scene, inside the Before and After of a plan or journal",
+    "Op": "a spec the run makes for itself",
+    "Ops": "a spec the run makes for itself",
+    "Override": "a spec the run makes for itself",
+    "m_Controller": "a spec the run makes for itself",
+    "RollbackIncomplete": "a journal whose rollback failed, JournalPruneTests",
+    "Scale": "a texture inside Properties, whose content is a value",
+    "State": "an op the run makes for itself",
+    "ShaderSupported": "only with a graphics device, a test run has none",
+}
+NOT_SHOWN.update({key: "the queue's own files" for key in (
+    "Opened", "Pid", "Previous", "PreviousActive", "ProjectPath", "Quit", "Served", "UpdatedUtc")})
+# Frozen keys the source does not write as a plain ["Key"], with the text that makes them.
+MADE_BY = {
+    "Backup": "public string Backup;",
+    "Existed": "public bool Existed;",
+    "Folder": "public bool Folder;",
+    "HadMeta": "public bool HadMeta;",
+    "MetaOnly": "public bool MetaOnly;",
+}
+MADE_BY.update({name[0].upper() + name[1:]: '"%s"' % name for name in (
+    "easeInDuration", "easeOutDuration", "blendInDuration", "blendOutDuration", "preExtrapolationMode",
+    "postExtrapolationMode", "retroactive", "emitOnce")})
+
+
+class FormatTests(unittest.TestCase):
+    """formats.json and forms.json come from Unity. Checked here is that the source still fits them."""
+
+    def test_the_source_still_writes_every_frozen_key(self):
+        text = "\n".join(sources().values())
+        made = {key for key, code in MADE_BY.items() if code in text}
+        # A * stands for a key that is content.
+        gone = sorted(last_keys(frozen("formats")) - set(written_keys()) - made - {"*"})
+        self.assertEqual(gone, [], "BREAK: no source file writes these keys of tests/frozen/formats.json any more. "
+                                   "If this is meant, run the Frozen tests in Unity and approve what they say")
+
+    def test_every_written_key_is_frozen(self):
+        forms = json.dumps(frozen("forms"))
+        shown = last_keys(frozen("formats")) | set(NOT_SHOWN) | set(re.findall(r'\\"([$\w]+)\\":', forms))
+        new = {key: sorted(files) for key, files in written_keys().items() if key not in shown}
+        self.assertEqual(new, {}, "ADDED: the source writes these keys and tests/frozen/formats.json does not know them. Make "
+                                  "FrozenFormatTests bring them out, run it in Unity and approve what it says")
+
+    def test_every_export_and_audit_is_frozen(self):
+        groups = {name.split(" ")[0].split("-")[0] for name in frozen("formats")}
+        runs = {run for run, group in frozen("surface")["runs"].items() if group.split(",")[0] in ("Export", "Audit")}
+        self.assertEqual(sorted(runs - groups), [], "ADDED: these runs have no test in FrozenFormatTests")
+
+    def test_the_excuses_are_still_needed(self):
+        written, formats = set(written_keys()), last_keys(frozen("formats"))
+        self.assertEqual(sorted(k for k in NOT_SHOWN if k not in written or k in formats), [])
+        self.assertEqual(sorted(k for k in MADE_BY if k in written or k not in formats), [])
+
+
 class SurfaceTests(unittest.TestCase):
+    maxDiff = None
+
     def test_every_category_is_read(self):
         self.assertEqual(too_little(surface()), [])
 
     def test_names_match_the_frozen_surface(self):
-        lines = differences(json.loads(read(FROZEN)), surface())
-        if lines:
-            self.fail("%d name(s) moved:\n  %s\nIf this is meant, approve it with: %s"
-                      % (len(lines), "\n  ".join(lines), APPROVE))
+        message = verdict(differences(frozen("surface"), surface()))
+        if message:
+            self.fail(message)
+
+    def test_a_break_is_told_from_an_addition(self):
+        def first(category, was, now):
+            return [line.split(" ")[0] for line in differences({category: was}, {category: now})]
+        self.assertEqual(first("arguments", {"A -x": True}, {}), ["BREAK"])
+        self.assertEqual(first("arguments", {"A -x": True}, {"A -x": True, "A -y": True}), ["ADDED"])
+        self.assertEqual(first("ops", {"E Set": ["Op", "Path"]}, {"E Set": ["Op"]}), ["BREAK"])
+        self.assertEqual(first("ops", {"E Set": ["Op"]}, {"E Set": ["Op", "Path"]}), ["ADDED"])
+        self.assertEqual(first("spec-keys", {"E {A, B}": 1}, {"E {A, B, C}": 1}), ["ADDED"])
+        self.assertEqual(first("spec-keys", {"E {A, B}": 1}, {"E {A, C}": 1}), ["BREAK", "ADDED"])
+        self.assertEqual(first("mcp-tools", {"run": ["name: string"]}, {"run": ["name: string", "x: string, required"]}), ["BREAK"])
+        self.assertEqual(first("mcp-tools", {"run": ["name: string"]}, {"run": ["name: string", "x: string"]}), ["ADDED"])
+        self.assertEqual(first("wrapper-options", {"--r": "value: a, b"}, {"--r": "value: a, b, c"}), ["ADDED"])
+        self.assertEqual(first("wrapper-options", {"--r": "value"}, {"--r": "value: a, b"}), ["BREAK"])
+        self.assertEqual(first("exit-codes", {"F": 1}, {"F": 2}), ["BREAK"])
+        old = {"arguments": {"A -x": True}, "argument-types": {"switches": []}}
+        self.assertTrue(differences(old, dict(old, **{"argument-types": {"switches": ["x"]}}))[0].startswith("BREAK"))
+        self.assertTrue(differences(old, dict(old, **{"argument-types": {"switches": ["new"]}}))[0].startswith("ADDED"))
 
 
-def update():
+def write(path, found):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(dump(found))
+
+
+def found_by_unity(project):
+    """{file: {group: {name: value}}} of what the last EditMode run in the project found."""
+    folder = os.path.join(project, "Library", "DotAssetTests", "frozen")
+    found = {}
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if name.endswith(".json"):
+            found.setdefault(name.split(".")[0], {}).update(json.loads(read(os.path.join(folder, name))))
+    return found
+
+
+def update(argv):
+    parser = argparse.ArgumentParser(description="Approves what changed in tests/frozen")
+    parser.add_argument("--update", action="store_true", required=True)
+    parser.add_argument("--breaking", action="store_true", help="approve breaks too")
+    parser.add_argument("--project", help="also approve what the last EditMode run in this test project found")
+    args = parser.parse_args(argv)
     found = surface()
     problems = too_little(found)
     if problems:
         print("not written:\n  " + "\n  ".join(problems))
         return 1
-    old = json.loads(read(FROZEN)) if os.path.exists(FROZEN) else {}
-    os.makedirs(os.path.dirname(FROZEN), exist_ok=True)
-    with open(FROZEN, "w", encoding="utf-8", newline="\n") as f:
-        f.write(dump(found))
-    for line in differences(old, found) if old else []:
-        print(line)
-    print("wrote %s, %d names" % (os.path.relpath(FROZEN, ROOT), sum(len(v) for v in found.values())))
+    was = {name: frozen(name) if os.path.exists(path) else {} for name, path in FILES.items()}
+    new = {"surface": found}
+    if args.project:
+        unity = found_by_unity(args.project)
+        if not unity:
+            print("error: no EditMode run of the Frozen...Tests in " + args.project)
+            return 1
+        # A project without a package skips its groups, they stay as they are.
+        for name, groups in unity.items():
+            new[name] = dict(was[name], **groups)
+    lines = [line for name in sorted(new) if was[name] for line in DIFFERENCES[name](was[name], new[name])]
+    print("\n".join(lines) or "nothing changed")
+    if any(line.startswith("BREAK") for line in lines) and not args.breaking:
+        print("not written: a BREAK needs a major release from 1.0.0 on, add --breaking if it is meant")
+        return 1
+    for name in new:
+        write(FILES[name], new[name])
+        print("wrote tests/frozen/%s.json, %d names" % (name, sum(len(v) for v in new[name].values())))
     return 0
 
 
+# formats.json and forms.json hold one text per name, only an optional key that is always there now is no break.
+def text_differences(was, found):
+    lines = []
+    for group in sorted(set(was) | set(found)):
+        old, new = was.get(group, {}), found.get(group, {})
+        for name in sorted(set(old) | set(new)):
+            if name not in new:
+                lines.append("BREAK %s: removed '%s'" % (group, name))
+            elif name not in old:
+                lines.append("ADDED %s: '%s'" % (group, name))
+            elif old[name] != new[name]:
+                kind = "ADDED" if old[name] == new[name] + ", optional" else "BREAK"
+                lines.append("%s %s: changed '%s' (%s -> %s)" % (kind, group, name, old[name], new[name]))
+    return sorted(lines, key=lambda line: line.startswith("ADDED"))
+
+
+FILES = {name: os.path.join(FROZEN, name + ".json") for name in ("surface", "formats", "forms")}
+DIFFERENCES = {"surface": differences, "formats": text_differences, "forms": text_differences}
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--update"]:
-        sys.exit(update())
+    if "--update" in sys.argv[1:]:
+        sys.exit(update(sys.argv[1:]))
     unittest.main()

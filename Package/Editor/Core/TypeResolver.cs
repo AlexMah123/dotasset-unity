@@ -112,6 +112,14 @@ namespace DotAsset
                 name = typeName;
             }
 
+            // 2022.3 has only PhysicMaterial, Unity 6 only PhysicsMaterial as an asset (its PhysicMaterial is an
+            // obsolete stub). Either name means the one this Unity has, unless a script of the project takes the name.
+            if ((name == "PhysicMaterial" || name == "PhysicsMaterial" || name == "UnityEngine.PhysicMaterial" || name == "UnityEngine.PhysicsMaterial")
+                && (name.IndexOf('.') >= 0 || !byFullName.ContainsKey(name)))
+            {
+                name = byFullName.ContainsKey("UnityEngine.PhysicsMaterial") ? "UnityEngine.PhysicsMaterial" : "UnityEngine.PhysicMaterial";
+            }
+
             Type exact;
             if (byFullName.TryGetValue(name, out exact) || byFullName.TryGetValue(name.Replace('/', '+'), out exact))
             {

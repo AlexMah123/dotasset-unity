@@ -62,6 +62,7 @@ Entries run in order, so a later entry can use what an earlier one created. Each
 | --- | --- |
 | `Folder` | `Path` |
 | `ScriptableObject` | `Type` (class name, full name, or the `.cs` path), `Properties`, `ArrayOps` ([value format](Export.md#value-format)) |
+| `Native` | `Type` (one of the [native types](#native-types)), `Properties`, `ArrayOps`, as for `ScriptableObject` |
 | `Material` | `Shader` (name or shader asset path; default: the render pipeline's default material shader, `Standard` without one), and every [EditMaterial](Edit.md#editmaterial) key: `Parent`, `Properties`, `EnableKeywords`, `DisableKeywords`, `RenderQueue`, ... |
 | `Prefab` | `Root` (the root's name while the ops run, default the file name; Unity names a saved prefab's root after its file, so keep them equal), `RectTransform: true` for UI, `Components` (type names, or `{Type, Properties}`), `Ops` ([hierarchy ops](Edit.md#hierarchy-ops)) |
 | `PrefabVariant` | `Base` (prefab or model), `Ops`. The variant's root is named after the file |
@@ -72,6 +73,43 @@ Entries run in order, so a later entry can use what an earlier one created. Each
 Paths must be under `Assets/`. Every entry's `Kind`, `Path` and keys are checked before anything is created, and a mistake in any entry is refused with exit 2, so a misspelt `Propeties` cannot be dropped silently and a bad third entry leaves the first two uncreated. A path with a `.` or `..` segment, or starting `assets/` in the wrong case, is refused too.
 
 A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "last"`, `"Components": "BoxCollider"`) fails its entry with a message naming the key, and nothing of that entry is created. The other entries still run. The accepted forms are the ones in [Edit.md](Edit.md).
+
+## Native types
+
+`Native` makes Unity's own asset types. The path must end in the type's extension, a different one is refused (exit 2).
+
+| Type | Extension |
+| --- | --- |
+| `PhysicsMaterial` | `.physicMaterial` |
+| `PhysicsMaterial2D` | `.physicsMaterial2D` |
+| `RenderTexture` | `.renderTexture` |
+| `CustomRenderTexture` | `.asset` |
+| `TerrainLayer` | `.terrainlayer` |
+| `AvatarMask` | `.mask` |
+| `AnimatorOverrideController` | `.overrideController` |
+| `LightingSettings` | `.lighting` |
+| `ShaderVariantCollection` | `.shadervariants` |
+| `Flare` | `.flare` |
+
+`PhysicMaterial` and `PhysicsMaterial` mean the same on every Unity version. Write its fields without the `m_` prefix (`dynamicFriction`, `bounciness`): Unity 2022.3 names them so, Unity 6 has the prefix, and only the short form works on both. Any other type is refused (exit 2): a ScriptableObject type takes `Kind` `ScriptableObject`, materials, clips and controllers have their own kinds. Properties are written before the file exists, so a failed value leaves nothing. A `RenderTexture` starts as 256 by 256 with a 24 bit depth buffer, `m_Width` and `m_Height` change its size.
+
+```json
+{
+  "Assets": [
+    { "Kind": "Native", "Type": "PhysicsMaterial", "Path": "Assets/Physics/Ice.physicMaterial", "Properties": { "dynamicFriction": 0.02 } },
+    { "Kind": "Native", "Type": "RenderTexture", "Path": "Assets/UI/Minimap.renderTexture", "Properties": { "m_Width": 512, "m_Height": 512 } },
+    { "Kind": "AnimationClip", "Path": "Assets/Anim/Walk.anim" },
+    { "Kind": "AnimationClip", "Path": "Assets/Anim/OrcWalk.anim" },
+    { "Kind": "AnimatorController", "Path": "Assets/Anim/Enemy.controller",
+      "Ops": [ { "Op": "AddState", "Path": "Walk", "Motion": "Assets/Anim/Walk.anim" } ] },
+    { "Kind": "Native", "Type": "AnimatorOverrideController", "Path": "Assets/Anim/Orc.overrideController",
+      "Properties": { "m_Controller": "Assets/Anim/Enemy.controller",
+        "m_Clips": [ { "m_OriginalClip": "Assets/Anim/Walk.anim", "m_OverrideClip": "Assets/Anim/OrcWalk.anim" } ] } }
+  ]
+}
+```
+
+A `PanelSettings` is a `ScriptableObject`, not a native type. When one is created, Unity adds `Assets/UI Toolkit/UnityThemes` by itself.
 
 ## Slice a sprite sheet
 

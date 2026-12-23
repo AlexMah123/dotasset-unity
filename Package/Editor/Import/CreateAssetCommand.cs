@@ -15,6 +15,7 @@ namespace DotAsset
     // Creates assets from a spec, in order, so later entries can reference earlier ones:
     //   {"Kind": "Folder", "Path": "Assets/Data/Items"}
     //   {"Kind": "ScriptableObject", "Type": "ItemDefinition", "Path": "Assets/Data/Items/Sword.asset", "Properties": {...}}
+    //   {"Kind": "Native", "Type": "PhysicsMaterial", "Path": "Assets/Physics/Ice.physicMaterial", "Properties": {...}}
     //   {"Kind": "Material", "Path": "Assets/Mat/Red.mat", "Shader": "Universal Render Pipeline/Lit", "Properties": {...}}
     //   {"Kind": "Prefab", "Path": "Assets/Prefabs/Crate.prefab", "Root": "Crate", "Components": [...], "Ops": [...]}
     //   {"Kind": "PrefabVariant", "Path": "Assets/Prefabs/RedCrate.prefab", "Base": "Assets/Prefabs/Crate.prefab", "Ops": [...]}
@@ -26,11 +27,11 @@ namespace DotAsset
     // Documentation~/Import.md
     public sealed class CreateAssetCommand : DotAssetCommand
     {
-        static readonly string[] Kinds = { "Folder", "ScriptableObject", "Material", "Prefab", "PrefabVariant", "AnimatorController", "AnimationClip", "Scene" };
+        static readonly string[] Kinds = { "Folder", "ScriptableObject", "Native", "Material", "Prefab", "PrefabVariant", "AnimatorController", "AnimationClip", "Scene" };
 
         public override string Summary
         {
-            get { return "Creates folders, ScriptableObjects, materials, prefabs, variants, controllers, animation clips and scenes from a spec"; }
+            get { return "Creates folders, ScriptableObjects, Unity's own asset types, materials, prefabs, variants, controllers, animation clips and scenes from a spec"; }
         }
 
         public override bool TakesAssetList
@@ -79,6 +80,22 @@ namespace DotAsset
                 if (!Spec.CheckKeys(ctx, entries[i], "Assets[" + i + "]", AllowedKeys(kind)))
                 {
                     return ExitCode.Refused;
+                }
+                if (kind == "Native")
+                {
+                    string extension;
+                    string typeError;
+                    string typeName = Json.Str(entries[i], "Type");
+                    if (NativeTypes.Find(typeName, out extension, out typeError) == null)
+                    {
+                        ctx.Log.Error("Assets[" + i + "]: " + typeError);
+                        return ExitCode.Refused;
+                    }
+                    if (!entryPath.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ctx.Log.Error("Assets[" + i + "]: a " + typeName + " path ends in " + extension);
+                        return ExitCode.Refused;
+                    }
                 }
                 var ops = Json.Get(entries[i], "Ops") as JArray;
                 if (Json.Get(entries[i], "Ops") != null && ops == null)
@@ -167,6 +184,9 @@ namespace DotAsset
                         case "ScriptableObject":
                             ok = CreateScriptableObject(ctx, entry, path, out error);
                             break;
+                        case "Native":
+                            ok = CreateNative(ctx, entry, path, out error);
+                            break;
                         case "Material":
                             ok = CreateMaterial(ctx, entry, path, out error);
                             break;
@@ -235,6 +255,7 @@ namespace DotAsset
             switch (kind)
             {
                 case "ScriptableObject":
+                case "Native":
                     keys.AddRange(new[] { "Type", "Properties", "ArrayOps" });
                     break;
                 case "Material":
@@ -389,6 +410,44 @@ namespace DotAsset
                 error = "Unity could not create a " + type.Name;
                 return false;
             }
+            return WriteAndSave(ctx, instance, properties, arrayOps, path, out error);
+        }
+
+        static bool CreateNative(RunContext ctx, JToken entry, string path, out string error)
+        {
+            string extension;
+            System.Type type = NativeTypes.Find(Json.Str(entry, "Type"), out extension, out error);
+            if (type == null)
+            {
+                return false;
+            }
+            var properties = Json.Obj(entry, "Properties");
+            var arrayOps = Json.Arr(entry, "ArrayOps");
+            // Neither render texture has a usable empty constructor.
+            Object instance = type == typeof(RenderTexture) ? new RenderTexture(256, 256, 24)
+                : type == typeof(CustomRenderTexture) ? new CustomRenderTexture(256, 256)
+                : (Object)Activator.CreateInstance(type);
+            // An override controller takes its clip list from its controller, so that is written and committed first.
+            if (instance is AnimatorOverrideController && properties != null && properties["m_Controller"] != null)
+            {
+                var first = new JObject { ["m_Controller"] = properties["m_Controller"] };
+                var controllerErrors = new WriteContext();
+                if (!PropertyIO.Write(instance, first, null, controllerErrors))
+                {
+                    Object.DestroyImmediate(instance);
+                    error = controllerErrors.Errors[0];
+                    return false;
+                }
+                properties = (JObject)properties.DeepClone();
+                properties.Remove("m_Controller");
+            }
+            return WriteAndSave(ctx, instance, properties, arrayOps, path, out error);
+        }
+
+        // Writes the properties before the file exists, so a failed value leaves nothing, then creates it. The instance
+        // is destroyed when it did not become an asset.
+        static bool WriteAndSave(RunContext ctx, Object instance, JObject properties, JArray arrayOps, string path, out string error)
+        {
             var wc = new WriteContext();
             if ((properties != null || arrayOps != null) && !PropertyIO.Write(instance, properties, arrayOps, wc))
             {

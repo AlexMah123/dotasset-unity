@@ -1901,6 +1901,13 @@ class InstalledWrapper(Base):
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn("Assets/\u042f\u0449\u0438\u043a \u00e9.prefab", r.stdout.decode("utf-8", "replace"))
 
+    def test_readers_of_the_wrapper_expect_utf8(self):
+        # A path with an umlaut in an out: line would come back broken, and the file under it is not found.
+        for path in ("tests/smoke/run_smoke.py", "examples/npc_scenario.py"):
+            for n, line in enumerate(read(os.path.join(ROOT, *path.split("/"))).splitlines(), 1):
+                if "subprocess.run(" in line and ("(base" in line or "WRAPPER" in line) and "text=True" in line:
+                    self.assertIn('encoding="utf-8"', line, "%s:%d" % (path, n))
+
     def test_an_old_copy_says_so(self):
         newer, same = "99.0.0", json.loads(read(os.path.join(PACKAGE, "package.json")))["version"]
         for version in (newer, same, None, "test"):

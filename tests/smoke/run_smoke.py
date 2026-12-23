@@ -61,7 +61,7 @@ def export_of(run, base, asset=None, args=None):
     """Runs an export and returns the parsed export file, or raises with the run's output. The header must name
     the run and this repo's version: an older DotAsset installed in the project would test the wrong code."""
     argv = [run] + ([asset] if asset else []) + (["--args", args] if args else [])
-    r = subprocess.run(base + ["--json"] + argv, capture_output=True, text=True)
+    r = subprocess.run(base + ["--json"] + argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError("%s exit %s\n%s" % (run, r.returncode, r.stdout + r.stderr))
     outputs = result_json(r.stdout).get("Outputs") or []
@@ -92,7 +92,7 @@ def override(export, path, prop):
 
 def call(base, argv):
     """Runs the wrapper with --json and returns the process and the parsed result ({} when there is none)."""
-    r = subprocess.run(base + ["--json"] + argv, capture_output=True, text=True)
+    r = subprocess.run(base + ["--json"] + argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         res = result_json(r.stdout)
     except ValueError:
@@ -420,7 +420,7 @@ def check_edit_scene(base, tmp):
 
 def open_scenes(base, scenes, force=False):
     """--open-scene in the editor. Returns (problem, the scenes that were open before)."""
-    r = subprocess.run(base + ["--open-scene", ",".join(scenes)] + (["--force"] if force else []), capture_output=True, text=True)
+    r = subprocess.run(base + ["--open-scene", ",".join(scenes)] + (["--force"] if force else []), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         return "--open-scene %s exit %s\n%s" % (",".join(scenes), r.returncode, (r.stdout + r.stderr).strip()), []
     last = [l for l in r.stdout.splitlines() if "previously open:" in l]
@@ -1067,7 +1067,7 @@ def check_round_trip(base, tmp):
     if not ops:
         return "the export has no properties to write back"
     path = spec("round_trip", {"Targets": [{"AssetPath": ROOT + "/Crate.prefab", "Ops": ops}]}, tmp)
-    r = subprocess.run(base + ["EditPrefab", "--args", '-spec="%s" -apply' % path], capture_output=True, text=True)
+    r = subprocess.run(base + ["EditPrefab", "--args", '-spec="%s" -apply' % path], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         return "writing the export back failed, exit %s\n%s" % (r.returncode, (r.stdout + r.stderr)[-3000:])
     after = export_of("PrefabExport", base, ROOT + "/Crate.prefab")
@@ -1894,7 +1894,7 @@ def restart_with(base, between):
     while nothing has the project open, and starts it again. A problem or None."""
     editor = editor_open(base)
     if editor:
-        r = subprocess.run(base + ["--quit"], capture_output=True, text=True)
+        r = subprocess.run(base + ["--quit"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
             return run_failed("--quit", r)
     else:
@@ -1904,7 +1904,7 @@ def restart_with(base, between):
             return problem
     problem = between()
     if editor:
-        r = subprocess.run(base + ["--launch"], capture_output=True, text=True)
+        r = subprocess.run(base + ["--launch"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
             return problem or run_failed("--launch", r)
     else:
@@ -1990,7 +1990,7 @@ def check_editor_states(base, tmp):
             # goes through first.
             busy = ("state playmode",) if state == "play" else ("state compiling", "state reloading", "state importing")
             deadline = time.time() + 8
-            while not any(b in subprocess.run(base + ["--status"], capture_output=True, text=True).stdout for b in busy):
+            while not any(b in subprocess.run(base + ["--status"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout for b in busy):
                 if time.time() > deadline:
                     return "the editor did not start %s within 8 s of SmokeEditorState -%s" % (state, state)
                 time.sleep(0.5)
@@ -2015,7 +2015,7 @@ def project_of(base):
 
 
 def editor_open(base):
-    r = subprocess.run(base + ["--status"], capture_output=True, text=True)
+    r = subprocess.run(base + ["--status"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     return "editor pid" in r.stdout
 
 
@@ -2191,6 +2191,7 @@ def resave_journals_meta(base, texture):
 
 
 def main():
+    sys.stdout.reconfigure(errors="replace")  # a name in the output may not exist in the console's code page
     p = argparse.ArgumentParser()
     p.add_argument("--project")
     p.add_argument("--unity")
@@ -2503,7 +2504,7 @@ def host(base, hosted, want):
     """Starts (--serve) or stops (--quit) the warm headless host so it matches want. A problem or None."""
     if hosted[0] == want:
         return None
-    r = subprocess.run(base + (["--serve"] if want else ["--quit"]), capture_output=True, text=True)
+    r = subprocess.run(base + (["--serve"] if want else ["--quit"]), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         return run_failed("--serve" if want else "--quit", r)
     hosted[0] = want
@@ -2517,7 +2518,7 @@ def run_step(base, tmp, argv, expected):
             return argv(base, tmp)
         except Exception as e:  # a failed export inside the check, or an export shaped unlike the check expects
             return "%s: %s" % (type(e).__name__, e)
-    r = subprocess.run(base + argv, capture_output=True, text=True)
+    r = subprocess.run(base + argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if expected is None and r.returncode in (0, 3) or r.returncode == expected:
         if r.returncode not in (0, 3):
             drop_kept_log(r)

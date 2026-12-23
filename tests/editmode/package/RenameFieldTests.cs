@@ -1,5 +1,8 @@
+using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
 
 namespace DotAsset.Tests
 {
@@ -149,6 +152,63 @@ namespace DotAsset.Tests
             int hits;
             Assert.AreEqual(text, Rewrite(text, new RenameFieldCommand.Targets(), out hits));
             Assert.AreEqual(0, hits);
+        }
+
+        // Unity quotes a path that ends in a bracket, and wrapped a long target line until 2022.
+        [Test]
+        public void RenamesQuotedPathsAndWrappedTargets()
+        {
+            var targets = new RenameFieldCommand.Targets();
+            targets.Scan(Prefab, Head + Component(1234, Script, "  hp: 5\n"), Ref);
+            targets.Follow();
+            foreach (string end in new[] { "\n", "\r\n" })
+            {
+                string text = (Head + Instance(5000, Prefab,
+                    Override(1234, Prefab, "'hp.Array.data[0]'"),
+                    Override(1234, Prefab, "'hpMax.Array.data[0]'"),
+                    Override(1234, Prefab, "hp.y").Replace(", type: 3}", ",\n        type: 3}"))).Replace("\n", end);
+                int hits;
+                string result = Rewrite(text, targets, out hits);
+                Assert.AreEqual(2, hits);
+                Assert.AreEqual(text.Replace("'hp.Array", "'health.Array").Replace(" hp.y", " health.y"), result);
+            }
+        }
+    }
+
+    // RenameField on assets Unity wrote.
+    public sealed class RenameFieldRunTests : RunFixture
+    {
+        const string Thing = Folder + "/Thing.prefab";
+        const string Fast = Folder + "/Fast.prefab";
+        const string Key = "<Max>k__BackingField";
+
+        void ThingAndItsVariant()
+        {
+            Ok("CreateAsset", Spec(@"{'Assets': [
+                {'Kind': 'Prefab', 'Path': '" + Thing + @"', 'Root': 'Thing', 'Components': [{'Type': 'RunTestRenamed', 'Properties': {'" + Key + @"': 33}}]},
+                {'Kind': 'PrefabVariant', 'Path': '" + Fast + @"', 'Base': '" + Thing + @"',
+                 'Ops': [{'Op': 'Set', 'Path': 'Fast', 'Component': 'RunTestRenamed', 'Properties': {'" + Key + @"': 44, 'steps': [7, 8]}}]}]}"));
+        }
+
+        static RunTestRenamed Load(string path)
+        {
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path).GetComponent<RunTestRenamed>();
+        }
+
+        static string Args(string from, string to)
+        {
+            return "-script=" + ScriptPath<RunTestRenamed>() + " -from=" + from + " -to=" + to + " -scandir=" + Folder;
+        }
+
+        [Test]
+        public void RenamesTheOverridesOfArrayElements()
+        {
+            ThingAndItsVariant();
+            Rewrite(Thing, "  steps:", "  marks:");
+            Rewrite(Fast, "steps.Array", "marks.Array");
+            Ok("RenameField", Args("marks", "steps") + " -apply");
+            StringAssert.DoesNotContain("marks", Text(Fast));
+            Assert.AreEqual(new[] { 7f, 8f }, Load(Fast).steps);
         }
     }
 }

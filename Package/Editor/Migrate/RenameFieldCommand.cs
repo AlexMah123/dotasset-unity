@@ -158,7 +158,7 @@ namespace DotAsset
             Regex scriptRef = ScriptRef(scriptGuids);
             var targets = new Targets();
             var candidates = new List<string>();
-            string overrideKey = "propertyPath: " + from;
+            var overrideKey = new Regex("propertyPath: '?" + from + @"(?=[.'\r\n])");
             var files = AssetScan.All(AssetScan.Roots(ctx.Args), p => AssetScan.HasExtension(p, AssetScan.YamlExtensions));
             for (int i = 0; i < files.Count; i++)
             {
@@ -178,7 +178,7 @@ namespace DotAsset
                     continue;
                 }
                 bool uses = scriptGuids.Exists(g => text.IndexOf(g, StringComparison.Ordinal) >= 0);
-                bool overrides = text.IndexOf(overrideKey, StringComparison.Ordinal) >= 0;
+                bool overrides = overrideKey.IsMatch(text);
                 if (uses || overrides)
                 {
                     candidates.Add(path);
@@ -295,7 +295,8 @@ namespace DotAsset
         {
             var key = new Regex("^  " + from + ":", RegexOptions.Multiline);
             var clash = new Regex("^  " + to + ":", RegexOptions.Multiline);
-            var modification = new Regex(@"(- target: \{fileID: (-?\d+), guid: ([0-9a-f]{32}), type: \d+\}\r?\n\s*propertyPath: )" + from + @"(?=[.\r\n])");
+            // Unity puts a path that ends in a bracket in quotes ('hp.Array.data[0]'), and older versions wrapped the target line.
+            var modification = new Regex(@"(- target: \{fileID: (-?\d+),\s+guid: ([0-9a-f]{32}),\s+type: \d+\}\r?\n\s*propertyPath: '?)" + from + @"(?=[.'\r\n])");
             int count = 0;
             hits = 0;
             conflict = null;

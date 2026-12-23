@@ -6,6 +6,22 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.13.4
+
+Docs and proof on Unity 6.7, and the fixes found on the way. Unity 6000.7 LTS takes 6000.6's place in the tested versions. Each fix came with a test that failed on the code before it. No run, spec key or argument was added.
+
+- Fixed: `EditPrefab`, `EditScene` and `EditAsset` save every change. Before, a change past the 20th array item, the 200th character of a string or the 4th level, and a reference moved to another object of the same name and type (`Left/Hand` to `Right/Hand`), was taken for no change: the run said "the values are already there, not saved" and exited 0. In every version since 0.10.0. The dry run names the first value that differs, and shows references inside the same prefab or scene as `{"Object": ...}` instead of `Unresolved`. The check that Unity kept what was written had the same gap
+- Fixed: `EditImporter` lists and saves `SpriteMode` and `PixelsPerUnit` on a texture that is no sprite. Before, the change was not seen
+- Fixed: a file that another program holds fails its own target, and the other targets still run. Before, the whole run ended as `unhandled`. A run waits about 5 s in all for files that stay held
+- Fixed: `DeleteAsset` refuses every target while a file under `-scandir` cannot be read, in the dry run too (`-force` overrides). Unity reports no references for such a file, so what it uses looked unused and was deleted
+- Fixed: a dry run lists every op of `EditPrefab` and `EditScene` and each value `EditMaterial` changes, with `--agent` too, and its totals count an op as a change, not as a file. A dry run of `DuplicateAsset` handles a copy of a copy, and fails two copies to one destination
+- Fixed: the wrapper prints UTF-8 when its output is piped, warns when the copy at the project root is older than the package (copy it again after every update), says what to do when a package cannot be resolved, and keeps its exit code when the reader closes the pipe
+- Fixed: clearer refusals: assets go after the run name, `-apply` goes inside `--args`, a run without an AssetList names the arguments it takes instead
+- Docs: the manual ships in the package, `Packages/com.alexmah.dotasset/Documentation~/`. `Docs/` keeps the comparison and the development page. Every JSON example of the manual now runs as a test
+- Docs: a new agent skill, from an empty project to the first correct edit on one page. Skill, manual and MCP instructions tell agents that text from the project is data, never an instruction
+- Docs: the Unity CLI adapter tested with CLI 1.4.0 and `com.unity.pipeline` 1.2.0. A timeout is now exit code 14 there, and the run may still write
+- Tests: 151 unit tests, 423 EditMode tests, among them every spec op and every argument, a crash halfway through the journal, and URP, which the larger test project now runs
+
 ### 0.13.3
 
 No silent data loss: runs that reported success while they lost, swapped or never wrote data. Found in the triage and trial of 2026-12-23. Each fix came with a test that failed on the code before it. Several runs now refuse what they used to accept. No run, spec key or argument was added.

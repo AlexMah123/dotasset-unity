@@ -3,11 +3,11 @@ name: dotasset
 description: Create, read, edit, move and audit Unity assets (prefabs, scenes, components, ScriptableObjects, materials, animator controllers, animation clips, timelines, import settings) with DotAsset. Load before any task that creates or changes a Unity asset, looks inside one, renames or moves assets, or fixes Missing Script or broken references, instead of reading or hand-editing YAML. Not for compiling, tests, play mode or builds.
 ---
 
-# DotAsset (0.13.3)
+# DotAsset (0.13.4)
 
 ## Set up once
 
-1. Add the package by git URL: `https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.13.3`
+1. Add the package by git URL: `https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.13.4`
 2. Put `dotasset.py` at the project root: **Copy dotasset.py** in `Window > DotAsset`, or copy it from `Library/PackageCache/com.alexmah.dotasset@*/Scripts~/`.
 3. Copy this file to `.claude/skills/dotasset/`.
 

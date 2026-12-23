@@ -119,6 +119,40 @@ Single-entry changes without rewriting the array:
 
 Applied after `Properties`, in order. A new entry starts as a copy of its neighbour, as in the Inspector, so give every field that should differ, or the whole entry.
 
+## Connect a button to a method
+
+A button's `onClick` is a list of saved calls on its `Button` component. Append one with `ArrayOps`. This spec makes `Menu/PlayButton` call `Play()` of the `MainMenu` script on the prefab's root:
+
+```json
+{
+  "Targets": [
+    {
+      "AssetPath": "Assets/Prefabs/Menu.prefab",
+      "Ops": [
+        { "Op": "Set", "Path": "Menu/PlayButton", "Component": "Button", "ArrayOps": [
+          { "Property": "m_OnClick.m_PersistentCalls.m_Calls", "Append": {
+            "m_Target": { "Object": "Menu", "Component": "MainMenu" },
+            "m_TargetAssemblyTypeName": "MainMenu, Assembly-CSharp",
+            "m_MethodName": "Play",
+            "m_Mode": 1,
+            "m_CallState": 2 } }
+        ] }
+      ]
+    }
+  ]
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `m_Target` | the object that has the method, as a [reference](Export.md#object-references) |
+| `m_TargetAssemblyTypeName` | `<Namespace.Class>, <Assembly>` of that object. Scripts outside an assembly definition are in `Assembly-CSharp` |
+| `m_MethodName` | a public method |
+| `m_Mode` | `1`: the method takes no argument |
+| `m_CallState` | `2`: runtime only, the Inspector's default. `1`: editor and runtime, so that `onClick.Invoke()` calls it outside play mode too |
+
+An export shows `m_Mode` and `m_CallState` as names (`Void`, `RuntimeOnly`, `EditorAndRuntime`), a spec takes either form. The script's class and method names are not checked, a wrong one saves a button that does nothing. Each run appends another call, so read `PrefabExport` before you run it again.
+
 ## EditAsset
 
 ```json

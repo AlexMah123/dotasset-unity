@@ -73,6 +73,31 @@ Paths must be under `Assets/`. Every entry's `Kind`, `Path` and keys are checked
 
 A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "last"`, `"Components": "BoxCollider"`) fails its entry with a message naming the key, and nothing of that entry is created. The other entries still run. The accepted forms are the ones in [Edit.md](Edit.md).
 
+## Slice a sprite sheet
+
+Slicing changes import settings, so it is an [EditImporter](Edit.md#editimporter) spec and needs `-apply`. For a texture that is not sliced yet, with two 32 by 32 frames side by side:
+
+```json
+{
+  "Targets": [
+    {
+      "AssetPath": "Assets/Art/Hero.png",
+      "Texture": { "TextureType": "Sprite", "SpriteMode": "Multiple" },
+      "Properties": {
+        "m_SpriteSheet.m_Sprites": [
+          { "m_Name": "walk_0", "m_Rect": [0, 0, 32, 32], "m_Alignment": 9, "m_Pivot": [0.5, 0] },
+          { "m_Name": "walk_1", "m_Rect": [32, 0, 32, 32], "m_Alignment": 9, "m_Pivot": [0.5, 0] }
+        ]
+      }
+    }
+  ]
+}
+```
+
+`m_Rect` is `[x, y, width, height]` in pixels from the bottom left corner. `m_Alignment` `9` takes the pivot from `m_Pivot`, here bottom center, as fractions of the frame. Unity gives each sprite its ids.
+
+This is for the first slicing. A sheet that already has sprites needs the ids of each, see [EditImporter](Edit.md#editimporter).
+
 ## Exit codes
 
 | Code | Meaning |

@@ -30,6 +30,23 @@ namespace DotAsset.Tests
             CollectionAssert.AreEquivalent(new[] { "walk_0", "walk_1" }, Frames().Keys);
         }
 
+        // The spec of "Slice a sprite sheet" in Docs/Import.md, run as written but for the asset path. Change both together.
+        [Test]
+        public void TheManualsExampleSlices()
+        {
+            Ok("EditImporter", Spec(@"{'Targets': [{'AssetPath': '" + Sheet + @"',
+                'Texture': {'TextureType': 'Sprite', 'SpriteMode': 'Multiple'},
+                'Properties': {'m_SpriteSheet.m_Sprites': [
+                  {'m_Name': 'walk_0', 'm_Rect': [0, 0, 32, 32], 'm_Alignment': 9, 'm_Pivot': [0.5, 0]},
+                  {'m_Name': 'walk_1', 'm_Rect': [32, 0, 32, 32], 'm_Alignment': 9, 'm_Pivot': [0.5, 0]}]}}]}") + " -apply");
+
+            List<Sprite> sprites = AssetDatabase.LoadAllAssetsAtPath(Sheet).OfType<Sprite>().OrderBy(x => x.name).ToList();
+            CollectionAssert.AreEqual(new[] { "walk_0", "walk_1" }, sprites.Select(x => x.name).ToArray());
+            Assert.AreEqual(new Rect(32, 0, 32, 32), sprites[1].rect);
+            // The custom pivot, bottom center, in pixels.
+            Assert.AreEqual(new Vector2(16, 0), sprites[1].pivot);
+        }
+
         [Test]
         public void AnAppendedSpriteNeedsItsOwnId()
         {

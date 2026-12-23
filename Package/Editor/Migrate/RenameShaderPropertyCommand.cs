@@ -12,7 +12,7 @@ namespace DotAsset
     // falling back to the shader default. The entry in m_SavedProperties keeps its value and type, only the name changes.
     // Scripts and animation clips that name the old property are listed, not rewritten.
     // Usage: dotasset.py RenameShaderProperty --args "-from=_Color -to=_BaseColor -shader=Custom/Toon -apply"
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class RenameShaderPropertyCommand : DotAssetCommand
     {
         static readonly string[] Groups = { "m_TexEnvs", "m_Floats", "m_Ints", "m_Colors" };

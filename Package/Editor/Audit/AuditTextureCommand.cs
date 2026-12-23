@@ -18,7 +18,7 @@ namespace DotAsset
     //   T8  imported larger than the -maxsize budget (default 2048)
     // Fix spec: EditImporter targets for T1 T2 T3 T4 T5 T6 T8. T7 needs the source resized.
     // Usage: dotasset.py AuditTexture [Assets/Art] --args "-scandir=Assets -maxsize=2048 -rules=T1,T2"
-    // Docs/Audit.md
+    // Documentation~/Audit.md
     public sealed class AuditTextureCommand : DotAssetCommand
     {
         static readonly string[] DefaultNormal = { "_n", "_normal", "_nrm", "_nm", "_norm", "_normalmap" };

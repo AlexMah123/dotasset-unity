@@ -6,7 +6,7 @@ namespace DotAsset
     // group: a failed or dry run reverts it, an applied run is one Ctrl+Z. A closed scene opens additively and
     // closes again. The scene is saved only when every op of the target succeeded.
     // Usage: dotasset.py EditScene --args '-spec="C:/temp/scene.json" -apply'
-    // Docs/Edit.md
+    // Documentation~/Edit.md
     public sealed class EditSceneCommand : DotAssetCommand
     {
         public override string Summary

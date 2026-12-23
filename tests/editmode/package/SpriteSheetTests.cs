@@ -30,7 +30,7 @@ namespace DotAsset.Tests
             CollectionAssert.AreEquivalent(new[] { "walk_0", "walk_1" }, Frames().Keys);
         }
 
-        // The spec of "Slice a sprite sheet" in Docs/Import.md, run as written but for the asset path. Change both together.
+        // The spec of "Slice a sprite sheet" in Documentation~/Import.md, run as written but for the asset path. Change both together.
         [Test]
         public void TheManualsExampleSlices()
         {

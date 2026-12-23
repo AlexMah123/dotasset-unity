@@ -8,4 +8,4 @@ With nobody at the machine, `dotasset.py --launch` opens the project in the edit
 
 With `com.unity.pipeline` 0.9 or later installed, the Unity CLI reaches the same runs: `unity command dotasset run --name <RunName> --args "..."`.
 
-Documentation: [the `Docs/` folder of the repository](https://github.com/AlexMah123/dotasset-unity/tree/main/Docs), starting with [AI-Guide.md](https://github.com/AlexMah123/dotasset-unity/blob/main/Docs/AI-Guide.md).
+Documentation: `Documentation~/AI-Guide.md` in this package.

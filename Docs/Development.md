@@ -33,7 +33,8 @@ Package/                  the UPM package (com.alexmah.dotasset)
   Editor/<Group>/         one <RunName>Command.cs per run
   Editor/UnityCli/        the Unity CLI adapter, compiled only with com.unity.pipeline
   Scripts~/dotasset.py    the wrapper
-Docs/                     the manual for agents, plus this page and the comparison
+Package/Documentation~/   the manual for agents, ships in the package
+Docs/                     this page and the comparison
 tests/                    wrapper tests and naming-rule checks, tests/smoke/, tests/editmode/
 examples/                 agent tasks done with DotAsset, e.g. npc_scenario.py
 tools/gen_meta.py         writes missing .meta files

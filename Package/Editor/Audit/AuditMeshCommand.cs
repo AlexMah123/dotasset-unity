@@ -15,7 +15,7 @@ namespace DotAsset
     // The scan and the prefab instance rule are ComponentAudit's. No fix spec: every fix is a choice (a material, an
     // LOD setup, convex or kinematic), made with EditPrefab or EditScene on the Object the issue names.
     // Usage: dotasset.py AuditMesh [Assets/Prefabs] --args "-scandir=Assets -triangles=20000"
-    // Docs/Audit.md
+    // Documentation~/Audit.md
     public sealed class AuditMeshCommand : DotAssetCommand
     {
         const int DefaultTriangles = 10000;

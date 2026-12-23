@@ -7,7 +7,7 @@ using UnityEngine.Events;
 
 namespace DotAsset.Tests
 {
-    // The spec of "Connect a button to a method" in Docs/Edit.md, run as written but for the asset path, the
+    // The spec of "Connect a button to a method" in Documentation~/Edit.md, run as written but for the asset path, the
     // receiving script and its method. Change both together.
     public sealed class UnityEventTests : RunFixture
     {

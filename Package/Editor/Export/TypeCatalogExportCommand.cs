@@ -11,7 +11,7 @@ namespace DotAsset
     // The property paths a component or ScriptableObject type serializes, with their kind, default value and
     // enum options. Answers "what do I write in Properties" before editing anything. -filter is required.
     // Usage: dotasset.py TypeCatalogExport --args "-filter=Light"   (matches type names containing the text)
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class TypeCatalogExportCommand : DotAssetCommand
     {
         const int MaxTypes = 40;

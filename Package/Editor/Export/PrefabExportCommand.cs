@@ -8,7 +8,7 @@ namespace DotAsset
 {
     // Prefab hierarchy, components and properties as JSON. Variants and nested instances export as overrides.
     // Usage: dotasset.py PrefabExport Assets/Prefabs/Player.prefab[,more or a folder] [--args "-expand -subtree=Player/UI"]
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class PrefabExportCommand : DotAssetCommand
     {
         public override string Summary

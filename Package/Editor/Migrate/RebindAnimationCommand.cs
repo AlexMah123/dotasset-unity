@@ -15,7 +15,7 @@ namespace DotAsset
     // and from inside .controller and .playable (Timeline) files. Clips inside model files are read-only and are
     // skipped, extract them to .anim first.
     // Usage: dotasset.py RebindAnimation --args "-from=Body/Arm -to=Body/ArmL -scandir=Assets/Animations -apply"
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class RebindAnimationCommand : DotAssetCommand
     {
         public override string Summary

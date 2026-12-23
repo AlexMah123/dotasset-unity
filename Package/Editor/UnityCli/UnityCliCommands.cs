@@ -7,7 +7,7 @@ namespace DotAsset
 {
     // DotAsset runs as Unity CLI commands, in projects with com.unity.pipeline 0.9 or later (this assembly compiles only then).
     // Usage: unity command dotasset run --name EditMaterial --args "-spec=Assets/Specs/red.json" --confirm true
-    // Docs/AI-Guide.md
+    // Documentation~/AI-Guide.md
     static class UnityCliCommands
     {
         const string Group = "dotasset";

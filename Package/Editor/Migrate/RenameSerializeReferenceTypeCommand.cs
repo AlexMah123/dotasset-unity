@@ -11,7 +11,7 @@ namespace DotAsset
     // Unity reads such data as null until the entry names a compiled type. AuditMissingReference R5 lists them.
     // Needs Asset Serialization Mode = Force Text. Field data is kept as long as the new class has the same fields.
     // Usage: dotasset.py RenameSerializeReferenceType --args '-from="Assembly-CSharp Game.OldEffect" -to=Game.Effects.Burn -apply'
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class RenameSerializeReferenceTypeCommand : DotAssetCommand
     {
         public override string Summary

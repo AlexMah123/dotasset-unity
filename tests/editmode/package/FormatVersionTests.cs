@@ -8,7 +8,7 @@ namespace DotAsset.Tests
     // N3: every export, audit report and run result says which format it follows. FormatVersion goes up only on a
     // breaking change: a key removed or renamed, or its meaning changed. New keys may appear without it. The lists
     // below are the golden copy of what a caller can rely on, so a change to one is a change to the contract and
-    // belongs in Version.md and Docs/AI-Guide.md.
+    // belongs in Version.md and Documentation~/AI-Guide.md.
     public sealed class FormatVersionTests : RunFixture
     {
         static readonly string[] ExportHeader =

@@ -12,7 +12,7 @@ namespace DotAsset
     // the clips inside .controller and .playable files, and a model's clips when the model is named.
     // Path, Type and Property name a curve the way RebindAnimation takes it.
     // Usage: dotasset.py AnimationClipExport Assets/Animation/Wave.anim
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class AnimationClipExportCommand : DotAssetCommand
     {
         public override string Summary

@@ -21,7 +21,7 @@ namespace DotAsset
     // The text pass reads YAML (Force Text) and loads only what R5 has to confirm, the -deep pass loads each asset.
     // Fix spec: R2 entries grouped by GUID, for RemapScript or RemoveMissingScripts.
     // Usage: dotasset.py AuditMissingReference [Assets/Prefabs,...] --args "-scandir=Assets -deep"
-    // Docs/Audit.md
+    // Documentation~/Audit.md
     public sealed class AuditMissingReferenceCommand : DotAssetCommand
     {
         static readonly Regex Reference = new Regex(@"\{fileID:\s*(-?\d+),\s*guid:\s*([0-9a-f]{32}),\s*type:\s*(\d+)\}", RegexOptions.Compiled);

@@ -12,7 +12,7 @@ namespace DotAsset
     // Goes to the OS trash by default, -permanent deletes outright. -spec takes {"Assets": [...]}, the fix spec of
     // AuditUnusedAsset, in place of or beside AssetList.
     // Usage: dotasset.py DeleteAsset Assets/Old/Unused.mat[,Assets/Old/Folder] --args "-apply"
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class DeleteAssetCommand : DotAssetCommand
     {
         public override string Summary

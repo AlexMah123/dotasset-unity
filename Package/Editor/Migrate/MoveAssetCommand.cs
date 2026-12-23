@@ -12,7 +12,7 @@ namespace DotAsset
     // Usage: dotasset.py MoveAsset --args '-from=Assets/Old/Gun.prefab -to=Assets/Weapons/Gun.prefab -apply'
     //        dotasset.py MoveAsset --args '-spec="C:/temp/moves.json" -apply'    {"Moves": [{"From": ..., "To": ...}]}
     // Refuses a move that would break a link by path in a UXML or USS file, which it cannot rewrite yet.
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class MoveAssetCommand : DotAssetCommand
     {
         public override string Summary

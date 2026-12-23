@@ -15,7 +15,7 @@ namespace DotAsset
     // that. The scan and the prefab instance rule are ComponentAudit's. No fix spec: which group a source plays to is a
     // choice, set as m_OutputAudioMixerGroup with EditPrefab or EditScene on the Object the issue names.
     // Usage: dotasset.py AuditAudio [Assets/Prefabs] --args "-scandir=Assets"
-    // Docs/Audit.md
+    // Documentation~/Audit.md
     public sealed class AuditAudioCommand : DotAssetCommand
     {
         public override string Summary

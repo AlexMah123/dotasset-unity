@@ -10,7 +10,7 @@ namespace DotAsset
     // Writes serialized properties of an asset object: a ScriptableObject, or the main object or a named
     // sub-asset of any other asset file. Same Properties and ArrayOps format as AssetExport produces.
     // Usage: dotasset.py EditAsset --args '-spec="C:/temp/items.json" -apply'
-    // Docs/Edit.md
+    // Documentation~/Edit.md
     public sealed class EditAssetCommand : DotAssetCommand
     {
         public override string Summary

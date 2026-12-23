@@ -10,7 +10,7 @@ namespace DotAsset
     // Usage: dotasset.py RemoveMissingScripts Assets/Prefabs[,Assets/Scenes/Main.unity] --args "-apply"
     //        dotasset.py RemoveMissingScripts --args "-scandir=Assets -apply"
     //        dotasset.py RemoveMissingScripts --args '-spec="<AuditMissingReference fix spec>" -apply'
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class RemoveMissingScriptsCommand : DotAssetCommand
     {
         public override string Summary

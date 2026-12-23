@@ -12,7 +12,7 @@ namespace DotAsset
     // Edits animation clips: float and object reference curves, their keys, events, clip settings and frame rate.
     // Curves are named by Path, Type and Property, keys and events by their time, as AnimationClipExport prints them.
     // Usage: dotasset.py EditAnimationClip --args '-spec="C:/temp/clip.json" -apply'
-    // Docs/Edit.md
+    // Documentation~/Edit.md
     public sealed class EditAnimationClipCommand : DotAssetCommand
     {
         static readonly string[] OpNames = { "SetCurve", "SetKeys", "RemoveKeys", "RemoveCurve", "SetObjectCurve", "SetEvent", "RemoveEvent" };

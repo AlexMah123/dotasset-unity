@@ -269,7 +269,7 @@ namespace DotAsset
             string path = ctx.Args.Get("spec");
             if (string.IsNullOrEmpty(path))
             {
-                ctx.Log.Error(ctx.RunName + " needs -spec=<path to a JSON spec>, see Docs/" + ctx.Group + ".md");
+                ctx.Log.Error(ctx.RunName + " needs -spec=<path to a JSON spec>, see Documentation~/" + ctx.Group + ".md in the DotAsset package");
                 return false;
             }
             string error;

@@ -18,7 +18,7 @@ namespace DotAsset
     // Code, shaders, plugins and files Unity does not import as an asset type are never listed: they are used by name.
     // Fix spec: DeleteAsset {"Assets": [...]} for U1, which checks the references again before it deletes.
     // Usage: dotasset.py AuditUnusedAsset --args "-scandir=Assets/Art -buildonly"
-    // Docs/Audit.md
+    // Documentation~/Audit.md
     public sealed class AuditUnusedAssetCommand : DotAssetCommand
     {
         static readonly string[] RootFolders = { "Resources", "StreamingAssets", "Editor", "Editor Default Resources", "Gizmos" };

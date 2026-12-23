@@ -7,7 +7,7 @@ namespace DotAsset
     // Puts back every file an earlier writing run wrote, created, moved or deleted, from that run's journal. Refused
     // as a whole when any of those files changed after the run, so an undo never throws away later work.
     // Usage: dotasset.py UndoRun --args "-run=last -apply"
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class UndoRunCommand : DotAssetCommand
     {
         public override string Summary

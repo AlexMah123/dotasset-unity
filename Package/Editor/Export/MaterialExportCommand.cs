@@ -11,7 +11,7 @@ namespace DotAsset
     // plus saved values the current shader no longer declares (stale properties).
     // The Properties block reads back as EditMaterial's Properties.
     // Usage: dotasset.py MaterialExport Assets/Materials[,Assets/Art/Rock.mat] [--args "-full"]
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class MaterialExportCommand : DotAssetCommand
     {
         public override string Summary

@@ -97,16 +97,11 @@ namespace DotAsset.Tests
             Assert.IsEmpty(missing, string.Join("\n", missing.ToArray()));
         }
 
-        // The one place that knows where the pages are: in the package, or beside it in a checkout.
+        // The one place that knows where the pages are: in the package.
         static string Page(string name)
         {
             string package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(DotAssetCommand).Assembly).resolvedPath;
-            string folder = Path.Combine(package, "Documentation~");
-            if (!Directory.Exists(folder))
-            {
-                folder = Path.Combine(Path.GetDirectoryName(package), "Docs");
-            }
-            return Path.Combine(folder, name);
+            return Path.Combine(package, "Documentation~", name);
         }
 
         void RunBlock(string block)

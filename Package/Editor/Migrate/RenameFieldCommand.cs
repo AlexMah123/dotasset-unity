@@ -13,7 +13,7 @@ namespace DotAsset
     // that inherits the field, and in the prefab overrides that target them, through variants and nested prefabs. Run it after renaming the field in
     // C#, in place of [FormerlySerializedAs], or to bake one in before removing it. Top-level fields only, needs Force Text.
     // Usage: dotasset.py RenameField --args '-script=Assets/Scripts/Enemy.cs -from=hp -to=health -apply'
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class RenameFieldCommand : DotAssetCommand
     {
         static readonly Regex Header = new Regex(@"^--- !u!(\d+) &(-?\d+)( stripped)?\r?$", RegexOptions.Multiline | RegexOptions.Compiled);

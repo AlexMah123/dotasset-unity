@@ -11,7 +11,7 @@ namespace DotAsset
     // anything else. ScriptableObject properties are the delta from a fresh instance (-full for everything).
     // Prefabs and scenes go through PrefabExport and SceneExport, materials read better through MaterialExport.
     // Usage: dotasset.py AssetExport Assets/Data/Items[,Assets/Data/Loot.asset] [--args "-type=ItemDefinition -nosub"]
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class AssetExportCommand : DotAssetCommand
     {
         public override string Summary

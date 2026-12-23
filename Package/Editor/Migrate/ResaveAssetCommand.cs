@@ -11,7 +11,7 @@ namespace DotAsset
     // package upgrade, or to normalize YAML before a diff. Pick assets by AssetList, by -dependson (every asset
     // under -scandir that directly uses that asset, e.g. a script), and by -type.
     // Usage: dotasset.py ResaveAsset --args "-dependson=Assets/Scripts/Inventory.cs -apply"
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class ResaveAssetCommand : DotAssetCommand
     {
         public override string Summary

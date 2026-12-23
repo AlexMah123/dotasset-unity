@@ -13,7 +13,7 @@ namespace DotAsset
     // prefab is fixed as its own asset. Each referencing asset is all or nothing.
     // Usage: dotasset.py RemapReference --args '-from=Assets/Mat/Old.mat -to=Assets/Mat/New.mat -apply'
     //        dotasset.py RemapReference --args '-spec="C:/temp/remap.json" -apply'    {"Pairs": [{"From", "To"}]}
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class RemapReferenceCommand : DotAssetCommand
     {
         public override string Summary

@@ -11,7 +11,7 @@ namespace DotAsset
     // takes raw importer property paths for anything else (models, audio, custom importers).
     // A target names one asset in "AssetPath", or many in "AssetPaths" where folders expand to the assets beneath.
     // Usage: dotasset.py EditImporter --args '-spec="C:/temp/textures.json" -apply'
-    // Docs/Edit.md
+    // Documentation~/Edit.md
     public sealed class EditImporterCommand : DotAssetCommand
     {
         static readonly string[] TextureKeys =

@@ -23,7 +23,7 @@ namespace DotAsset
     //   {"Kind": "Scene", "Path": "Assets/Scenes/Test.unity", "Setup": "Empty" | "Default", "Ops": [...]}
     // An existing path is skipped with a warning, never overwritten. Each entry is all or nothing.
     // Usage: dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
-    // Docs/Import.md
+    // Documentation~/Import.md
     public sealed class CreateAssetCommand : DotAssetCommand
     {
         static readonly string[] Kinds = { "Folder", "ScriptableObject", "Material", "Prefab", "PrefabVariant", "AnimatorController", "AnimationClip", "Scene" };

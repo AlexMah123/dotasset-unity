@@ -6,6 +6,7 @@ Unity itself is replaced by two fakes:
 Run: python -m unittest discover -s tests -v
 """
 
+import argparse
 import base64
 import importlib.util
 import json
@@ -371,7 +372,7 @@ class GroupRule(unittest.TestCase):
                     cls = name[:-3]
                     self.assertRegex(text, r"public sealed class %s : DotAssetCommand" % cls, name)
                     group = os.path.basename(dirpath)
-                    self.assertRegex(text, r"(?m)^\s*// Docs/%s\.md$" % group, name + " header must point at Docs/%s.md" % group)
+                    self.assertRegex(text, r"(?m)^\s*// Documentation~/%s\.md$" % group, name + " header must point at Documentation~/%s.md" % group)
 
     def test_queue_constants_match(self):
         src = read(os.path.join(PACKAGE, "Editor", "Core", "TaskQueue.cs"))
@@ -1391,7 +1392,7 @@ class McpMode(Base):
         for where, text in texts.items():
             self.assertIn("-apply in args", text, where)
             self.assertIn("Import runs write either way", text, where)
-        guide = read(os.path.join(ROOT, "Docs", "AI-Guide.md"))
+        guide = read(os.path.join(PACKAGE, "Documentation~", "AI-Guide.md"))
         self.assertIn("`-apply` in `args` writes", guide)
 
     def test_mcp_takes_no_run(self):
@@ -1840,8 +1841,9 @@ class PackageFiles(unittest.TestCase):
                         self.assertIsNone(bare.search(line), "%s:%d %s" % (name, n, line.strip()))
 
     def test_docs_mention_every_run(self):
-        docs = "".join(read(os.path.join(ROOT, "Docs", f)) for f in os.listdir(os.path.join(ROOT, "Docs")))
-        guide = read(os.path.join(ROOT, "Docs", "AI-Guide.md"))
+        docs = "".join(read(os.path.join(PACKAGE, "Documentation~", f))
+                       for f in os.listdir(os.path.join(PACKAGE, "Documentation~")))
+        guide = read(os.path.join(PACKAGE, "Documentation~", "AI-Guide.md"))
         for dirpath, _, files in os.walk(os.path.join(PACKAGE, "Editor")):
             for name in files:
                 if name.endswith("Command.cs") and name != "DotAssetCommand.cs":
@@ -1850,14 +1852,57 @@ class PackageFiles(unittest.TestCase):
                     self.assertIn(run, guide, run + " missing from the AI-Guide decision table")
 
     def test_doc_json_examples_parse(self):
-        for name in os.listdir(os.path.join(ROOT, "Docs")):
-            text = read(os.path.join(ROOT, "Docs", name))
+        folders = (os.path.join(PACKAGE, "Documentation~"), os.path.join(ROOT, "Docs"))
+        for path in [os.path.join(folder, name) for folder in folders for name in os.listdir(folder)]:
+            text = read(path)
             for m in re.finditer(r"```json\n(.*?)```", text, re.S):
                 body = m.group(1)
                 try:
                     json.loads(body)
                 except ValueError:
                     json.loads("{" + body + "}")  # a fragment such as "ArrayOps": [...]
+
+
+class ManualInPackage(Base):
+    """d9-1: the manual ships in Package/Documentation~, so an agent has it next to the code."""
+
+    PAGES = ["AI-Guide", "SKILL", "Export", "Import", "Edit", "Migrate", "Audit", "Unity-CLI-and-MCP"]
+
+    def test_the_manual_is_where_the_package_says(self):
+        manual = os.path.join(PACKAGE, "Documentation~")
+        for page in self.PAGES:
+            self.assertTrue(os.path.isfile(os.path.join(manual, page + ".md")), page + " in the package")
+            self.assertFalse(os.path.exists(os.path.join(ROOT, "Docs", page + ".md")), page + " has one copy")
+
+        # A copy of the wrapper at the project root (the window's button) finds the manual in the git install.
+        cached = os.path.join(self.project, "Library", "PackageCache", "com.alexmah.dotasset@0123abcd", "Documentation~")
+        os.makedirs(cached)
+        with open(os.path.join(cached, "AI-Guide.md"), "w", encoding="utf-8") as f:
+            f.write("manual")
+        with mock.patch.object(ops, "__file__", os.path.join(self.project, "dotasset.py")):
+            found = ops.manual_path(self.project)
+            self.assertTrue(os.path.isabs(found) and os.path.isfile(found), found)
+            args = argparse.Namespace()
+            reply = ops.mcp_reply(args, self.project, {"id": 1, "method": "initialize"})
+        self.assertIn(found, reply["result"]["instructions"])
+
+        for folder, names in [(manual, os.listdir(manual)), (ROOT, ["README.md"]), (PACKAGE, ["README.md"])]:
+            for name in names:
+                if not name.endswith(".md"):
+                    continue
+                for link in re.findall(r"\]\(([^)\s]+)\)", read(os.path.join(folder, name))):
+                    target = link.split("#")[0]
+                    if not target or re.match(r"[a-z]+:", target):
+                        continue
+                    path = os.path.normpath(os.path.join(folder, target))
+                    self.assertTrue(os.path.exists(path), name + " links to " + link)
+                    if folder == manual:
+                        self.assertTrue(path.startswith(PACKAGE + os.sep), name + " leaves the package: " + link)
+
+        for dirpath, _, files in os.walk(PACKAGE):
+            for name in files:
+                if name.endswith((".cs", ".md", ".py", ".json", ".asmdef")):
+                    self.assertNotIn("Docs" + "/", read(os.path.join(dirpath, name)), name)
 
 
 class OnProject(unittest.TestCase):

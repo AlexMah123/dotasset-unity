@@ -8,7 +8,7 @@ namespace DotAsset
 {
     // Changes materials through the shader's property names: values, textures, keywords, render queue, shader, variant parent.
     // Usage: dotasset.py EditMaterial --args '-spec="C:/temp/mat.json" -apply'
-    // Docs/Edit.md
+    // Documentation~/Edit.md
     public sealed class EditMaterialCommand : DotAssetCommand
     {
         public override string Summary

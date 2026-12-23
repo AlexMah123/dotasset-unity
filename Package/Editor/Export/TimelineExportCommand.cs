@@ -14,7 +14,7 @@ namespace DotAsset
     // and the timeline's own markers. Timeline is read through its public API by reflection, so the package compiles
     // without com.unity.timeline and the run refuses where it is not installed.
     // Usage: dotasset.py TimelineExport Assets/Cutscenes/Intro.playable
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class TimelineExportCommand : DotAssetCommand
     {
         const string TimelineAssembly = "Unity.Timeline";

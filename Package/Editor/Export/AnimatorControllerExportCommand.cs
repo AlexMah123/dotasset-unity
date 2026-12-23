@@ -10,7 +10,7 @@ namespace DotAsset
     // Animator Controller: parameters, layers, state machines with their states, sub-state machines,
     // transitions with conditions, blend trees. State paths ("Locomotion/Run") are what EditAnimatorController takes.
     // Usage: dotasset.py AnimatorControllerExport Assets/Animation/Player.controller
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class AnimatorControllerExportCommand : DotAssetCommand
     {
         public override string Summary

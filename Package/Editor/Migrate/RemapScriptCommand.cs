@@ -11,7 +11,7 @@ namespace DotAsset
     // into another file or assembly. The old script does not need to exist: AuditMissingReference lists the GUIDs.
     // Needs Asset Serialization Mode = Force Text. Field data is kept as long as the new class has the same fields.
     // Usage: dotasset.py RemapScript --args '-from=<old guid or script path> -to=Assets/Scripts/New.cs -apply'
-    // Docs/Migrate.md
+    // Documentation~/Migrate.md
     public sealed class RemapScriptCommand : DotAssetCommand
     {
         public override string Summary

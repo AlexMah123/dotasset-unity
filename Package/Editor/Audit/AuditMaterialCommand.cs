@@ -17,7 +17,7 @@ namespace DotAsset
     // Fix spec: EditMaterial targets for M4 (RemoveStaleProperties) and M5 (DisableKeywords).
     // M1 to M3 need a shader choice, give one per material with EditMaterial's "Shader".
     // Usage: dotasset.py AuditMaterial [Assets/Materials] --args "-scandir=Assets"
-    // Docs/Audit.md
+    // Documentation~/Audit.md
     public sealed class AuditMaterialCommand : DotAssetCommand
     {
         static readonly string[] BuiltinOnly = { "Standard", "Standard (Specular setup)", "Legacy Shaders/", "Mobile/", "Nature/", "Particles/Standard", "Autodesk Interactive" };

@@ -10,7 +10,7 @@ namespace DotAsset
     // Textures and models also get a Summary block with the settings agents ask about most, in EditImporter's terms.
     // A model's summary also lists its meshes: vertices, triangles, submeshes, blend shapes and bones.
     // Usage: dotasset.py ImporterExport Assets/Art/Textures[,Assets/Art/Hero.fbx] [--args "-full"]
-    // Docs/Export.md
+    // Documentation~/Export.md
     public sealed class ImporterExportCommand : DotAssetCommand
     {
         public override string Summary

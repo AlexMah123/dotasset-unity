@@ -135,7 +135,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 
 ## Use it with an AI agent
 
-- **Skill.** Copy [Docs/SKILL.md](Docs/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.3/Docs/SKILL.md`. [Docs/AI-Guide.md](Docs/AI-Guide.md) is the full manual.
+- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.13.3/Docs/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
 - **Command line.** Add `--agent` for short output: the line `exit <code> <summary>`, errors, outputs and planned changes. A line with the task ID can come first.
 - **MCP**, on every supported Unity version, editor open or closed:
 
@@ -173,7 +173,7 @@ Most writes go through Unity's own API. `RemapScript`, `RenameField` and `Rename
 | 3 | Audits only: the run worked and found issues |
 | 4 | Unknown: a run that could write started, and the wrapper lost track of it. Check `--result <task>` before you retry |
 
-`--json` prints the full result. [Stability](Docs/AI-Guide.md#stability) says what scripts can rely on.
+`--json` prints the full result. [Stability](Package/Documentation~/AI-Guide.md#stability) says what scripts can rely on.
 
 ## Tested Unity versions
 
@@ -237,9 +237,9 @@ They combine well: let the Unity CLI or an MCP server compile, test and build, a
 
 ## Documentation
 
-- [AI-Guide](Docs/AI-Guide.md): which run to use, call templates, pitfalls
-- [Export](Docs/Export.md), [Import](Docs/Import.md), [Edit](Docs/Edit.md), [Migrate](Docs/Migrate.md), [Audit](Docs/Audit.md): specs and formats
-- [Unity CLI and MCP](Docs/Unity-CLI-and-MCP.md): what Unity's own tools did when tested
+- [AI-Guide](Package/Documentation~/AI-Guide.md): which run to use, call templates, pitfalls
+- [Export](Package/Documentation~/Export.md), [Import](Package/Documentation~/Import.md), [Edit](Package/Documentation~/Edit.md), [Migrate](Package/Documentation~/Migrate.md), [Audit](Package/Documentation~/Audit.md): specs and formats
+- [Unity CLI and MCP](Package/Documentation~/Unity-CLI-and-MCP.md): what Unity's own tools did when tested
 - [Comparison](Docs/Comparison.md): other tools, free and paid
 - [Development](Docs/Development.md): how it works, how it is tested, writing your own run
 

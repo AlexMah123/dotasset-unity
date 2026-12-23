@@ -9,7 +9,7 @@ Many tools can edit scenes and prefabs, and several run without a window. DotAss
 - The same commands work with the editor open or closed.
 - Edit and Migrate runs are dry runs until you pass `-apply`. `CreateAsset` writes right away.
 - A target that fails is not saved. A Migrate run that fails on one target puts back the others too.
-- Every writing run keeps a journal, and [`UndoRun`](Migrate.md#undorun) puts the files back. The newest 30 journals are kept.
+- Every writing run keeps a journal, and [`UndoRun`](../Package/Documentation~/Migrate.md#undorun) puts the files back. The newest 30 journals are kept.
 - It refuses to write over unsaved work in the editor.
 - It has ready commands for moves, for swapping references and scripts, for field renames, and for deletes that check who still uses the asset.
 
@@ -52,25 +52,25 @@ The features of Find Reference 2 are taken from its [vendor page](https://vietla
 
 | Job | Seen in | DotAsset | Run |
 | :-- | :-- | :-- | :-- |
-| Find missing references, scripts and prefab sources | Odin, Maintainer, RefSafe, Editor Doctor | **Yes**, as a report. Some checks need `-deep` | [AuditMissingReference](Audit.md#auditmissingreference) |
-| Remove Missing Script components | Maintainer and others | **Yes**, except on objects that come from a prefab instance, which are reported | [RemoveMissingScripts](Migrate.md#removemissingscripts) |
-| Point Missing Scripts at another script | GUID Fixer, by changing the script's GUID | **Yes**, by changing the references | [RemapScript](Migrate.md#remapscript) |
+| Find missing references, scripts and prefab sources | Odin, Maintainer, RefSafe, Editor Doctor | **Yes**, as a report. Some checks need `-deep` | [AuditMissingReference](../Package/Documentation~/Audit.md#auditmissingreference) |
+| Remove Missing Script components | Maintainer and others | **Yes**, except on objects that come from a prefab instance, which are reported | [RemoveMissingScripts](../Package/Documentation~/Migrate.md#removemissingscripts) |
+| Point Missing Scripts at another script | GUID Fixer, by changing the script's GUID | **Yes**, by changing the references | [RemapScript](../Package/Documentation~/Migrate.md#remapscript) |
 | Fix a missing reference to another kind of asset | RefSafe suggests replacements, Odin and Maintainer offer fixes | **No**, they are only reported | |
-| Find what uses an asset | Maintainer, Find Reference 2, Asset Hunter | **Yes**, as JSON, no graph | [AssetReferenceExport](Export.md#assetreferenceexport) |
-| Find unused assets | Maintainer, Asset Hunter, Find Reference 2, RefSafe, Editor Doctor | **Yes**, by following references from scenes, settings, Resources, Addressables and AssetBundles. It does not read a build report | [AuditUnusedAsset](Audit.md#auditunusedasset) |
-| Delete them and get them back | Editor Doctor (trash), RefSafe (backup) | **Yes**: the system's trash by default, plus the journal | [DeleteAsset](Migrate.md#deleteasset), [UndoRun](Migrate.md#undorun) |
-| Replace every reference to one asset with another | Find Reference 2 | **Yes**, in assets that Unity serializes, not in UXML, USS or Shader Graph files | [RemapReference](Migrate.md#remapreference) |
+| Find what uses an asset | Maintainer, Find Reference 2, Asset Hunter | **Yes**, as JSON, no graph | [AssetReferenceExport](../Package/Documentation~/Export.md#assetreferenceexport) |
+| Find unused assets | Maintainer, Asset Hunter, Find Reference 2, RefSafe, Editor Doctor | **Yes**, by following references from scenes, settings, Resources, Addressables and AssetBundles. It does not read a build report | [AuditUnusedAsset](../Package/Documentation~/Audit.md#auditunusedasset) |
+| Delete them and get them back | Editor Doctor (trash), RefSafe (backup) | **Yes**: the system's trash by default, plus the journal | [DeleteAsset](../Package/Documentation~/Migrate.md#deleteasset), [UndoRun](../Package/Documentation~/Migrate.md#undorun) |
+| Replace every reference to one asset with another | Find Reference 2 | **Yes**, in assets that Unity serializes, not in UXML, USS or Shader Graph files | [RemapReference](../Package/Documentation~/Migrate.md#remapreference) |
 | Find duplicate files | Asset Hunter, Find Reference 2, RefSafe | **No**. When you know the pair, it can merge them | `RemapReference`, then `DeleteAsset` |
-| Give assets new GUIDs | GUID Fixer, in place | **Part**: copies get new GUIDs, then you swap the references | [DuplicateAsset](Migrate.md#duplicateasset) |
-| Rename a serialized field, prefab overrides included | Reserialize | **Yes** for top-level fields | [RenameField](Migrate.md#renamefield) |
-| Repair `[SerializeReference]` data after a class was renamed | Relink | **Part**. It does not write `[MovedFrom]`, and suggests only classes with the same name | [RenameSerializeReferenceType](Migrate.md#renameserializereferencetype) |
-| Check texture import settings, with fixes | Editor Doctor, RefSafe | **Yes**, eight rules | [AuditTexture](Audit.md#audittexture) |
-| Check materials and shaders | Editor Doctor, Maintainer | **Part**: missing, broken or unsupported shaders, stale values, stray keywords | [AuditMaterial](Audit.md#auditmaterial) |
-| Check audio and model import settings | Editor Doctor | **No**. `AuditAudio` checks mixer routing, `AuditMesh` checks how scenes and prefabs use meshes | [AuditAudio](Audit.md#auditaudio), [AuditMesh](Audit.md#auditmesh) |
+| Give assets new GUIDs | GUID Fixer, in place | **Part**: copies get new GUIDs, then you swap the references | [DuplicateAsset](../Package/Documentation~/Migrate.md#duplicateasset) |
+| Rename a serialized field, prefab overrides included | Reserialize | **Yes** for top-level fields | [RenameField](../Package/Documentation~/Migrate.md#renamefield) |
+| Repair `[SerializeReference]` data after a class was renamed | Relink | **Part**. It does not write `[MovedFrom]`, and suggests only classes with the same name | [RenameSerializeReferenceType](../Package/Documentation~/Migrate.md#renameserializereferencetype) |
+| Check texture import settings, with fixes | Editor Doctor, RefSafe | **Yes**, eight rules | [AuditTexture](../Package/Documentation~/Audit.md#audittexture) |
+| Check materials and shaders | Editor Doctor, Maintainer | **Part**: missing, broken or unsupported shaders, stale values, stray keywords | [AuditMaterial](../Package/Documentation~/Audit.md#auditmaterial) |
+| Check audio and model import settings | Editor Doctor | **No**. `AuditAudio` checks mixer routing, `AuditMesh` checks how scenes and prefabs use meshes | [AuditAudio](../Package/Documentation~/Audit.md#auditaudio), [AuditMesh](../Package/Documentation~/Audit.md#auditmesh) |
 | Required fields, own rules, broken UnityEvents, invalid layers, duplicate components | Odin, Maintainer, RefSafe | **No** | |
 | Prefab override drift, code checks, naming rules | Editor Doctor, RefSafe | **No** | |
 | Empty folders, build size report | Maintainer, RefSafe, Asset Hunter | **No**. The unused audit adds up the size of unused files | |
-| Fail a build when something is found | RefSafe, Editor Doctor, Relink, Reserialize | **Yes**: exit code 3 and a JSON report. No threshold, no HTML or CSV | [Audit exit codes](Audit.md#exit-codes) |
+| Fail a build when something is found | RefSafe, Editor Doctor, Relink, Reserialize | **Yes**: exit code 3 and a JSON report. No threshold, no HTML or CSV | [Audit exit codes](../Package/Documentation~/Audit.md#exit-codes) |
 | Check in the background, or before build and play | Odin | **No** | |
 
 ## When to use something else

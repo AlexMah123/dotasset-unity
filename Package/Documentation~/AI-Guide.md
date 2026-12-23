@@ -57,7 +57,7 @@ Audit first, then fix with the spec the audit wrote: `AuditTexture` writes `<rep
 
 ## Which tool
 
-DotAsset changes assets. It does not drive the editor. When the Unity CLI, an MCP server or UniCli is also there, split the work like this (what each tool documents, and when it was checked, is in the README's [comparison](../README.md#compared-with-other-tools)):
+DotAsset changes assets. It does not drive the editor. When the Unity CLI, an MCP server or UniCli is also there, split the work like this (what each tool documents, and when it was checked, is in the README's [comparison](https://github.com/AlexMah123/dotasset-unity#compared-with-other-tools)):
 
 | Job | Use | Why |
 | --- | --- | --- |

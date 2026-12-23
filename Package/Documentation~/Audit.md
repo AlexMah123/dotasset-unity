@@ -6,7 +6,7 @@ Read-only checks that write a report JSON, and a fix spec where a fix is mechani
 
 | RunName | Checks |
 | --- | --- |
-| `AuditMissingReference` | references to deleted assets, Missing Scripts, missing sub-objects, missing prefab sources, `[SerializeReference]` data of a missing type (R1-R5) |
+| `AuditMissingReference` | references to deleted assets, Missing Scripts, missing sub-objects, missing prefab sources, `[SerializeReference]` data of a missing type, clips that lost their object (R1-R6) |
 | `AuditTexture` | texture import settings against how the texture is used (T1-T8) |
 | `AuditMaterial` | missing, broken or unsupported shaders, stale properties, stray keywords (M1-M5) |
 | `AuditMesh` | how prefabs and scenes use meshes: empty material slots, empty LOD levels, large meshes without LODs, non-convex MeshColliders on moving Rigidbodies (G1-G4) |
@@ -79,17 +79,26 @@ T4 (Read/Write) is in the fix spec too, though a script may need the pixels; rem
 | R3 | Error | `-deep`: a reference that loads as nothing. Catches deleted sub-objects inside assets that still exist, which the text pass cannot see. Repeats R1 hits |
 | R4 | Error | `-deep`: a prefab instance whose source prefab is missing |
 | R5 | Error | `[SerializeReference]` data saved under a type no compiled class has, after a class was renamed or moved. Unity reads it as null. A resave of a prefab that holds it would delete it, `ResaveAsset` refuses that |
+| R6 | Warning | `-deep`: an animation curve whose path no object that plays the clip has, after a GameObject under an Animator was renamed or moved. Unity plays the clip without it and says nothing. Fix: `RebindAnimation` |
 
 | Argument | Effect |
 | --- | --- |
 | `-scandir=<dirs>` | default `Assets` |
-| `-deep` | also load every asset and check each reference (slower) |
+| `-deep` | also load every asset and check each reference and each clip (slower) |
 
 The default pass reads the YAML of every `.prefab`, `.unity`, `.asset`, `.mat`, `.controller`, `.anim` and similar file, and checks every `{fileID, guid, type}` against the AssetDatabase. It needs Force Text serialization; without it the run warns and does the deep pass instead. Built-in resources are not reported. The deep pass skips scenes; for a scene, `SceneExport` and a grep for `"Missing": true` does the same.
 
 R5 reads the type names in the YAML: `type: {class, ns, asm}` entries, the overrides of prefab variants and instances, and generic arguments. It reports the file that stores the data, not every variant that inherits it. Outside scenes, Unity confirms each hit, for which a prefab that names such a type is opened, so a type renamed with `[MovedFrom]` is not reported. Scenes are not opened, so for them such a type is reported too. The report's `MissingTypes` groups R5 by type with the files, compiled `Candidates` of the same class name (a type moved to another namespace or assembly), and a ready `RenameSerializeReferenceType` argument line.
 
 The text alone never makes an R2 with an empty reference. A file is loaded, and a scene opened, only when its text has an empty script reference.
+
+R6 looks for the players of a clip in every prefab and scene of the project, not only the scanned ones: Animators, through controllers and override controllers, and Animation components. It reports a path only when none of them has it, because a clip shared by several objects often moves parts some of them lack. So a rename in one of two prefabs that play the clip is not seen. These clips are never reported:
+
+- Nobody plays it, or it is humanoid.
+- Something else uses the clip or its controller too: a Timeline, another asset, a script's field. It may play on an object that is not known.
+- A player has no children (the model comes at runtime), or its model's import settings optimize the hierarchy.
+
+Clips inside model files are not checked. A child that code adds at runtime below an Animator that has others can be a false report. Issues carry `Clip`, `Path` and `Players`.
 
 An R2 with an empty reference carries `Class`, the class name the file still holds, empty when it holds none. In a scene only components are checked, an object the scene stores without a GameObject is not seen.
 

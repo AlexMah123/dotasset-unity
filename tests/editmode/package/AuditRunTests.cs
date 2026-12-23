@@ -105,6 +105,106 @@ namespace DotAsset.Tests
             Assert.IsTrue(HasIssue(report, "R1", broken), report.ToString());
         }
 
+        // A clip that moves the given paths, and a controller that plays it.
+        static AnimationClip Clip(string name, params string[] paths)
+        {
+            var clip = new AnimationClip { name = name };
+            foreach (string path in paths)
+            {
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(path, typeof(Transform), "m_LocalPosition.x"), AnimationCurve.Linear(0, 0, 1, 2));
+            }
+            AssetDatabase.CreateAsset(clip, Folder + "/" + name + ".anim");
+            return clip;
+        }
+
+        static UnityEditor.Animations.AnimatorController Controller(string name, AnimationClip clip)
+        {
+            var controller = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPathWithClip(Folder + "/" + name + ".controller", clip);
+            AssetDatabase.SaveAssetIfDirty(controller);
+            return controller;
+        }
+
+        // A prefab with an Animator on its root and one child per name.
+        static string Animated(string name, RuntimeAnimatorController controller, params string[] children)
+        {
+            string path = Folder + "/" + name + ".prefab";
+            var root = new GameObject(name);
+            root.AddComponent<Animator>().runtimeAnimatorController = controller;
+            foreach (string child in children)
+            {
+                new GameObject(child).transform.SetParent(root.transform);
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            Object.DestroyImmediate(root);
+            return path;
+        }
+
+        static JToken[] Issues(JObject report, string rule)
+        {
+            return report["Issues"].Where(i => (string)i["Rule"] == rule).ToArray();
+        }
+
+        [Test]
+        public void AuditMissingReferenceFindsAClipThatLostItsObject()
+        {
+            AnimationClip swing = Clip("Swing", "Arm", "Leg");
+            Animated("Player", Controller("Player", swing), "Arm", "Leg");
+            Report("AuditMissingReference", 0, "-deep", Folder);
+            Ok("EditPrefab", Spec(@"{'Targets': [{'AssetPath': '" + Folder + @"/Player.prefab', 'Ops': [{'Op': 'Rename', 'Path': 'Player/Arm', 'NewName': 'ArmLeft'}]}]}") + " -apply");
+            JObject report = Report("AuditMissingReference", 3, "-deep", Folder);
+            JToken issue = Issues(report, "R6").Single();
+            Assert.AreEqual(Folder + "/Swing.anim", (string)issue["Asset"]);
+            Assert.AreEqual("Arm", (string)issue["Path"]);
+            StringAssert.Contains("Player in " + Folder + "/Player.prefab", (string)issue["Message"]);
+            Ok("RebindAnimation", "-from=Arm -to=ArmLeft -scandir=" + Folder + " -apply");
+            Report("AuditMissingReference", 0, "-deep", Folder);
+        }
+
+        [Test]
+        public void AuditMissingReferenceFindsAClipOfAnOverrideControllerThatLostItsObject()
+        {
+            var over = new AnimatorOverrideController(Controller("Base", Clip("Walk", "Gone")));
+            over["Walk"] = Clip("Run", "Lost");
+            AssetDatabase.CreateAsset(over, Folder + "/Over.overrideController");
+            Animated("Runner", over, "Leg");
+            // Walk is replaced, so nobody plays it.
+            JToken issue = Issues(Report("AuditMissingReference", 3, "-deep", Folder), "R6").Single();
+            Assert.AreEqual("Run", (string)issue["Clip"]);
+        }
+
+        // Cases R6 must leave alone, each with a path that is not there.
+        [Test]
+        public void AuditMissingReferenceLeavesClipsAloneItCannotJudge()
+        {
+            // Nobody plays it, directly or through a controller.
+            Clip("Loose", "Arm");
+            Controller("Unused", Clip("Idle", "Arm"));
+            // One of two players has it.
+            var shared = Controller("Shared", Clip("Both", "Arm", "Tail"));
+            Animated("WithTail", shared, "Arm", "Tail");
+            Animated("WithoutTail", shared, "Arm");
+            // The scene's instance adds the object the prefab lacks.
+            string knight = Animated("Knight", Controller("Knight", Clip("Slash", "Sword")), "Body");
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Scene', 'Path': '" + Folder + @"/Armed.unity', 'Ops': [
+                {'Op': 'AddPrefabInstance', 'Prefab': '" + knight + @"', 'Name': 'Knight'},
+                {'Op': 'AddGameObject', 'Parent': 'Knight', 'Name': 'Sword'}]}]}"));
+            // The model comes at runtime.
+            Animated("Shell", Controller("Shell", Clip("Wave", "Hand")));
+            // A humanoid clip: muscles, and a prop only some rigs carry.
+            AnimationClip human = Clip("Human", "Prop");
+            AnimationUtility.SetEditorCurve(human, EditorCurveBinding.FloatCurve("", typeof(Animator), "Spine Front-Back"), AnimationCurve.Linear(0, 0, 1, 1));
+            Assert.IsTrue(human.isHumanMotion, "not a humanoid clip");
+            Animated("Human", Controller("Human", human), "Body");
+            // A field somewhere else holds the controller too.
+            var spawned = Controller("Spawned", Clip("Jump", "Wing"));
+            Animated("Bird", spawned, "Body");
+            var holder = ScriptableObject.CreateInstance<RunTestHolder>();
+            holder.any = spawned;
+            AssetDatabase.CreateAsset(holder, Folder + "/Birds.asset");
+            JObject report = Report("AuditMissingReference", AnyIssues, "-deep", Folder);
+            Assert.IsEmpty(Issues(report, "R6"), report.ToString());
+        }
+
         [Test]
         public void AuditTextureFindsANormalMapImportedAsDefaultAndItsFixImportsIt()
         {

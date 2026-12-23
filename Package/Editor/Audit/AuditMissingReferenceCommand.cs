@@ -19,6 +19,7 @@ namespace DotAsset
     //   R4  a prefab instance whose source prefab is missing (-deep)
     //   R5  [SerializeReference] data whose type no compiled class has, read as null until RenameSerializeReferenceType
     //       repoints it. Hits outside scenes are confirmed by Unity, which also honours [MovedFrom]
+    //   R6  a curve of an animation clip whose path no object that plays the clip has (-deep), see ClipPaths
     // The text pass reads YAML (Force Text) and loads, or opens, only the files where R2 or R5 needs Unity to
     // confirm what the text says. The -deep pass loads each asset.
     // Fix spec: R2 entries grouped by GUID, for RemapScript or RemoveMissingScripts.
@@ -47,6 +48,7 @@ namespace DotAsset
             report.Rule("R3", "reference that loads as nothing: a deleted sub-object, or the R1 cases again when both passes run");
             report.Rule("R4", "prefab instance whose source prefab is missing");
             report.Rule("R5", "[SerializeReference] data whose type no compiled class has");
+            report.Rule("R6", "animation curve whose path no object that plays the clip has");
 
             Func<string, bool> yaml = p => AssetScan.HasExtension(p, AssetScan.YamlExtensions);
             List<string> files = ctx.Assets.Count > 0 ? MissingScripts.Expand(ctx.Assets, yaml, ctx.Log) : AssetScan.All(AssetScan.Roots(ctx.Args), yaml);
@@ -80,6 +82,7 @@ namespace DotAsset
                     ctx.Progress(i, files.Count, "deep: " + files[i]);
                     DeepPass(ctx, files[i], report);
                 }
+                new ClipPaths(ctx, report).Check(files);
             }
 
             if (missingTypes.Count > 0)

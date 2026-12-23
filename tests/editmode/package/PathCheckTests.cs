@@ -56,6 +56,7 @@ namespace DotAsset.Tests
                 new[] { "DuplicateAsset", "-from=" + Red + " -to=" + Climb + "/Copy.mat" },
                 new[] { "RemapReference", "-from=" + Climb + "/Red.mat -to=" + blue },
                 new[] { "EditAsset", Spec(@"{'Targets': [{'AssetPath': '" + Climb + @"/Red.mat', 'Properties': {}}]}") },
+                new[] { "EditProjectSettings", Spec(@"{'Targets': [{'AssetPath': 'ProjectSettings/../ProjectSettings/TagManager.asset', 'Properties': {}}]}") },
                 new[] { "EditMaterial", Spec(@"{'Targets': [{'AssetPath': '" + Climb + @"/Red.mat', 'RenderQueue': 2000}]}") },
                 new[] { "EditImporter", Spec(@"{'Targets': [{'AssetPath': '" + Climb + @"/Red.mat', 'Properties': {}}]}") },
                 new[] { "EditImporter", Spec(@"{'Targets': [{'AssetPaths': ['" + Climb + @"'], 'Properties': {}}]}") },

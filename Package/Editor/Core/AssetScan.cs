@@ -307,14 +307,15 @@ namespace DotAsset
             return true;
         }
 
-        // The spec's one top-level array, the targets of a spec-driven run. Null after logging why.
-        public static JArray LoadTargets(RunContext ctx, string key = "Targets")
+        // The spec's one top-level array, the targets of a spec-driven run. Null after logging why. With settings its
+        // paths are those of settings files, see SafePaths.
+        public static JArray LoadTargets(RunContext ctx, string key = "Targets", bool settings = false)
         {
             JObject spec;
-            return Load(ctx, out spec) ? Targets(ctx, spec, key) : null;
+            return Load(ctx, out spec) ? Targets(ctx, spec, key, settings) : null;
         }
 
-        public static JArray Targets(RunContext ctx, JObject spec, string key = "Targets")
+        public static JArray Targets(RunContext ctx, JObject spec, string key = "Targets", bool settings = false)
         {
             string strays = Json.UnknownKeys(spec, key);
             if (strays != null)
@@ -335,7 +336,7 @@ namespace DotAsset
                     JToken value = Json.Get(targets[i], pathKey);
                     IEnumerable<JToken> values = value as JArray ?? (IEnumerable<JToken>)new[] { value };
                     var paths = values.Where(v => v != null && v.Type == JTokenType.String).Select(v => (string)v);
-                    if (!SafePaths(ctx, key + "[" + i + "]." + pathKey, paths))
+                    if (!SafePaths(ctx, key + "[" + i + "]." + pathKey, paths, settings))
                     {
                         return null;
                     }
@@ -349,12 +350,14 @@ namespace DotAsset
 
         // Paths a run will read or write, checked while its arguments are read so the dry run refuses a "." or ".."
         // segment or a wrong-case root with exit 2 too. Without it the journal finds the path only at -apply. A writing
-        // run is refused a path under ProjectSettings/ as well. False after logging the first bad one.
-        public static bool SafePaths(RunContext ctx, string label, IEnumerable<string> paths)
+        // run is refused a path under ProjectSettings/ as well, and with settings every path that is not under it. False
+        // after logging the first bad one.
+        public static bool SafePaths(RunContext ctx, string label, IEnumerable<string> paths, bool settings = false)
         {
             foreach (string path in paths)
             {
-                string reason = DotAssetPaths.Unsafe(path) ?? (ctx.Writes ? DotAssetPaths.UnderProjectSettings(path) : null);
+                string reason = DotAssetPaths.Unsafe(path)
+                    ?? (settings ? NotUnderProjectSettings(ctx, path) : ctx.Writes ? DotAssetPaths.UnderProjectSettings(path) : null);
                 if (reason != null)
                 {
                     ctx.Log.Error(label + ": " + reason);
@@ -362,6 +365,12 @@ namespace DotAsset
                 }
             }
             return true;
+        }
+
+        static string NotUnderProjectSettings(RunContext ctx, string path)
+        {
+            return DotAssetPaths.Normalize(path).StartsWith(SettingsFile.Folder, StringComparison.Ordinal) ? null
+                : path + " does not start with " + SettingsFile.Folder + ", " + ctx.RunName + " writes only settings files. EditAsset writes assets";
         }
 
         // Spec keys a target may carry. Anything else is refused, a misspelt key must not be silently ignored.

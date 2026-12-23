@@ -1740,6 +1740,7 @@ class PackageFiles(unittest.TestCase):
         "Core/Cli.cs": (2, "the -resultFile of a command-line run"),
         "Import/CreateAssetCommand.cs": (2, "a temp spec for the AnimatorController ops, deleted after"),
         "UI/DotAssetWindow.cs": (2, "Library/DotAsset and the wrapper copy the window offers"),
+        "Core/SettingsFile.cs": (3, "one ProjectSettings/ file through a .tmp next to it, kept by RunJournal.KeepSettings"),
         "Core/RunDispatcher.cs": (2, "the run log under Library/DotAsset/Logs"),
         "Export/ExportHelper.cs": (1, "the export file"),
         "Migrate/UndoRunCommand.cs": (1, "the journal after a partial undo"),

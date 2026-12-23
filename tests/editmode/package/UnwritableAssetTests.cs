@@ -243,6 +243,7 @@ namespace DotAsset.Tests
                 { "EditImporter", p => Edit(p, "'Properties': {'m_UserData': 'x'}") },
                 { "EditMaterial", p => Edit(p, "'RenderQueue': 2450") },
                 { "EditPrefab", p => Edit(p, "'Ops': [{'Op': 'AddGameObject', 'Parent': 'Ghost', 'Name': 'Lid'}]") },
+                { "EditProjectSettings", p => Edit(p, "'Properties': {'m_Name': 'Renamed'}") },
                 { "EditScene", p => Edit(p, "'Ops': [{'Op': 'AddGameObject', 'Name': 'Lid'}]") },
                 { "DeleteAsset", p => new[] { "-force -permanent", p } },
                 { "DuplicateAsset", p => new[] { "-from=" + p + " -to=" + asset + Path.GetExtension(p) } },

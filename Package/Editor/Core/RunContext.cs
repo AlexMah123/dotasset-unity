@@ -181,7 +181,22 @@ namespace DotAsset
             return false;
         }
 
-        // The same for a caller that fails the target itself. Only the journal's copy failure is caught, a refused
+        // Keep for a settings file under ProjectSettings/, which SettingsFile.Apply writes.
+        internal bool KeepSettings(string target, string path)
+        {
+            try
+            {
+                RunJournal.KeepSettings(path);
+                return true;
+            }
+            catch (IOException e)
+            {
+                FailTarget(target, e.Message);
+                return false;
+            }
+        }
+
+        // The same as Keep for a caller that fails the target itself. Only the journal's copy failure is caught, a refused
         // write stays an exception.
         internal static bool TryKeep(string path, out string error, bool metaOnly = false)
         {

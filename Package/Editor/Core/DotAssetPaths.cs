@@ -82,8 +82,9 @@ namespace DotAsset
             return null;
         }
 
-        // Why a writing run cannot take a path, or null. Unity keeps a settings file in memory: a save writes nothing and
-        // the change reaches disk when Unity closes, after the run reported and with no journal to undo it.
+        // Why a writing run other than EditProjectSettings cannot take a path, or null. Unity keeps a settings file in
+        // memory: a save writes nothing and the change reaches disk when Unity closes, after the run reported and with no
+        // journal to undo it. SettingsFile writes one.
         public static string UnderProjectSettings(string path)
         {
             if (string.IsNullOrEmpty(path))
@@ -94,7 +95,7 @@ namespace DotAsset
             bool under = string.Equals(relative, "ProjectSettings", StringComparison.OrdinalIgnoreCase)
                 || relative.StartsWith("ProjectSettings/", StringComparison.OrdinalIgnoreCase);
             return under
-                ? path + " is under ProjectSettings/, which DotAsset cannot write yet: Unity keeps it in memory and writes it later, with no journal"
+                ? path + " is under ProjectSettings/, which only EditProjectSettings writes"
                 : null;
         }
 
@@ -207,10 +208,17 @@ namespace DotAsset
                 throw new InvalidOperationException("a dry run writes nothing, " + path + " was not written");
             }
             EnsureParent(path);
+            ReplaceFile(path, tmp => File.WriteAllText(tmp, text, new System.Text.UTF8Encoding(false)));
+        }
+
+        // The same for any content: writeTmp writes it to the temp file it is given. Checks nothing, SettingsFile calls
+        // it after RunJournal.KeepSettings.
+        internal static void ReplaceFile(string path, Action<string> writeTmp)
+        {
             string tmp = path + ".tmp";
             try
             {
-                File.WriteAllText(tmp, text, new System.Text.UTF8Encoding(false));
+                writeTmp(tmp);
                 RetryWhileHeld(() =>
                 {
                     // Asked on every try, a failed replace can leave no destination.

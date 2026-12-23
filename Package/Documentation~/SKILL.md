@@ -40,7 +40,7 @@ Write a spec file, pass `--args '-spec="C:/temp/s.json"'`. Leave AssetList empty
 ] }
 ```
 
-Edit runs (`EditPrefab`, `EditScene`, `EditAsset`, `EditMaterial`, `EditImporter`, `EditAnimatorController`, `EditAnimationClip`) take `Targets` and only plan until `-apply`:
+Edit runs (`EditPrefab`, `EditScene`, `EditAsset`, `EditProjectSettings`, `EditMaterial`, `EditImporter`, `EditAnimatorController`, `EditAnimationClip`) take `Targets` and only plan until `-apply`:
 
 ```json
 { "Targets": [ { "AssetPath": "Assets/Prefabs/Crate.prefab", "Ops": [

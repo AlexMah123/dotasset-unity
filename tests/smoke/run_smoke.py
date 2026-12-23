@@ -1857,32 +1857,52 @@ def check_journal_undo(base, tmp):
     problem = undo_interrupted(base, mat, cut, queue)
     if problem:
         return "after a restart: " + problem
+    return None
 
-    # A scene CreateAsset added to the Build Settings leaves the list again when the run is undone. Unity writes
-    # EditorBuildSettings.asset when it exits, so the file is read after the host restarts, and not with the editor open.
-    scene = ROOT + "/BuildUndo.unity"
-    path = spec("journal_scene", {"Assets": [{"Kind": "Scene", "Path": scene, "AddToBuild": True}]}, tmp)
-    r, res = call(base, ["CreateAsset", "--args", '-spec="%s"' % path])
+
+def check_project_settings(base, tmp):
+    """EditProjectSettings reaches the file, a new Unity process and the exports, and its undo gives the bytes back."""
+    player, physics = "ProjectSettings/ProjectSettings.asset", "ProjectSettings/DynamicsManager.asset"
+
+    def disk():
+        out = []
+        for name in (player, physics):
+            with open(os.path.join(project_of(base), *name.split("/")), "rb") as f:
+                out.append(f.read())
+        return out
+
+    def values():
+        props = [export_of("AssetExport", base, n)["Objects"][0]["Properties"] for n in (player, physics)]
+        ids = {e["first"]: e["second"] for e in props[0]["applicationIdentifier"]}
+        return [props[0]["productName"], ids.get("Android"), props[1]["m_Gravity"]]
+
+    wanted = ["Smoke Game", "com.example.smoke", [0, -20, 0]]
+    before, were = disk(), values()
+    path = spec("project_settings", {"Targets": [
+        {"AssetPath": player, "Properties": {"productName": wanted[0]},
+         "ArrayOps": [{"Property": "applicationIdentifier", "Append": {"first": "Android", "second": wanted[1]}}]},
+        {"AssetPath": physics, "Properties": {"m_Gravity": wanted[2]}}]}, tmp)
+    problem = expect(base, "EditProjectSettings dry run", ["EditProjectSettings", "--args", '-spec="%s"' % path], 0)
+    if problem or disk() != before:
+        return problem or "the EditProjectSettings dry run changed a settings file"
+    r, res = call(base, ["EditProjectSettings", "--args", '-spec="%s" -apply' % path])
     run_id = journal_of(res)
     if r.returncode != 0 or not run_id:
-        return "CreateAsset of a build scene exit %s, journal %s" % (r.returncode, run_id)
-    r, res = call(base, ["UndoRun", "--args", "-run=" + run_id])
-    if not any(p.get("Path") == scene and p.get("Action") == "remove from build" for p in res.get("Plan") or []):
-        return "the UndoRun dry run does not plan to remove the build scene: %s" % res.get("Plan")
-    problem = expect(base, "UndoRun of a build scene", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    if on_disk(base, scene):
-        return "after UndoRun the build scene is still on disk"
-    if editor_open(base):
-        return None
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    with open(os.path.join(project_of(base), "ProjectSettings", "EditorBuildSettings.asset"), encoding="utf-8", errors="replace") as f:
-        if ("path: " + scene) in f.read():
-            return "after UndoRun the build scene is still in EditorBuildSettings.asset"
-    return None
+        return run_failed("EditProjectSettings -apply, journal %s," % run_id, r)
+    problem = None
+    now = values()
+    if now != wanted or disk() == before:
+        problem = "after EditProjectSettings the settings are %s, expected %s" % (now, wanted)
+    if not problem:
+        written = disk()
+        problem = restart_with(base, lambda: None if disk() == written else "Unity changed a settings file when it closed")
+        now = values()
+        if not problem and now != wanted:
+            problem = "after a restart the settings are %s, expected %s" % (now, wanted)
+    undone = expect(base, "UndoRun of EditProjectSettings", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
+    if not undone and (disk() != before or values() != were):
+        undone = "UndoRun did not give the settings files their bytes and values back"
+    return problem or undone
 
 
 def plant_cut_log(base, run_id, task=None):
@@ -2483,6 +2503,7 @@ NEEDS = {
     "sprite sheet: slice again": "real import: another program grows the image, and Unity finds it by a refresh.",
     "native asset on a collider": "real import: the physics material is written by one Unity and loaded from disk by another.",
     "shader export by name": "routes: a quoted -shader value travels the batch command line and the task queue.",
+    "project settings, restart": "restart: Unity could write its old settings back when it closes, or not load the new ones.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2541,6 +2562,7 @@ def steps_of(specs):
         ("unity cli: list, run, batch", check_unity_cli, None),
         ("edit asset dry and apply", check_edit_asset, None),
         ("no change, no write", check_no_op_edit, None),
+        ("project settings, restart", check_project_settings, None),
         ("edit controller dry, apply", check_edit_controller, None),
         ("exports leave assets as is", check_exports_read_only, None),
         ("-outdir and -report", check_output_options, None),

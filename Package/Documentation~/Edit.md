@@ -9,6 +9,7 @@ Changes existing assets to match an intent. Creating is [Import](Import.md), mov
 | `EditPrefab` | GameObjects, components, properties, nested instances of prefabs | prefab |
 | `EditScene` | the same in scenes | scene |
 | `EditAsset` | serialized properties of ScriptableObjects and other asset objects | object |
+| `EditProjectSettings` | the settings files under `ProjectSettings/`: name, bundle id, physics, quality, input | file |
 | `EditMaterial` | shader properties, textures, keywords, render queue, shader, variant parent | material |
 | `EditImporter` | texture import settings (typed), any importer field (raw), then reimport | asset |
 | `EditAnimatorController` | parameters, layers, sub-state machines, states, blend trees, transitions | controller |
@@ -39,7 +40,7 @@ Failure: `<RunName> failed for <target>. Reason: <first error>`. Nothing of that
 
 A target the open editor holds unsaved changes for (a material, controller or prefab edited in the Inspector before Save Project) is refused, dry runs included: saving it would write the user's changes out along with the run's. The file stays as it was and the changes stay in the editor; save or discard them, then run again.
 
-A path under `ProjectSettings/` is refused (exit 2) by every Edit, Migrate and Import run, dry runs included: Unity keeps those files in memory and writes them later, with no journal for `UndoRun`. Exports and audits still read them.
+A path under `ProjectSettings/` is refused (exit 2) by every Edit, Migrate and Import run but [`EditProjectSettings`](#editprojectsettings), dry runs included: Unity keeps those files in memory and writes them later, with no journal for `UndoRun`. Exports and audits still read them.
 
 Targets in a package installed from the registry, git or a tarball are refused, Unity restores those packages. Embedded and local packages can be edited. Unity's bookkeeping fields (`m_GameObject`, `m_Children`, `m_Father`, `m_Component`, `m_PrefabInstance`, `m_Script` and the like) are refused as `Properties` keys, the hierarchy ops change structure.
 
@@ -189,6 +190,32 @@ An export shows `m_Mode` and `m_CallState` as names (`Void`, `RuntimeOnly`, `Edi
 | `Properties`, `ArrayOps` | as above |
 
 A snapshot of the object is taken first and restored when the target fails or the run is dry. For a script's ScriptableObject the snapshot is its serialized JSON, so restoring it never runs `Awake` or `OnEnable`.
+
+## EditProjectSettings
+
+```json
+{
+  "Targets": [
+    { "AssetPath": "ProjectSettings/ProjectSettings.asset",
+      "Properties": { "productName": "My Game", "activeInputHandler": 1 },
+      "ArrayOps": [ { "Property": "applicationIdentifier", "Append": { "first": "Android", "second": "com.example.game" } } ] },
+    { "AssetPath": "ProjectSettings/DynamicsManager.asset", "Properties": { "m_Gravity": [0, -20, 0] } }
+  ]
+}
+```
+
+The property names are those of the export: `AssetExport ProjectSettings/DynamicsManager.asset`. Each file is written at once and takes effect in the running editor, no Save Project needed. `UndoRun` puts back the file and what the editor has in memory.
+
+| Key | Meaning |
+| --- | --- |
+| `AssetPath` | an `.asset` file directly under `ProjectSettings/`, each once per spec. Any other path is refused (exit 2). A file Unity does not load as an asset (`PackageManagerSettings.asset`, a `.json`) fails with `<path> is not a settings file Unity loads as an asset` |
+| `Properties`, `ArrayOps` | as above |
+
+- A file with unsaved changes, made in the Project Settings window or through a script, fails until they are saved (File > Save Project) or discarded.
+- A map (`applicationIdentifier`, `scriptingDefineSymbols`, `buildNumber`) is a list of `{"first": key, "second": value}`. Unity sorts it by key, so the order you write does not matter. A key given twice fails. To change an entry that exists, write the whole map, or its path from the export (`applicationIdentifier[0].second`).
+- `activeInputHandler` (0 old, 1 Input System package, 2 both) takes effect when the editor restarts. The run warns about it, and so does its undo.
+- `scriptingDefineSymbols` does not compile scripts by itself. Unity uses the new symbols the next time it compiles, after a script changes or when the editor restarts, and the same goes for the undo.
+- A project saved by an older Unity version may get fields this version added, with their defaults, as when Unity itself saves the file.
 
 ## EditMaterial
 

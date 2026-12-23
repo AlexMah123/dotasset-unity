@@ -180,7 +180,7 @@ namespace DotAsset
                     {
                         break;
                     }
-                    written.Add(prop.propertyPath);
+                    written.Add(MapPath(so, prop.propertyPath) ?? prop.propertyPath);
                 }
             }
             if (wc.Errors.Count == before && arrayOps != null)
@@ -240,10 +240,46 @@ namespace DotAsset
 
         static void Remember(List<string> touched, SerializedProperty prop)
         {
-            if (prop != null && !touched.Contains(prop.propertyPath))
+            string path = prop == null ? null : MapPath(prop.serializedObject, prop.propertyPath) ?? prop.propertyPath;
+            if (path != null && !touched.Contains(path))
             {
-                touched.Add(prop.propertyPath);
+                touched.Add(path);
             }
+        }
+
+        // The map path lies in or is, null when there is none. Unity sorts a map by key when it is applied
+        // (applicationIdentifier in the player settings), so an entry's index says nothing and maps are compared whole.
+        static string MapPath(SerializedObject so, string path)
+        {
+            for (int end = path.IndexOf('.'); ; end = path.IndexOf('.', end + 1))
+            {
+                string head = end < 0 ? path : path.Substring(0, end);
+                SerializedProperty prop = so.FindProperty(head);
+                if (IsMap(prop))
+                {
+                    return head;
+                }
+                if (end < 0)
+                {
+                    return null;
+                }
+            }
+        }
+
+        static bool IsMap(SerializedProperty prop)
+        {
+            return prop != null && prop.isArray && prop.propertyType == SerializedPropertyType.Generic && prop.type == "map";
+        }
+
+        // The same entries in any order.
+        static bool SameEntries(SerializedProperty a, SerializedProperty b)
+        {
+            return a.arraySize == b.arraySize && Entries(a).SequenceEqual(Entries(b));
+        }
+
+        static IEnumerable<string> Entries(SerializedProperty map)
+        {
+            return ValueCodec.Read(map, ReadOptions.Unbounded).Select(e => e.ToString(Newtonsoft.Json.Formatting.None)).OrderBy(e => e, StringComparer.Ordinal);
         }
 
         // {"Property", "Before", "After"} when the value at path differs between two SerializedObjects of one target,
@@ -253,7 +289,7 @@ namespace DotAsset
         {
             SerializedProperty a = was.FindProperty(path);
             SerializedProperty b = now.FindProperty(path);
-            if (a == null && b == null)
+            if ((a == null && b == null) || (IsMap(a) && IsMap(b) && SameEntries(a, b)))
             {
                 return null;
             }

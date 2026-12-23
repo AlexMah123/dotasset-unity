@@ -144,7 +144,7 @@ namespace DotAsset.Tests
         // The guard for the class: whatever -apply changes, the dry run named.
         static readonly string[] Guarded =
         {
-            "EditAnimationClip", "EditAnimatorController", "EditAsset", "EditImporter", "EditMaterial", "EditPrefab", "EditScene",
+            "EditAnimationClip", "EditAnimatorController", "EditAsset", "EditImporter", "EditMaterial", "EditPrefab", "EditProjectSettings", "EditScene",
             "DeleteAsset", "DuplicateAsset", "MoveAsset", "RebindAnimation", "RemapReference", "RemapScript", "RemoveMissingScripts",
             "RenameField", "RenameSerializeReferenceType", "RenameShaderProperty", "ResaveAsset", "UndoRun",
         };
@@ -179,6 +179,8 @@ namespace DotAsset.Tests
                 case "EditImporter":
                     WritePng(Folder + "/Rock.png");
                     return Targets(Folder + "/Rock.png", "'Texture': {'TextureType': 'NormalMap'}");
+                case "EditProjectSettings":
+                    return Targets("ProjectSettings/DynamicsManager.asset", "'Properties': {'m_Gravity': [0, -20, 0]}");
                 case "EditMaterial":
                     return Targets(Red, "'EnableInstancing': true");
                 case "EditPrefab":
@@ -244,13 +246,12 @@ namespace DotAsset.Tests
             return path;
         }
 
-        // Every file of the fixture folder by asset path, a .meta on its own.
+        // Every file of the fixture folder and of ProjectSettings/ by asset path, a .meta on its own.
         static Dictionary<string, string> Snapshot()
         {
-            string root = Absolute(Folder);
-            return Directory.GetFiles(root, "*", SearchOption.AllDirectories).ToDictionary(
-                f => Folder + f.Substring(root.Length).Replace('\\', '/'),
-                f => Convert.ToBase64String(File.ReadAllBytes(f)));
+            return new[] { Folder, "ProjectSettings" }.SelectMany(top => Directory.GetFiles(Absolute(top), "*", SearchOption.AllDirectories)
+                .Select(f => new { File = f, Name = top + f.Substring(Absolute(top).Length).Replace('\\', '/') }))
+                .ToDictionary(f => f.Name, f => Convert.ToBase64String(File.ReadAllBytes(f.File)));
         }
 
         static bool Names(JObject entry, string file)
@@ -284,6 +285,12 @@ namespace DotAsset.Tests
             Dictionary<string, string> before = Snapshot();
             RunResult apply = Ok(run, args + " -apply", assets.ToArray());
             Dictionary<string, string> after = Snapshot();
+            if (run == "EditProjectSettings")
+            {
+                // The fixture folder is deleted after the test, the settings are the project's.
+                string journal = apply.Outputs.Select(o => o.Replace('\\', '/')).First(o => o.EndsWith("/journal.json"));
+                Ok("UndoRun", "-run=" + Path.GetFileName(Path.GetDirectoryName(journal)) + " -apply");
+            }
             string[] changed = before.Keys.Union(after.Keys)
                 .Where(f => !before.ContainsKey(f) || !after.ContainsKey(f) || before[f] != after[f])
                 .Select(f => f.EndsWith(".meta") ? f.Substring(0, f.Length - 5) : f)

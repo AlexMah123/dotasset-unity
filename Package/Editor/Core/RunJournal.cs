@@ -72,14 +72,16 @@ namespace DotAsset
 
         // True, with an error in the dry run's log, when a dry run is executing and path is a project file it must not
         // write. Library/, Temp/ and anything outside the project stay writable (exports, logs, the queue).
-        internal static bool RefusedInDryRun(string path, string action)
+        // ProjectSettings/ counts only with settings, for a write of our own: Unity saves its settings by itself.
+        internal static bool RefusedInDryRun(string path, string action, bool settings = false)
         {
             if (dryRun == null || string.IsNullOrEmpty(path))
             {
                 return false;
             }
             string rel = DotAssetPaths.ToProjectRelative(DotAssetPaths.Absolute(path));
-            if (!rel.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) && !rel.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase))
+            if (!rel.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) && !rel.StartsWith("Packages/", StringComparison.OrdinalIgnoreCase)
+                && !(settings && rel.StartsWith(SettingsFile.Folder, StringComparison.OrdinalIgnoreCase)))
             {
                 return false;
             }
@@ -174,6 +176,9 @@ namespace DotAsset
         // The length of journal.log after the last entry that was written whole.
         long logLength;
 
+        // Whether the Build Settings had unsaved changes before the run, which are not the run's to write.
+        readonly bool buildSettingsWereDirty = SettingsFile.IsDirty(SettingsFile.BuildSettings);
+
         // What the Keeps and project text writes of this run may wait for held files, together.
         readonly DotAssetPaths.HeldWait heldWait = new DotAssetPaths.HeldWait();
 
@@ -265,7 +270,31 @@ namespace DotAsset
             }
         }
 
-        // The folders whose files the journal keeps, and so the only ones a restore may write or delete in.
+        // Keep for a settings file, directly under ProjectSettings/. Its own call, not Keep and so not the save hook:
+        // Unity saves settings by itself, and those saves are not the run's.
+        public static void KeepSettings(string path)
+        {
+            if (!SettingsFile.Is(path))
+            {
+                throw new InvalidOperationException(path + " is not a settings file");
+            }
+            if (RefusedInDryRun(path, "write", true))
+            {
+                throw new InvalidOperationException("a dry run writes nothing, " + path + " was not written");
+            }
+            if (Current != null && !Current.kept.Contains(path))
+            {
+                Current.Commit(path, staged =>
+                {
+                    var entry = new Entry { Path = path, Existed = true, Backup = (++Current.backups).ToString() };
+                    staged.Add(entry);
+                    Current.CopyIn(DotAssetPaths.Absolute(path), entry.Backup);
+                });
+            }
+        }
+
+        // The folders whose files the journal keeps, and so the only ones a restore may write or delete in, next to the
+        // settings files KeepSettings takes, which a restore only overwrites (see NoSettingsEntry).
         static readonly string[] Roots = { "Assets/", "Packages/" };
 
         static bool UnderRoots(string path)
@@ -277,12 +306,21 @@ namespace DotAsset
         // one must not make an undo delete or overwrite a file anywhere else.
         internal static string Foreign(string path)
         {
-            if (path != null && (BuildSceneOf(path) != null
+            if (path != null && (BuildSceneOf(path) != null || SettingsFile.Is(path)
                 || (UnderRoots(path) && !Path.IsPathRooted(path) && DotAssetPaths.Unsafe(path) == null)))
             {
                 return null;
             }
-            return "not a project asset path, the journal was changed by something else";
+            return ForeignPath;
+        }
+
+        const string ForeignPath = "not a project asset path, the journal was changed by something else";
+
+        // Why an entry for a settings file is not one KeepSettings made, or null. A restore must never delete one, nor
+        // write a file Unity does not load.
+        static string NoSettingsEntry(Entry e)
+        {
+            return SettingsFile.Is(e.Path) && (!e.Existed || e.Folder || e.HadMeta || e.MetaOnly || SettingsFile.Live(e.Path) == null) ? ForeignPath : null;
         }
 
         void Add(string path, bool metaOnly)
@@ -681,6 +719,7 @@ namespace DotAsset
         // interrupted. The path of journal.json, or null.
         public string TryClose(RunLog log)
         {
+            SaveSceneList(log);
             try
             {
                 return Close();
@@ -689,6 +728,36 @@ namespace DotAsset
             {
                 log.Warn("the journal could not be closed (" + e.Message + "), the next run finishes it as interrupted");
                 return null;
+            }
+        }
+
+        // EditorBuildSettings.scenes, a moved or deleted scene and an undo change the Build Settings in memory only.
+        // Writes them once the run is over, unless they held unsaved changes before it. Not a file entry of its own: the
+        // journal has the scene list, and an undo sets that and comes through here too.
+        void SaveSceneList(RunLog log)
+        {
+            if (!SettingsFile.IsDirty(SettingsFile.BuildSettings))
+            {
+                return;
+            }
+            if (buildSettingsWereDirty)
+            {
+                if (log != null)
+                {
+                    log.Info("the Build Settings had unsaved changes before the run and are left unsaved (File > Save Project)");
+                }
+                return;
+            }
+            try
+            {
+                SettingsFile.SaveLive(SettingsFile.BuildSettings);
+            }
+            catch (Exception e)
+            {
+                if (log != null)
+                {
+                    log.Warn("the Build Settings changed in the editor but could not be saved (" + e.Message + "), Unity saves them with the project");
+                }
             }
         }
 
@@ -703,6 +772,7 @@ namespace DotAsset
                 rollbackIncomplete = true;
                 return TryClose(log);
             }
+            SaveSceneList(log);
             try
             {
                 DeleteDir(Dir);
@@ -726,6 +796,8 @@ namespace DotAsset
         // Drops the journal of a run that wrote nothing, there is nothing to undo.
         public void Discard()
         {
+            // A scene moved and moved back leaves the list as it was, but marked unsaved.
+            SaveSceneList(null);
             try
             {
                 if (Directory.Exists(Dir))
@@ -759,7 +831,7 @@ namespace DotAsset
             foreach (Entry e in list)
             {
                 // Foreign first: AlreadyBack reads the file.
-                string blocked = Foreign(e.Path) ?? Blocked(e.Path, !AlreadyBack(dir, e), e.MetaOnly);
+                string blocked = Foreign(e.Path) ?? NoSettingsEntry(e) ?? Blocked(e.Path, !AlreadyBack(dir, e), e.MetaOnly);
                 if (blocked != null)
                 {
                     problems.Add(e.Path + ": " + blocked);
@@ -800,6 +872,35 @@ namespace DotAsset
                         scenes.Add(new EditorBuildSettingsScene(buildScene, true));
                     }
                     EditorBuildSettings.scenes = scenes.ToArray();
+                    restored++;
+                    continue;
+                }
+                if (SettingsFile.Is(e.Path))
+                {
+                    // Unity does not reload a settings file, so its memory is put back here, before the scene list,
+                    // which comes last, is compared.
+                    int input = SettingsFile.InputHandler();
+                    try
+                    {
+                        if (AlreadyBack(dir, e))
+                        {
+                            SettingsFile.Reload(e.Path);
+                        }
+                        else
+                        {
+                            KeepSettings(e.Path);
+                            SettingsFile.Restore(DotAssetPaths.Combine(dir, e.Backup), e.Path);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        problems.Add(e.Path + ": " + ex.Message);
+                        break;
+                    }
+                    if (SettingsFile.InputHandler() != input)
+                    {
+                        log.Warn(SettingsFile.InputHandlerNote);
+                    }
                     restored++;
                     continue;
                 }

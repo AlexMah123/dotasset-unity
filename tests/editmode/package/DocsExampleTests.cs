@@ -139,6 +139,13 @@ namespace DotAsset.Tests
                 AssetDatabase.SaveAssetIfDirty(new GUID(guid));
             }
 
+            if (run == "EditProjectSettings")
+            {
+                // It plans until -apply, and the project gets its settings back.
+                RunResult r = Ok(run, Spec(block) + " -apply");
+                Ok("UndoRun", "-run=" + Path.GetFileName(Path.GetDirectoryName(r.Outputs.First(o => o.EndsWith("journal.json")))) + " -apply");
+                return;
+            }
             Ok(run, Spec(block));
         }
 
@@ -168,6 +175,11 @@ namespace DotAsset.Tests
                 if (path == null)
                 {
                     return null;
+                }
+                if (path.StartsWith("ProjectSettings/", StringComparison.Ordinal))
+                {
+                    runs.Add("EditProjectSettings");
+                    continue;
                 }
                 switch (Path.GetExtension(path))
                 {

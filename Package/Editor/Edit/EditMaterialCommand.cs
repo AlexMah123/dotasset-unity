@@ -87,6 +87,7 @@ namespace DotAsset
                         }
                         continue;
                     }
+                    Dictionary<string, object> asked = MaterialWriter.Written(mat, target);
                     EditorUtility.SetDirty(mat);
                     if (!ctx.Keep(path, path))
                     {
@@ -101,6 +102,7 @@ namespace DotAsset
                     snapshot.Commit();
                     written++;
                     ctx.Log.Info("wrote " + path);
+                    MaterialWriter.WarnReplaced(mat, asked, path, ctx.Log);
                 }
             }
             ctx.Log.Info((ctx.DryRun ? "checked " : "wrote ") + (ctx.DryRun ? targets.Count - ctx.FailedTargets.Count : written) + " material(s)");

@@ -39,6 +39,55 @@ namespace DotAsset
             }
         }
 
+        // What the material holds for each property the block sets. Taken before the save, Unity can replace a value
+        // as it saves: URP validates its materials and copies _BaseColor into _Color.
+        public static Dictionary<string, object> Written(Material mat, JToken block)
+        {
+            var written = new Dictionary<string, object>();
+            var properties = Json.Obj(block, "Properties");
+            if (properties != null)
+            {
+                foreach (var kv in properties)
+                {
+                    written[kv.Key] = Held(mat, kv.Key);
+                }
+            }
+            return written;
+        }
+
+        // Call after the save. The file is written by then, so a replaced value is a warning, not a failed target.
+        public static void WarnReplaced(Material mat, Dictionary<string, object> written, string path, RunLog log)
+        {
+            foreach (var kv in written)
+            {
+                object now = Held(mat, kv.Key);
+                if (!Equals(kv.Value, now))
+                {
+                    log.Warn(path + ": Unity replaced " + kv.Key + " while saving, wrote " + kv.Value + ", now " + now
+                        + ". The shader's validation sets it, under URP write the property it copies from, e.g. _BaseColor for _Color");
+                }
+            }
+        }
+
+        static object Held(Material mat, string name)
+        {
+            int index = mat.shader.FindPropertyIndex(name);
+            switch (mat.shader.GetPropertyType(index))
+            {
+                case ShaderPropertyType.Color:
+                    return mat.GetColor(name);
+                case ShaderPropertyType.Vector:
+                    return mat.GetVector(name);
+                case ShaderPropertyType.Float:
+                case ShaderPropertyType.Range:
+                    return mat.GetFloat(name);
+                case ShaderPropertyType.Texture:
+                    return mat.GetTexture(name);
+                default:
+                    return mat.GetInteger(name);
+            }
+        }
+
         static bool ApplyBlock(Material mat, JToken block, List<string> errors, RunLog log)
         {
             int before = errors.Count;

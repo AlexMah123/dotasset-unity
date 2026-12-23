@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace DotAsset.Tests
 {
@@ -218,6 +219,26 @@ namespace DotAsset.Tests
             Assert.AreEqual(1, r.ExitCode, lines);
             StringAssert.Contains("Unity changed", lines);
             Assert.AreEqual(before, Text(data), lines);
+        }
+
+        // voc-2: URP validates a material as it is saved and copies _BaseColor into _Color, the run said nothing.
+        [TestCase("EditMaterial")]
+        [TestCase("CreateAsset")]
+        public void AMaterialValueUnityReplacesOnSaveIsAWarning(string run)
+        {
+            if (GraphicsSettings.currentRenderPipeline == null || GraphicsSettings.currentRenderPipeline.GetType().Name != "UniversalRenderPipelineAsset")
+            {
+                Assert.Ignore("the project does not run URP");
+            }
+            string path = run == "CreateAsset" ? Folder + "/Green.mat" : Red;
+            string spec = run == "CreateAsset"
+                ? "{'Assets': [{'Kind': 'Material', 'Path': '" + path + "', 'Properties': {'_Color': [0, 1, 0, 1], '_Smoothness': 0.25}}]}"
+                : "{'Targets': [{'AssetPath': '" + path + "', 'Properties': {'_Color': [0, 1, 0, 1], '_Smoothness': 0.25}}]}";
+            RunResult r = Ok(run, Spec(spec) + (run == "CreateAsset" ? string.Empty : " -apply"));
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(Color.white, AssetDatabase.LoadAssetAtPath<Material>(path).GetColor("_Color"), "URP kept _Color, nothing to warn about\n" + lines);
+            Assert.IsTrue(r.Lines.Any(l => l.StartsWith("W ") && l.Contains("_Color")), lines);
+            Assert.IsFalse(r.Lines.Any(l => l.StartsWith("W ") && l.Contains("_Smoothness")), lines);
         }
 
         [Test]

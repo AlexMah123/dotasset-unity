@@ -20,6 +20,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Create folders, ScriptableObjects, materials, prefabs, variants, controllers, animation clips, scenes | `CreateAsset` | Import |
 | Add, delete, rename, move GameObjects in a prefab; add or remove components; set fields and references | `EditPrefab` | Edit |
 | The same in a scene, including a scene open in the editor | `EditScene` | Edit |
+| Copy a GameObject with everything below it, place it where it belongs | `EditPrefab` / `EditScene` op `Duplicate` with `Position` | Edit |
 | Put a prefab instance into a prefab or scene, revert or unpack an instance | `EditPrefab` / `EditScene` ops `AddPrefabInstance`, `RevertOverrides`, `UnpackPrefab` | Edit |
 | Change fields of a ScriptableObject or any asset object, insert or remove list entries | `EditAsset` | Edit |
 | Change material values, textures, keywords, shader, render queue, variant parent | `EditMaterial` | Edit |

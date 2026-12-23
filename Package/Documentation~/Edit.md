@@ -56,6 +56,7 @@ Targets in a package installed from the registry, git or a tarball are refused, 
         { "Op": "AddPrefabInstance", "Parent": "Player/Hand.R", "Prefab": "Assets/Prefabs/Gun.prefab", "Name": "Gun" },
         { "Op": "Set", "Path": "Player", "Component": "PlayerController",
           "Properties": { "speed": 7, "weapon": { "Object": "Player/Hand.R/Gun", "Component": "Gun" } } },
+        { "Op": "Duplicate", "Path": "Player/Hand.R", "Name": "Hand.L", "Position": [-0.4, 1.2, 0] },
         { "Op": "RemoveComponent", "Path": "Player", "Type": "LegacyInput" }
       ]
     }
@@ -81,8 +82,9 @@ Shared by `EditPrefab`, `EditScene` and `CreateAsset`. `Path` and `Parent` are [
 
 | Op | Keys | Does |
 | --- | --- | --- |
-| `AddGameObject` | `Parent`, `Name`, `Components`, `RectTransform`, `SiblingIndex`, `Active`, `Tag`, `Layer`, `Static` | new GameObject. `Components` lists type names or `{Type, Properties}`. Under a RectTransform parent it gets a RectTransform |
-| `AddPrefabInstance` | `Parent`, `Prefab`, `Name`, `SiblingIndex`, `Active`, `Tag`, `Layer`, `Static` | nested prefab instance, linked to its source |
+| `AddGameObject` | `Parent`, `Name`, `Components`, `RectTransform`, `SiblingIndex`, `Position`, `Rotation`, `Scale`, `Active`, `Tag`, `Layer`, `Static` | new GameObject. `Components` lists type names or `{Type, Properties}`. Under a RectTransform parent it gets a RectTransform |
+| `AddPrefabInstance` | `Parent`, `Prefab`, `Name`, `SiblingIndex`, `Position`, `Rotation`, `Scale`, `Active`, `Tag`, `Layer`, `Static` | nested prefab instance, linked to its source |
+| `Duplicate` | `Path`, `Parent`, `Name`, `SiblingIndex`, `Position`, `Rotation`, `Scale`, `Active` | copy with everything below, see [Duplicate and placement](#duplicate-and-placement) |
 | `Delete` | `Path` | removes the GameObject and its children. Refused for the prefab root and for objects inside a prefab instance |
 | `Rename` | `Path`, `NewName` | |
 | `Reparent` | `Path`, `Parent`, `SiblingIndex`, `WorldPositionStays` (default false) | `SiblingIndex` on a scene root is refused in a scene open in the editor, undo cannot restore root order |
@@ -95,6 +97,19 @@ Shared by `EditPrefab`, `EditScene` and `CreateAsset`. `Path` and `Parent` are [
 | `RemoveMissingScripts` | `Path` (default every root), `Recursive` (default true) | |
 
 `Type` and `Component` take a short type name (`Rigidbody`), a full name (`UnityEngine.Rigidbody`), a base type when only one component fits (`Collider`), or a script path (`Assets/Scripts/Gun.cs`).
+
+### Duplicate and placement
+
+`Position`, `Rotation` and `Scale` place what `AddGameObject`, `AddPrefabInstance` and `Duplicate` add. They are local, as in the Inspector: `[x, y, z]`, `Rotation` in Euler degrees. `Position` is refused on a RectTransform and under one, place it with `Set` and `m_AnchoredPosition`.
+
+`Duplicate` works like Ctrl+D: nested prefabs stay linked, overrides stay, references inside the copy point into the copy and references to the outside keep their target. Without `Parent` the copy has the original's parent (`"Parent": ""` puts it at the root of a scene), and without `SiblingIndex` it comes right after the original (the roots of a scene open in the editor keep the order Unity gives them). Without `Name` it gets Unity's numbering (`Orc (1)`), the log line names the path. A copy made inside a prefab instance is an added object there. The prefab root cannot be duplicated, and `Parent` cannot be inside the original.
+
+```json
+{ "Targets": [ { "AssetPath": "Assets/Prefabs/Crate.prefab", "Ops": [
+  { "Op": "AddGameObject", "Parent": "Crate", "Name": "Lid", "Components": ["BoxCollider"], "Position": [0, 1, 0] },
+  { "Op": "Duplicate", "Path": "Crate/Lid", "Name": "Lid2", "Position": [2, 1, 0], "Rotation": [0, 90, 0] }
+] } ] }
+```
 
 ### Properties
 

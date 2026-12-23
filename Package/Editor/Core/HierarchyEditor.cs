@@ -15,6 +15,7 @@ namespace DotAsset
     //
     //   {"Op": "AddGameObject", "Parent": "Root", "Name": "Hand", "Components": ["BoxCollider", {"Type": "Light", "Properties": {...}}]}
     //   {"Op": "AddPrefabInstance", "Parent": "Root", "Prefab": "Assets/Gun.prefab", "Name": "Gun"}
+    //   {"Op": "Duplicate", "Path": "Root/Hand", "Name": "Hand2", "Position": [1, 0, 0]}
     //   {"Op": "Delete", "Path": "Root/Old"}
     //   {"Op": "Rename", "Path": "Root/Old", "NewName": "New"}
     //   {"Op": "Reparent", "Path": "Root/Hand", "Parent": "Root/Arm", "SiblingIndex": 0, "WorldPositionStays": false}
@@ -25,6 +26,7 @@ namespace DotAsset
     //   {"Op": "RevertOverrides", "Path": "Root/Gun", "Component": "Transform"}
     //   {"Op": "UnpackPrefab", "Path": "Root/Gun", "Completely": false}
     //   {"Op": "RemoveMissingScripts", "Path": "Root", "Recursive": true}
+    // AddGameObject, AddPrefabInstance and Duplicate take "Position", "Rotation" (Euler degrees) and "Scale", local.
     public sealed class HierarchyEditor
     {
         readonly RefScope scope;
@@ -83,7 +85,7 @@ namespace DotAsset
 
         public static readonly string[] OpNames =
         {
-            "AddGameObject", "AddPrefabInstance", "Delete", "Rename", "Reparent", "SetGameObject",
+            "AddGameObject", "AddPrefabInstance", "Duplicate", "Delete", "Rename", "Reparent", "SetGameObject",
             "AddComponent", "RemoveComponent", "Set", "RevertOverrides", "UnpackPrefab", "RemoveMissingScripts",
         };
 
@@ -139,13 +141,16 @@ namespace DotAsset
             Errors.Add(label + ": " + message);
         }
 
-        static readonly string[] Placement = { "Op", "Parent", "Name", "SiblingIndex", "Active", "Tag", "Layer", "Static" };
+        static readonly string[] Placement = { "Op", "Parent", "Name", "SiblingIndex", "Position", "Rotation", "Scale", "Active", "Tag", "Layer", "Static" };
+
+        static readonly string[] TransformKeys = { "Position", "Rotation", "Scale" };
 
         // Keys each op reads. A misspelt key fails the op instead of being dropped.
         static readonly Dictionary<string, string[]> OpKeys = new Dictionary<string, string[]>
         {
             { "AddGameObject", Placement.Concat(new[] { "Components", "RectTransform" }).ToArray() },
             { "AddPrefabInstance", Placement.Concat(new[] { "Prefab" }).ToArray() },
+            { "Duplicate", new[] { "Op", "Path", "Parent", "Name", "SiblingIndex", "Position", "Rotation", "Scale", "Active" } },
             { "Delete", new[] { "Op", "Path" } },
             { "Rename", new[] { "Op", "Path", "NewName" } },
             { "Reparent", new[] { "Op", "Path", "Parent", "SiblingIndex", "WorldPositionStays" } },
@@ -366,6 +371,9 @@ namespace DotAsset
                 case "AddPrefabInstance":
                     AddPrefabInstance(op, label);
                     return;
+                case "Duplicate":
+                    Duplicate(op, label);
+                    return;
                 case "Delete":
                     Delete(op, label);
                     return;
@@ -469,7 +477,7 @@ namespace DotAsset
                 go.AddComponent<RectTransform>();
             }
             Place(go, parent, op);
-            if (!SetGameObjectFields(go, op, label))
+            if (!SetTransform(go, op, label) || !SetGameObjectFields(go, op, label))
             {
                 return;
             }
@@ -533,8 +541,135 @@ namespace DotAsset
             {
                 SetSiblingIndex(instance, Json.Int(op, "SiblingIndex", 0));
             }
-            SetGameObjectFields(instance, op, label);
+            if (!SetTransform(instance, op, label) || !SetGameObjectFields(instance, op, label))
+            {
+                return;
+            }
+            RecordOverrides(instance);
             Done("added instance of " + prefabPath + " at " + HierarchyPath.Of(instance));
+        }
+
+        void Duplicate(JToken op, string label)
+        {
+            GameObject original = Find(op, "Path", label);
+            if (original == null)
+            {
+                return;
+            }
+            if (original == prefabRoot)
+            {
+                Fail(label, "cannot duplicate the prefab root");
+                return;
+            }
+            Transform from = original.transform.parent;
+            Transform parent = from;
+            if (Json.Has(op, "Parent") && !FindParent(op, label, out parent))
+            {
+                return;
+            }
+            string originalPath = HierarchyPath.Of(original);
+            if (parent != null && (parent == original.transform || parent.IsChildOf(original.transform)))
+            {
+                Fail(label, "cannot duplicate '" + originalPath + "' into itself");
+                return;
+            }
+            GameObject copy = Copy(original);
+            if (copy == null)
+            {
+                Fail(label, "Unity could not duplicate '" + originalPath + "'");
+                return;
+            }
+            if (useUndo)
+            {
+                Undo.RegisterCreatedObjectUndo(copy, "Duplicate " + original.name);
+            }
+            string newName = Json.Str(op, "Name");
+            if (!string.IsNullOrEmpty(newName))
+            {
+                copy.name = newName;
+            }
+            Place(copy, parent, op);
+            // Right after the original. The order of an open scene's roots cannot be undone, Unity's is kept there.
+            if (!Json.Has(op, "SiblingIndex") && parent == from && (parent != null || !useUndo))
+            {
+                copy.transform.SetSiblingIndex(original.transform.GetSiblingIndex() + 1);
+            }
+            if (!SetTransform(copy, op, label) || !SetGameObjectFields(copy, op, label))
+            {
+                return;
+            }
+            RecordOverrides(copy);
+            Done("duplicated " + originalPath + " as " + HierarchyPath.Of(copy));
+        }
+
+        // Ctrl+D: nested prefabs stay linked, overrides stay and references inside follow. Instantiate keeps none of that.
+        static GameObject Copy(GameObject original)
+        {
+#if UNITY_6000_0_OR_NEWER
+            return GameObjectUtility.DuplicateGameObject(original);
+#else
+            // 2022.3 has no such method, the Editor's own duplicate works on the selection.
+            Object[] selected = Selection.objects;
+            try
+            {
+                Selection.activeGameObject = original;
+                Unsupported.DuplicateGameObjectsUsingPasteboard();
+                GameObject copy = Selection.activeGameObject;
+                return copy != original ? copy : null;
+            }
+            finally
+            {
+                Selection.objects = selected;
+            }
+#endif
+        }
+
+        bool SetTransform(GameObject go, JToken op, string label)
+        {
+            Transform t = go.transform;
+            foreach (string key in TransformKeys)
+            {
+                if (!Json.Has(op, key))
+                {
+                    continue;
+                }
+                var list = Json.Get(op, key) as JArray;
+                double x = 0, y = 0, z = 0;
+                if (list == null || list.Count != 3 || !Json.TryDouble(list[0], out x) || !Json.TryDouble(list[1], out y) || !Json.TryDouble(list[2], out z))
+                {
+                    Fail(label, key + ": takes [x, y, z]");
+                    return false;
+                }
+                var value = new Vector3((float)x, (float)y, (float)z);
+                if (key == "Rotation")
+                {
+                    t.localEulerAngles = value;
+                }
+                else if (key == "Scale")
+                {
+                    t.localScale = value;
+                }
+                else if (t is RectTransform || t.parent is RectTransform)
+                {
+                    Fail(label, "Position: a RectTransform is placed with Set and m_AnchoredPosition");
+                    return false;
+                }
+                else
+                {
+                    t.localPosition = value;
+                }
+            }
+            return true;
+        }
+
+        // Values set directly, not through SerializedProperty, have to be recorded as overrides of an instance.
+        static void RecordOverrides(GameObject go)
+        {
+            if (PrefabUtility.IsPartOfPrefabInstance(go))
+            {
+                PrefabUtility.RecordPrefabInstancePropertyModifications(go);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(go.transform);
+            }
         }
 
         void Delete(JToken op, string label)

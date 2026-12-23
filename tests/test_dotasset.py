@@ -1765,7 +1765,7 @@ class PackageFiles(unittest.TestCase):
     # front. Every other object or array key goes through Json.Obj, Json.Arr or the keyed ValueCodec.Floats.
     SHAPE_READS = {
         "Core/AssetScan.cs": 1,
-        "Core/HierarchyEditor.cs": 2,
+        "Core/HierarchyEditor.cs": 3,
         "Core/ValueCodec.cs": 5,
         "Edit/EditAnimationClipCommand.cs": 6,
         "Edit/EditAnimatorControllerCommand.cs": 3,

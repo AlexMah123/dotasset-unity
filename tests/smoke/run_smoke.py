@@ -515,6 +515,34 @@ def edit_open_scene(base, tmp, scene):
     return None
 
 
+def check_open_scene_duplicate(base, tmp):
+    # Duplicate on a scene open in the editor, where 2022.3 works through the Selection. The dry run must leave the
+    # scene clean, or the -apply that follows would be refused. The single undo step is an EditMode test.
+    if not editor_open(base):
+        return "skip: needs the editor open, the scene is opened in it"
+    scene = ROOT + "/Smoke.unity"
+    copy = spec("open_duplicate", {"Targets": [{"AssetPath": scene, "Ops": [
+        {"Op": "Duplicate", "Path": "Crate", "Name": "CrateCopy", "Position": [3, 0, 0]}]}]}, tmp)
+    problem, previous = open_scenes(base, [scene])
+    if problem:
+        return problem
+    try:
+        problem = (expect(base, "Duplicate dry run on the open scene", ["EditScene", "--args", '-spec="%s"' % copy], 0)
+                   or expect(base, "Duplicate -apply on the open scene", ["EditScene", "--args", '-spec="%s" -apply' % copy], 0))
+        if not problem and not node(export_of("SceneExport", base, scene), "CrateCopy"):
+            problem = "the open scene has no saved CrateCopy"
+    except Exception as e:
+        problem = "%s: %s" % (type(e).__name__, e)
+    if previous:
+        restore, _ = open_scenes(base, previous)
+        if restore:
+            open_scenes(base, previous, force=True)
+            problem = (problem + "\n" if problem else "") + "the run left the open scene dirty, restoring your scenes needed --force:\n" + restore
+    elif not problem:
+        problem = "the editor had no saved scene open, %s stays open until cleanup deletes it" % scene
+    return problem
+
+
 def check_settle(base, tmp):
     # After a run saves an open scene the queue waits for Unity to settle before it reports. Someone editing the
     # scene in that window keeps their edit unsaved, and a script reload in it still reports the run's result.
@@ -2377,6 +2405,7 @@ def run(args, tmp):
 NEEDS = {
     # "step name": "reason: one sentence",
     "unity cli: list, run, batch": "outside process: the Unity CLI calls the adapter in the editor or the warm host.",
+    "duplicate in the open scene": "editor open: 2022.3 duplicates through the editor's Selection, on a loaded scene.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2429,6 +2458,7 @@ def steps_of(specs):
         ("edit scene dry and apply", check_edit_scene, None),
         ("edit the open scene", check_open_scene_edit, None),
         ("missing script, open scene", check_open_scene_missing_script, None),
+        ("duplicate in the open scene", check_open_scene_duplicate, None),
         ("settle: edit, reload", check_settle, None),
         ("edit material dry and apply", check_edit_material, None),
         ("unity cli: list, run, batch", check_unity_cli, None),

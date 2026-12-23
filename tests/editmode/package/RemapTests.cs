@@ -195,5 +195,40 @@ namespace DotAsset.Tests
             StringAssert.DoesNotContain("import settings", lines);
             Assert.AreEqual(Red, AssetDatabase.GetAssetPath(AssetDatabase.LoadAssetAtPath<Material>(variant).parent));
         }
+
+        static void OnlyTheGuidChanges(string path)
+        {
+            string args = RedToBlue();
+            AssetDatabase.ForceReserializeAssets(new[] { path });
+            string before = Text(path);
+            StringAssert.DoesNotContain("genericBindings: []", before);
+            Ok("RemapReference", args + " -apply");
+            Assert.AreEqual(before.Replace(AssetDatabase.AssetPathToGUID(Red), AssetDatabase.AssetPathToGUID(Blue)), Text(path));
+        }
+
+        [Test]
+        public void AClipKeepsItsBindingTable()
+        {
+            OnlyTheGuidChanges(NewClip());
+        }
+
+        // The material sits in an event, no object curve changes.
+        [Test]
+        public void AClipWithOnlyAnEventToRepointKeepsItsBindingTable()
+        {
+            const string path = Folder + "/Event.anim";
+            var clip = new AnimationClip();
+            foreach (string axis in new[] { "x", "y", "z" })
+            {
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Body", typeof(Transform), "localEulerAnglesRaw." + axis),
+                    AnimationCurve.EaseInOut(0, 0, 1, 90));
+            }
+            AnimationUtility.SetAnimationEvents(clip, new[]
+            {
+                new AnimationEvent { time = 0.5f, functionName = "Paint", objectReferenceParameter = AssetDatabase.LoadAssetAtPath<Material>(Red) },
+            });
+            AssetDatabase.CreateAsset(clip, path);
+            OnlyTheGuidChanges(path);
+        }
     }
 }

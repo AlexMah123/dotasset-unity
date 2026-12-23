@@ -615,9 +615,31 @@ namespace DotAsset
                 foreach (SerializedObject so in pending)
                 {
                     PropertyIO.Commit(so, useUndo);
+                    var clip = so.targetObject as AnimationClip;
+                    if (clip != null)
+                    {
+                        RestoreBindings(clip);
+                    }
                 }
             }
             return true;
+        }
+
+        // A write through SerializedObject empties the clip's binding table (genericBindings, pptrCurveMapping), a write
+        // through AnimationUtility fills it. Setting one curve to what it is changes nothing else.
+        static void RestoreBindings(AnimationClip clip)
+        {
+            EditorCurveBinding[] bindings = AnimationUtility.GetObjectReferenceCurveBindings(clip);
+            if (bindings.Length > 0)
+            {
+                AnimationUtility.SetObjectReferenceCurve(clip, bindings[0], AnimationUtility.GetObjectReferenceCurve(clip, bindings[0]));
+                return;
+            }
+            bindings = AnimationUtility.GetCurveBindings(clip);
+            if (bindings.Length > 0)
+            {
+                AnimationUtility.SetEditorCurve(clip, bindings[0], AnimationUtility.GetEditorCurve(clip, bindings[0]));
+            }
         }
     }
 }

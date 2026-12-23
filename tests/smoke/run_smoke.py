@@ -617,10 +617,10 @@ def check_edit_material(base, tmp):
     return None
 
 
-def unity_cli(base, *argv):
+def unity_cli(base, *argv, tail=("--result-only",)):
     """Runs `unity command` against the project's open editor or warm host. The process and the parsed result
     (None when the output is not JSON)."""
-    r = subprocess.run([shutil.which("unity"), "command", "--project-path", project_of(base)] + list(argv) + ["--result-only"],
+    r = subprocess.run([shutil.which("unity"), "command", "--project-path", project_of(base)] + list(argv) + list(tail),
                        capture_output=True, text=True)
     try:
         return r, json.loads(r.stdout)
@@ -664,9 +664,10 @@ def check_unity_cli(base, tmp):
         return "a failed EditPrefab through the CLI: exit %s, expected 6 with \"exit 1, EditPrefab\" in the message\n%s" % (
             r.returncode, (r.stdout + r.stderr)[-2000:])
     ops = [{"command": "dotasset run", "params": {"name": "EditMaterial", "args": '-spec="%s"' % path, "confirm": True}}]
-    r, res = unity_cli(base, "job", "batch", "--operations", json.dumps(ops))
-    results = (res or {}).get("results") or [{}]
-    if (res or {}).get("applied") != 0 or "not_batchable" not in (results[0].get("error") or ""):
+    # Pipeline 0.9 exits 0 with the results in an envelope, 1.2 exits 6 and prints them bare. With --result-only 1.2
+    # drops them and only says "Unknown error".
+    r, _ = unity_cli(base, "job", "batch", "--operations", json.dumps(ops), tail=("--format", "json"))
+    if not re.search(r'"applied":\s*0\b', r.stdout) or "not_batchable" not in r.stdout:
         return "job batch did not refuse dotasset run\n" + (r.stdout + r.stderr)[-2000:]
     if fingerprint(base) != before:
         return "the failed run or the refused batch changed files under " + ROOT

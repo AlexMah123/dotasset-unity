@@ -201,6 +201,50 @@ namespace DotAsset.Tests
         }
 
         [Test]
+        public void TakesTheSerializedNameOfAnAutoProperty()
+        {
+            ThingAndItsVariant();
+            // How this Unity spells them, unquoted.
+            Rewrite(Thing, "  " + Key + ": 33", "  max: 33");
+            Rewrite(Fast, "propertyPath: " + Key, "propertyPath: max");
+            RunResult r = Ok("RenameField", Args("max", Key) + " -apply");
+            StringAssert.Contains("renamed 2 key(s) in 2 file(s), max to " + Key, string.Join("\n", r.Lines.ToArray()));
+            StringAssert.Contains("  " + Key + ": 33", Text(Thing));
+            StringAssert.Contains("propertyPath: " + Key, Text(Fast));
+            Assert.AreEqual(33f, Load(Thing).Max);
+            Assert.AreEqual(44f, Load(Fast).Max);
+        }
+
+        [Test]
+        public void RenamesFromAnAutoProperty()
+        {
+            ThingAndItsVariant();
+            Rewrite(Thing, "  pace: 1", "  <Pace>k__BackingField: 9");
+            Ok("RenameField", Args("<Pace>k__BackingField", "pace") + " -apply");
+            Assert.AreEqual(9f, Load(Fast).pace);
+        }
+
+        [TestCase("max", "Max", "-to")]
+        [TestCase("Max", "pace", "-from")]
+        public void APlainNameOfAnAutoPropertyNamesTheFormToUse(string from, string to, string argument)
+        {
+            RunResult r = Run("RenameField", Args(from, to));
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(2, r.ExitCode, lines);
+            StringAssert.Contains(argument + "=" + Key, lines);
+        }
+
+        // The field Max became the auto-property Max: the old name is the plain one.
+        [Test]
+        public void AFieldThatBecameAnAutoPropertyOfTheSameName()
+        {
+            ThingAndItsVariant();
+            Rewrite(Thing, "  " + Key + ": 33", "  Max: 33");
+            Ok("RenameField", Args("Max", Key) + " -apply");
+            Assert.AreEqual(33f, Load(Thing).Max);
+        }
+
+        [Test]
         public void RenamesTheOverridesOfArrayElements()
         {
             ThingAndItsVariant();

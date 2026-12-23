@@ -147,7 +147,7 @@ python dotasset.py RenameField --args '-script=Assets/Scripts/Enemy.cs -from=hp 
 | --- | --- |
 | `-script` | the script whose field was renamed, by path or GUID |
 | `-from` | the old serialized name |
-| `-to` | the new name |
+| `-to` | the new name. For both, an auto-property (`[field: SerializeField] public float Max { get; private set; }`) goes by the name Unity saves, `<Max>k__BackingField` |
 | `-scandir=<dirs>` | default `Assets` |
 
 Rename the field in C# first, then run this before Unity saves the assets: Unity drops keys the class no longer has on the next save. It is refused while the class still has a field named `-from`, and warns when it has none named `-to`.

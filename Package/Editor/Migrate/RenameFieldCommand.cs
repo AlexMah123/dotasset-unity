@@ -12,6 +12,7 @@ namespace DotAsset
     // Renames a serialized field in the YAML of every component and ScriptableObject that uses one script, or a script
     // that inherits the field, and in the prefab overrides that target them, through variants and nested prefabs. Run it after renaming the field in
     // C#, in place of [FormerlySerializedAs], or to bake one in before removing it. Top-level fields only, needs Force Text.
+    // An auto-property goes by its serialized name, <Max>k__BackingField.
     // Usage: dotasset.py RenameField --args '-script=Assets/Scripts/Enemy.cs -from=hp -to=health -apply'
     // Documentation~/Migrate.md
     public sealed class RenameFieldCommand : DotAssetCommand
@@ -19,7 +20,8 @@ namespace DotAsset
         static readonly Regex Header = new Regex(@"^--- !u!(\d+) &(-?\d+)( stripped)?\r?$", RegexOptions.Multiline | RegexOptions.Compiled);
         static readonly Regex SourceObject = new Regex(@"m_CorrespondingSourceObject: \{fileID: (-?\d+), guid: ([0-9a-f]{32})", RegexOptions.Compiled);
         static readonly Regex SourcePrefab = new Regex(@"m_SourcePrefab: \{fileID: \d+, guid: ([0-9a-f]{32})", RegexOptions.Compiled);
-        static readonly Regex Identifier = new Regex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled);
+        // A field's name, or the one the compiler gives the field of [field: SerializeField] public float Max { get; set; }.
+        static readonly Regex SerializedName = new Regex("^(?:[A-Za-z_][A-Za-z0-9_]*|<[A-Za-z_][A-Za-z0-9_]*>k__BackingField)$", RegexOptions.Compiled);
 
         public override string Summary
         {
@@ -77,6 +79,13 @@ namespace DotAsset
             return null;
         }
 
+        // The serialized name of the auto-property called name, or null when the class has a field of that name or no such property.
+        static string AutoProperty(Type type, string name)
+        {
+            string backing = "<" + name + ">k__BackingField";
+            return FieldOf(type, name) == null && FieldOf(type, backing) != null ? backing : null;
+        }
+
         public override ExitCode Execute(RunContext ctx)
         {
             if (!AssetScan.IsForceText())
@@ -92,9 +101,9 @@ namespace DotAsset
                 ctx.Log.Error("RenameField needs -script=<script path or GUID>, -from=<old field name> and -to=<new field name>");
                 return ExitCode.Refused;
             }
-            if (!Identifier.IsMatch(from) || !Identifier.IsMatch(to) || from == to)
+            if (!SerializedName.IsMatch(from) || !SerializedName.IsMatch(to) || from == to)
             {
-                ctx.Log.Error("-from and -to must be two different field names, nested paths are not supported");
+                ctx.Log.Error("-from and -to must be two different field names, nested paths are not supported. An auto-property's is <Name>k__BackingField");
                 return ExitCode.Refused;
             }
             string scriptGuid = Regex.IsMatch(scriptArg, "^[0-9a-fA-F]{32}$") ? scriptArg.ToLowerInvariant() : AssetDatabase.AssetPathToGUID(scriptArg);
@@ -109,6 +118,19 @@ namespace DotAsset
             var scriptGuids = new List<string> { scriptGuid };
             if (type != null)
             {
+                string toKey = AutoProperty(type, to);
+                if (toKey != null)
+                {
+                    ctx.Log.Error(to + " is an auto-property of " + type.Name + ", Unity saves it as " + toKey + ". Pass -to=" + toKey);
+                    return ExitCode.Refused;
+                }
+                // A field that became the auto-property of the same name was saved under the plain name.
+                string fromKey = AutoProperty(type, from);
+                if (fromKey != null && fromKey != to && FieldOf(type, fromKey).IsDefined(typeof(SerializeField), false))
+                {
+                    ctx.Log.Error(from + " is an auto-property of " + type.Name + ", Unity saves it as " + fromKey + ". Rename it in C# first, then pass -from=" + fromKey);
+                    return ExitCode.Refused;
+                }
                 FieldInfo renamed = FieldOf(type, to);
                 if (renamed == null)
                 {

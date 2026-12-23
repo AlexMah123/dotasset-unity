@@ -6,9 +6,10 @@ using UnityEditor;
 
 namespace DotAsset
 {
-    // Deletes assets only when nothing under -scandir still references them and the project does not name them in its
-    // settings, Build Settings, Build Profiles, Addressables or AssetBundles (-force overrides). Assets in a Resources
-    // or StreamingAssets folder get a warning: code may load them by name, which no reference shows.
+    // Deletes assets only when nothing under -scandir still references them (an .asmdef by its name too) and the project
+    // does not name them in its settings, Build Settings, Build Profiles, Addressables or AssetBundles (-force
+    // overrides). Assets in a Resources or StreamingAssets folder get a warning: code may load them by name, which no
+    // reference shows.
     // Goes to the OS trash by default, -permanent deletes outright. -spec takes {"Assets": [...]}, the fix spec of
     // AuditUnusedAsset, in place of or beside AssetList.
     // Usage: dotasset.py DeleteAsset Assets/Old/Unused.mat[,Assets/Old/Folder] --args "-apply"
@@ -90,40 +91,22 @@ namespace DotAsset
             // "Assets/Old,Assets/Old/A.mat": the folder takes A.mat with it, a second delete would fail after the first.
             targets = targets.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             targets = targets.Where(t => !targets.Any(o => o != t && t.StartsWith(o + "/", StringComparison.OrdinalIgnoreCase))).ToList();
-            // Without -scandir the users check also reads embedded and local packages: a material there can use a
-            // texture under Assets/, and deleting the texture would break it.
-            var roots = ctx.Args.GetList("scandir").Count == 0
-                ? new[] { "Assets" }.Concat(AssetScan.WritablePackages()).ToList()
-                : AssetScan.Roots(ctx.Args);
-            // A file nothing can read may use any of the targets, no index shows it.
-            List<string> unreadable = AssetScan.Unreadable(roots);
-            if (unreadable.Count > 0)
+            // Without -scandir the users check also reads embedded and local packages.
+            List<string> roots = ctx.Args.GetList("scandir").Count == 0 ? AssetUsers.Roots() : AssetScan.Roots(ctx.Args);
+            string unknown = AssetUsers.Unknown(roots);
+            if (unknown != null)
             {
-                string reason = unreadable[0] + (unreadable.Count > 1 ? " and " + (unreadable.Count - 1) + " more file(s)" : string.Empty)
-                    + " cannot be read, another program holds it, so what it uses is unknown";
                 if (!ctx.Args.Has("force"))
                 {
                     foreach (string path in targets)
                     {
-                        ctx.FailTarget(path, reason + ". Close that program or add -force");
+                        ctx.FailTarget(path, unknown + ". Close that program or add -force");
                     }
                     return ExitCode.Failed;
                 }
-                ctx.Log.Warn(reason);
+                ctx.Log.Warn(unknown);
             }
-            ctx.Log.Info("indexing references under " + string.Join(", ", roots.ToArray()));
-            var index = AssetScan.Referencers(roots, ctx);
-            // The project's own references count wherever -scandir points: their referencer is a setting, not an asset.
-            foreach (var named in ProjectRoots.Named())
-            {
-                List<string> list;
-                if (!index.TryGetValue(named.Key, out list))
-                {
-                    list = new List<string>();
-                    index.Add(named.Key, list);
-                }
-                list.Add(named.Value);
-            }
+            Dictionary<string, List<string>> index = AssetUsers.Index(roots, ctx);
             bool force = ctx.Args.Has("force");
             // Unsaved work open in the editor uses what the files on disk do not show yet. A target it uses stays,
             // -force or not, the same as unsaved work in the target itself.

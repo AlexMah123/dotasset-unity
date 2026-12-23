@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -11,6 +12,7 @@ namespace DotAsset.Tests
     // change, read back from what Unity loads. MoveAsset and UndoRun have theirs in the journal tests.
     public sealed class MigrateRunTests : RunFixture
     {
+        const string Assembly = "Packages/com.alexmah.dotasset.tests/Runtime/DotAsset.Tests.Runtime.asmdef";
         const string GhostGuid = "d07a55e7d07a55e7d07a55e7d07a55e7";
 
         static Material NewMaterial(string path)
@@ -97,6 +99,32 @@ namespace DotAsset.Tests
             {
                 AssetDatabase.DeleteAsset(holder);
             }
+        }
+
+        // slice-trial 22. Dry runs only, the tests' own assemblies must stay. DotAsset.Tests names DotAsset.Tests.Runtime.
+        [TestCase(Assembly)]
+        [TestCase("Packages/com.alexmah.dotasset.tests/Runtime")]
+        public void DeleteAssetSeesAnAssemblyThatNamesTheTarget(string target)
+        {
+            RunResult r = Run("DeleteAsset", string.Empty, target);
+            Assert.AreEqual(1, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
+            StringAssert.Contains(Assembly + " is referenced by Packages/com.alexmah.dotasset.tests/DotAsset.Tests.asmdef", string.Join("\n", r.Lines.ToArray()));
+            Assert.AreEqual(0, r.Plan.Count);
+        }
+
+        [Test]
+        public void AnAssemblyIsNamedByGuidOrByAReferenceFileToo()
+        {
+            var index = new Dictionary<string, List<string>>();
+            AssetUsers.AddAssemblies(index, new Dictionary<string, string>
+            {
+                { "Assets/Guid.asmdef", "{\"name\": \"Guid\", \"references\": [\"GUID:" + AssetDatabase.AssetPathToGUID(Assembly) + "\"]}" },
+                { "Assets/Ref.asmref", "{\"reference\": \"DotAsset.Tests.Runtime\"}" },
+                { "Assets/Other.asmdef", "{\"name\": \"Other\", \"references\": [\"DotAsset.Tests\", \"Gone\"]}" },
+                { "Assets/Broken.asmdef", "{" },
+            }, new Dictionary<string, string> { { Assembly, "{\"name\": \"DotAsset.Tests.Runtime\"}" } });
+            CollectionAssert.AreEquivalent(new[] { "Assets/Guid.asmdef", "Assets/Ref.asmref" }, index[Assembly]);
+            Assert.AreEqual(1, index.Count);
         }
 
         // R5-5: a misspelt key is refused like in every other spec run, not read as "nothing to delete"

@@ -77,7 +77,7 @@ python dotasset.py DeleteAsset "Assets/Old/Unused.mat,Assets/Old/Props" --args "
 
 `Assets`, `Packages` and a package root (`Packages/<name>`, which for a `file:` package is a source folder outside the project) are refused, in the dry run too and with `-force`: `Assets is the whole project, delete the folders inside it` (or `is a whole package`), exit 1.
 
-A folder counts as referenced when something outside it uses something inside it. Assets deleted in the same run do not count as referencers of each other. The dry run lists every referencer. While another program holds a file under `-scandir` so that it cannot be read, nobody knows what that file uses, so every target is refused, `-force` overrides.
+A folder counts as referenced when something outside it uses something inside it. Assets deleted in the same run do not count as referencers of each other. The dry run lists every referencer. An `.asmdef` counts as referenced by every other `.asmdef` and `.asmref` that names it, by name or as `GUID:<guid>`. While another program holds a file under `-scandir` so that it cannot be read, nobody knows what that file uses, so every target is refused, `-force` overrides.
 
 Wherever `-scandir` points, an asset the project names outside any asset is refused too: what project settings reference (the render pipeline and its global settings, preloaded assets, config objects such as Input System settings), enabled Build Settings scenes, Build Profiles and the scenes they list (Unity 6), Addressables entries and AssetBundle-tagged assets. The warning names the setting. An asset in a `Resources` or `StreamingAssets` folder is deleted with a warning: code may load it by name, which no reference shows.
 

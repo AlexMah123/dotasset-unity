@@ -1744,6 +1744,7 @@ class PackageFiles(unittest.TestCase):
         "Core/RunJournal.cs": (25, "the journal: backups, restores, its own records and sizes"),
         "Core/TaskQueue.cs": (14, "queue tasks, results and the heartbeat under Library/DotAsset"),
         "Core/AssetScan.cs": (1, "no write, it opens each file to see whether it can be read"),
+        "Core/AssetUsers.cs": (1, "no write, it asks where a local package's file is on disk"),
         "Core/TextLinks.cs": (1, "no write, it asks where a local package's file is on disk"),
         "Core/DotAssetPaths.cs": (6, "ReplaceText (temp file then replace) and pruning old exports and reports"),
         "Audit/AuditReport.cs": (3, "the report and its own fix spec, -report checked by PathRefusal"),

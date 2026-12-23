@@ -64,8 +64,8 @@ cd MyGame
 Two files belong in the project folder: `.gitignore` and `CLAUDE.md`, the rules for agents that work on the game. If you have this page as a file, copy them from the folder `GameTemplate` next to it: `gitignore.txt` becomes `.gitignore`, `CLAUDE.md` keeps its name. Otherwise download them:
 
 ```bash
-curl.exe -fsSL -o .gitignore https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.0/Package/Documentation~/GameTemplate/gitignore.txt
-curl.exe -fsSL -o CLAUDE.md https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.0/Package/Documentation~/GameTemplate/CLAUDE.md
+curl.exe -fsSL -o .gitignore https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.1/Package/Documentation~/GameTemplate/gitignore.txt
+curl.exe -fsSL -o CLAUDE.md https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.1/Package/Documentation~/GameTemplate/CLAUDE.md
 ```
 
 They print nothing when they work. Check that both files exist, then:
@@ -85,19 +85,19 @@ git commit -m "New Unity project"
 Open `Packages/manifest.json` as text and add these two lines at the top of `dependencies`, right after `"dependencies": {`:
 
 ```
-"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.15.0",
+"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.15.1",
 "com.unity.test-framework": "1.9.0",
 ```
 
-`#v0.15.0` pins DotAsset to that release. `1.9.0` is the test framework that comes with Unity 6000.7.1f1. `com.unity.pipeline` must be in the list already. If it is not, add `"com.unity.pipeline": "1.2.0",` the same way.
+`#v0.15.1` pins DotAsset to that release. `1.9.0` is the test framework that comes with Unity 6000.7.1f1. `com.unity.pipeline` must be in the list already. If it is not, add `"com.unity.pipeline": "1.2.0",` the same way.
 
 ## 5. Get the wrapper and the skill (1 s)
 
 `dotasset.py` is the command you call. `SKILL.md` tells an agent how.
 
 ```bash
-curl.exe -fsSL -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.0/Package/Scripts~/dotasset.py
-curl.exe -fsSL --create-dirs -o .claude/skills/dotasset/SKILL.md https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.0/Package/Documentation~/SKILL.md
+curl.exe -fsSL -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.1/Package/Scripts~/dotasset.py
+curl.exe -fsSL --create-dirs -o .claude/skills/dotasset/SKILL.md https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.15.1/Package/Documentation~/SKILL.md
 ```
 
 Both print nothing when they work. Read `.claude/skills/dotasset/SKILL.md` now: a session that is already running does not load a new skill by itself. Both files belong in Git.

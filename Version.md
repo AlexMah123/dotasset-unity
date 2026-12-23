@@ -6,6 +6,14 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.15.1
+
+On Windows, opening the editor no longer takes the focus from the window you work in.
+
+- Fixed: `--launch` gives the focus back within some hundredths of a second when Unity takes it. Before, the "Opening project..." window held it for 3 to 6 seconds, although the manual said the editor never takes it. The launch now returns about 2 seconds later, once the editor stayed minimized and quiet. `--visible` still shows the editor and leaves it the focus
+- Fixed: a console program that is started behind `--launch` or `--serve` opens no terminal window on your desktop. The editor and the host now start with a hidden console instead of none
+- Tests: 172 unit tests, 706 EditMode tests
+
 ### 0.15.0 (breaking)
 
 What a small game built with DotAsset, then renamed, moved and cleaned up, showed: runs that lost data without a word, and audits that missed what was broken. Each fix came with a test that failed on the code before it. Several runs now refuse what they used to accept, and one key of an export changed its type.

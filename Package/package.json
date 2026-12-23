@@ -1,6 +1,6 @@
 {
   "name": "com.alexmah.dotasset",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "displayName": "DotAsset for Unity",
   "description": "Headless asset operations for scripts and AI agents: export prefabs, scenes, ScriptableObjects, materials, Animator Controllers, animation clips, timelines and importer settings to JSON, create assets from a JSON spec, edit them and the project settings in place with all-or-nothing writes, migrate references after a move or script change, and audit missing references, textures, materials, meshes, audio and unused assets. Runs inside the open editor through a file queue, or headless through -batchmode, with the same output either way.",
   "unity": "2022.3",

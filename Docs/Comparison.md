@@ -1,6 +1,6 @@
 # DotAsset compared with other tools
 
-Checked 2026-12-23 against DotAsset 0.15.0, by reading documentation, vendor pages and source code. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
+Checked 2026-12-23 against DotAsset 0.15.1, by reading documentation, vendor pages and source code. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
 
 ## What DotAsset adds
 
@@ -76,7 +76,7 @@ The features of Find Reference 2 are taken from its [vendor page](https://vietla
 ## When to use something else
 
 - Compiling, tests, builds, play mode, packages: the Unity CLI, an MCP server, unity-cli-loop or UniCli. DotAsset does none of these and works beside them.
-- Input Actions and Timeline tracks: the editor. DotAsset 0.15.0 cannot edit them.
+- Input Actions and Timeline tracks: the editor. DotAsset 0.15.1 cannot edit them.
 - Exploring references by eye: Maintainer 2, Find Reference 2, Asset Hunter PRO or Asset Usage Detector.
 - Validation rules that run while a team works: Odin Validator.
 - Renaming a C# method that buttons call: Rider.

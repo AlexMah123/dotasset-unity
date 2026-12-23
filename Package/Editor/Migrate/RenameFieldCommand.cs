@@ -64,7 +64,7 @@ namespace DotAsset
             return docs;
         }
 
-        static FieldInfo FieldOf(Type type, string name)
+        internal static FieldInfo FieldOf(Type type, string name)
         {
             for (Type t = type; t != null && t != typeof(MonoBehaviour) && t != typeof(ScriptableObject); t = t.BaseType)
             {

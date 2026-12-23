@@ -24,7 +24,7 @@ Asset-level moves and project-wide reference changes, the repairs after a rename
 | What changed | Run |
 | --- | --- |
 | An asset or folder needs a new path | `MoveAsset`. References are by GUID and survive; `Resources.Load` strings and hard-coded paths do not, the run lists the scripts that mention them |
-| A C# field was renamed | `RenameField -script=Assets/Scripts/X.cs -from=oldName -to=newName -apply` after the C# rename, before Unity saves the assets. Or `[FormerlySerializedAs("oldName")]`, `ResaveAsset -dependson=Assets/Scripts/X.cs -apply`, then remove the attribute. Clips that animate the field: `RebindAnimation -property=oldName -toproperty=newName -type=X -apply` |
+| A C# field was renamed | `RenameField -script=Assets/Scripts/X.cs -from=oldName -to=newName -apply` after the C# rename, before Unity saves the assets. It is the one way that carries prefab overrides over. `[FormerlySerializedAs("oldName")]` is for assets outside the project, see [ResaveAsset](#resaveasset). Clips that animate the field: `RebindAnimation -property=oldName -toproperty=newName -type=X -apply` |
 | A `.meta` was lost or regenerated, components show Missing Script | `AuditMissingReference` lists the old GUIDs, `RemapScript -from=<old guid> -to=Assets/Scripts/X.cs -apply` |
 | A class behind a `[SerializeReference]` field was renamed or moved | `AuditMissingReference` R5 lists the old type names, `RenameSerializeReferenceType -from="<assembly> <old type>" -to=<new type> -apply` |
 | A class moved to another file or assembly | `RemapScript -from=Assets/Old/X.cs -to=Assets/New/X.cs -apply` (by path while the old file still exists, by GUID after) |
@@ -100,6 +100,8 @@ python dotasset.py ResaveAsset "Assets/Prefabs" --args "-type=GameObject -apply"
 | `-metaonly` | rewrite only the `.meta` files |
 
 Uses `AssetDatabase.ForceReserializeAssets`. Scripts and folders are skipped.
+
+After a field rename use `RenameField`, not `[FormerlySerializedAs]` and a resave. The resave writes the new name only where the component itself is saved. An override in a prefab variant, on a nested instance or in a scene keeps the old name, and once the attribute is gone Unity ignores it and the value falls back to the prefab's, without an error. With `-dependson=<script>` the run warns, in the dry run too, for each prefab and scene under `-scandir` that overrides a field the script's class no longer has, and `RenameField` carries those overrides over. The exit code stays 0. Only top-level fields are looked at, and only components of that script, not of its subclasses. The attribute is for assets you cannot rewrite, those outside the project: keep it in the class as long as they exist.
 
 A prefab with a Missing Script fails its target, in the dry run too: Unity does not save it, also when the script is inherited from a base or nested prefab, which the reason then names. Run `RemapScript` or `RemoveMissingScripts` first. Scenes with one are saved, and `-metaonly` does not write the prefab, so neither fails. Any other asset fails when Unity logs an error that names it and writes nothing.
 

@@ -40,12 +40,11 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Find assets nothing uses, then delete them | `AuditUnusedAsset`, then `DeleteAsset -spec=<fix spec>` | Audit |
 | Replace every use of one asset with another (material, texture, prefab, ScriptableObject) | `RemapReference` | Migrate |
 | Fix "Missing Script" after a `.meta` was lost or a class moved to another file | `RemapScript` (GUIDs from `AuditMissingReference`) | Migrate |
-| Keep values after renaming a serialized C# field | `RenameField` (after the C# rename, before Unity saves) | Migrate |
+| Rename a serialized C# field without losing values or prefab overrides | `RenameField` (after the C# rename, before Unity saves) | Migrate |
 | `[SerializeReference]` data reads as null after a class was renamed or moved | `RenameSerializeReferenceType` (old names from `AuditMissingReference` R5) | Migrate |
 | Fix animation clips after a GameObject or bone was renamed or moved, or an animated field was renamed | `RebindAnimation` | Migrate |
 | Keep material values after a shader renamed a property | `RenameShaderProperty` | Migrate |
 | Remove Missing Script components | `RemoveMissingScripts` | Migrate |
-| Rename a serialized field without losing data | add `[FormerlySerializedAs("old")]`, then `ResaveAsset -dependson=<script> -apply` | Migrate |
 | Normalize YAML after a Unity or package upgrade | `ResaveAsset` | Migrate |
 | Take back an earlier writing run, every file it wrote, created, moved or deleted | `UndoRun -run=<id>` or `-run=last` | Migrate |
 | References to deleted assets, missing scripts, missing prefab sources | `AuditMissingReference` | Audit |
@@ -136,7 +135,7 @@ Migrate. Dry run by default as well, and all or nothing across the run: when one
 
 ```bash
 python dotasset.py MoveAsset --args '-from=Assets/Old/Gun.prefab -to=Assets/Weapons/Gun.prefab -apply'
-python dotasset.py ResaveAsset --args "-dependson=Assets/Scripts/Inventory.cs -apply"
+python dotasset.py RenameField --args '-script=Assets/Scripts/Enemy.cs -from=hp -to=health -apply'
 ```
 
 Audit. Entry assets or `-scandir` (default `Assets`).

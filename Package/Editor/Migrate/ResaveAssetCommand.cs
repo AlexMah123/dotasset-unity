@@ -2,14 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using UnityEditor;
+using UnityEngine.Serialization;
 using Object = UnityEngine.Object;
 
 namespace DotAsset
 {
     // Rewrites assets through the current serializer: after [FormerlySerializedAs] on a renamed field, after a
     // package upgrade, or to normalize YAML before a diff. Pick assets by AssetList, by -dependson (every asset
-    // under -scandir that directly uses that asset, e.g. a script), and by -type.
+    // under -scandir that directly uses that asset, e.g. a script), and by -type. Prefab overrides under the old name of
+    // a renamed field stay as they are, the files that hold one are named.
     // Usage: dotasset.py ResaveAsset --args "-dependson=Assets/Scripts/Inventory.cs -apply"
     // Documentation~/Migrate.md
     public sealed class ResaveAssetCommand : DotAssetCommand
@@ -93,6 +97,14 @@ namespace DotAsset
                 {
                     ctx.FailTarget(p, refused);
                     paths.Remove(p);
+                }
+            }
+
+            if (!metaOnly)
+            {
+                foreach (string d in dependsOn)
+                {
+                    WarnOverridesLeft(ctx, d, AssetScan.Roots(ctx.Args));
                 }
             }
 
@@ -225,6 +237,123 @@ namespace DotAsset
                 ctx.Log.Warn(path + " holds [SerializeReference] data of type " + string.Join(", ", kept.ToArray())
                     + ", which no compiled class has. The resave leaves it in the file, RenameSerializeReferenceType makes it load again"
                     + (scene ? ". Not needed when a class covers it with [MovedFrom], which the text of a scene does not show" : string.Empty));
+            }
+            return null;
+        }
+
+        static readonly Regex Override = new Regex(
+            @"- target: \{fileID: (-?\d+),\s+guid: ([0-9a-f]{32}),\s+type: \d+\}\r?\n\s*propertyPath: '?([^'\r\n]+)", RegexOptions.Compiled);
+
+        // What Unity itself saves on every component, no field of the class.
+        static readonly HashSet<string> BuiltIn = new HashSet<string>(PropertyIO.Skip) { "m_Enabled", "references" };
+
+        sealed class OldOverride
+        {
+            public string Guid;
+            public long Id;
+            public string Name;
+            // The field's name now, from its [FormerlySerializedAs], or null.
+            public string NewName;
+        }
+
+        // A resave writes a component's own values under the new name of a renamed field, a prefab override keeps the old
+        // one. It counts while [FormerlySerializedAs] is there and is silently ignored after. One warning per prefab or
+        // scene under the roots with an override on a component of the script, of a field its class does not have.
+        static void WarnOverridesLeft(RunContext ctx, string scriptPath, List<string> roots)
+        {
+            var script = scriptPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? AssetDatabase.LoadAssetAtPath<MonoScript>(scriptPath) : null;
+            Type type = script != null ? script.GetClass() : null;
+            if (type == null)
+            {
+                return;
+            }
+            if (!AssetScan.IsForceText())
+            {
+                ctx.Log.Warn("overrides under the old name of a renamed field are not looked for, that needs Asset Serialization Mode = Force Text");
+                return;
+            }
+            string scriptGuid = AssetDatabase.AssetPathToGUID(scriptPath);
+            Regex scriptRef = RenameFieldCommand.ScriptRef(new[] { scriptGuid });
+            var targets = new RenameFieldCommand.Targets();
+            var found = new List<KeyValuePair<string, List<OldOverride>>>();
+            // The prefab that holds the component may sit outside the roots.
+            var everywhere = roots.Concat(new[] { "Assets" }).Concat(AssetScan.WritablePackages());
+            foreach (string path in AssetScan.All(everywhere, p => AssetScan.HasExtension(p, ".prefab", ".unity")))
+            {
+                string text;
+                try
+                {
+                    text = File.ReadAllText(DotAssetPaths.Absolute(path));
+                }
+                catch (Exception e)
+                {
+                    ctx.Log.Warn(path + " cannot be read, overrides it holds under an old field name are not named: " + e.Message);
+                    continue;
+                }
+                if (text.IndexOf(scriptGuid, StringComparison.Ordinal) >= 0 || text.IndexOf("m_SourcePrefab:", StringComparison.Ordinal) >= 0)
+                {
+                    targets.Scan(AssetDatabase.AssetPathToGUID(path), text, scriptRef);
+                }
+                if (AssetScan.Under(path, roots))
+                {
+                    List<OldOverride> old = OldOverrides(text, type);
+                    if (old.Count > 0)
+                    {
+                        found.Add(new KeyValuePair<string, List<OldOverride>>(path, old));
+                    }
+                }
+            }
+            targets.Follow();
+            foreach (var file in found)
+            {
+                List<string> names = file.Value.Where(o => targets.Contains(o.Guid, o.Id))
+                    .Select(o => o.NewName == null ? o.Name : o.Name + " (now " + o.NewName + ")").Distinct().ToList();
+                if (names.Count > 0)
+                {
+                    ctx.Log.Warn(file.Key + " overrides " + string.Join(", ", names.ToArray()) + " on " + type.Name + ", which has no such field. "
+                        + "A resave does not rename overrides, without [FormerlySerializedAs] their values are lost. RenameField -script="
+                        + scriptPath + " -from=<old name> -to=<new name> -apply carries them over");
+                }
+            }
+        }
+
+        // The overrides in the text of a field the class does not have, whatever component they target.
+        static List<OldOverride> OldOverrides(string text, Type type)
+        {
+            var old = new List<OldOverride>();
+            var all = Override.Matches(text).Cast<Match>().ToList();
+            var keys = new HashSet<string>(all.Select(m => m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value), StringComparer.Ordinal);
+            foreach (Match m in all)
+            {
+                string path = m.Groups[3].Value;
+                string name = path.Split('.')[0];
+                if (BuiltIn.Contains(name) || name.StartsWith("managedReferences[", StringComparison.Ordinal) || RenameFieldCommand.FieldOf(type, name) != null)
+                {
+                    continue;
+                }
+                string newName = RenamedTo(type, name);
+                // Unity writes a resaved variant's override a second time under the new name, that one keeps the value.
+                if (newName != null && keys.Contains(m.Groups[1].Value + m.Groups[2].Value + newName + path.Substring(name.Length)))
+                {
+                    continue;
+                }
+                old.Add(new OldOverride { Guid = m.Groups[2].Value, Id = long.Parse(m.Groups[1].Value), Name = name, NewName = newName });
+            }
+            return old;
+        }
+
+        // The field whose [FormerlySerializedAs] names the old name, or null.
+        static string RenamedTo(Type type, string oldName)
+        {
+            for (Type t = type; t != null; t = t.BaseType)
+            {
+                foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    if (f.GetCustomAttributes(typeof(FormerlySerializedAsAttribute), false).Cast<FormerlySerializedAsAttribute>().Any(a => a.oldName == oldName))
+                    {
+                        return f.Name;
+                    }
+                }
             }
             return null;
         }

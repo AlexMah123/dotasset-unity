@@ -108,7 +108,7 @@ A copy does not update with the package: after a run it prints a `warning: dotas
 
 Files another program wrote (a new script, a copied PNG) are seen by the next `dotasset.py` run, no restart needed. A `--serve` host or an open editor refreshes before it takes the task, and a new script compiles first, which takes a few seconds. A headless run without a host starts a new Unity, which imports them anyway.
 
-That refresh never reads over unsaved work. It is left out when one of these has a file that was changed on disk: a scene open in the editor, a prefab with unsaved changes in Prefab Mode, or an asset with unsaved changes (for a prefab also a prefab or model it is built from). A run that could write is then refused with exit 2, and any other run goes on with a warning that names the file. For a scene, `--open-scene <scene>` loads the disk version. For the rest, save or discard the changes in the editor.
+That refresh never reads over unsaved work, so it is left out while an asset or Prefab Mode holds unsaved changes, or a scene open in the editor was changed on disk. The run then goes on with a warning that names the file, and new files stay unseen until the changes are saved or discarded. When the file of that asset, prefab or scene was itself changed on disk, a run that could write is refused with exit 2. For a scene, `--open-scene <scene>` loads the disk version.
 
 Ctrl+C withdraws a task the editor has not taken, and stops a headless Unity.
 

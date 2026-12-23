@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -14,8 +15,8 @@ namespace DotAsset
 {
     // Before a queued task runs, the files another program wrote (a script, a PNG) are imported, as a focused editor
     // would on its own. A refresh reads a file changed on disk over the asset in memory, without asking, and shows a
-    // modal dialog for an open scene or the prefab in Prefab Mode. So none is made while unsaved work, or a scene open
-    // in the editor, sits on a file that changed on disk.
+    // modal dialog for an open scene or the prefab in Prefab Mode. So none is made while an asset or Prefab Mode holds
+    // unsaved changes, or a scene open in the editor was changed on disk.
     internal static class HostRefresh
     {
         public enum Step
@@ -34,7 +35,7 @@ namespace DotAsset
         public enum Held
         {
             Nothing,
-            // Unsaved work whose file could not be compared with what Unity imported.
+            // Unsaved work an import could read over, or an open scene that could not be compared with its file.
             Unproven,
             // Unsaved work, or an open scene, whose file is not the one Unity imported.
             Changed,
@@ -135,30 +136,24 @@ namespace DotAsset
             PrefabStage stage = PrefabStageUtility.GetCurrentPrefabStage();
             if (stage != null && stage.scene.isDirty)
             {
-                Held held = Compare(stage.assetPath);
-                if (held != Held.Nothing)
-                {
-                    yield return Found(held, stage.assetPath + " is open in Prefab Mode with unsaved changes and " + (held == Held.Changed
-                        ? "was changed on disk. Save or discard them first"
-                        : "could not be compared with its file. Save or discard them first"));
-                }
+                yield return Unsaved(stage.assetPath, stage.assetPath + " is open in Prefab Mode with unsaved changes",
+                    "Save or discard them first");
             }
-
             foreach (string path in DirtyFiles())
             {
-                // An edited prefab is also read again when a prefab or model it is built from changes.
-                foreach (string source in new[] { path }.Concat(SourcesOf(path)))
-                {
-                    Held held = Compare(source);
-                    if (held != Held.Nothing)
-                    {
-                        yield return Found(held, path + " has unsaved changes in the editor and "
-                            + (source == path ? string.Empty : source + ", which it is built from, ")
-                            + (held == Held.Changed ? "was changed on disk" : "could not be compared with its file")
-                            + ". Save them (File > Save Project), or discard them with Reimport on the asset");
-                    }
-                }
+                yield return Unsaved(path, path + " has unsaved changes in the editor",
+                    "Save them (File > Save Project), or discard them with Reimport on the asset");
             }
+        }
+
+        // Unsaved work in an asset stops the refresh even when its file is as Unity knows it: a material whose file only
+        // got a new date, and a prefab whose base or script changed, were seen to lose it. Unity does not tell which
+        // assets a refresh will read again.
+        static KeyValuePair<Held, string> Unsaved(string path, string what, string remedy)
+        {
+            return Compare(path) == Held.Changed
+                ? Found(Held.Changed, what + " and was changed on disk. " + remedy)
+                : Found(Held.Unproven, what + ", which an import could read over. " + remedy);
         }
 
         static KeyValuePair<Held, string> Found(Held held, string text)
@@ -177,51 +172,80 @@ namespace DotAsset
                 .Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList();
         }
 
-        static IEnumerable<string> SourcesOf(string path)
+        // Unity keeps a hash of each file and .meta as it last imported or saved them. Comparing contents also finds a
+        // file written with an old date, and lets one through that was only touched. The methods are internal, in
+        // 2022.3 to 6000.7. Without them, or with an unknown hash, an open scene stops the refresh.
+        static readonly MethodInfo FileHash = Internal(typeof(AssetDatabase), "GetSourceAssetFileHash", typeof(string));
+        static readonly MethodInfo MetaHash = Internal(typeof(AssetDatabase), "GetSourceAssetMetaFileHash", typeof(string));
+        // xxHash3, which 6000.7 uses. Older versions use the one behind Hash128.Compute.
+        static readonly MethodInfo X3Hash = Internal(typeof(AssetDatabase).Assembly.GetType("UnityEditor.Build.Content.UnifiedBuildPipelineInternalApi"),
+            "X3HashData", typeof(byte).MakePointerType(), typeof(ulong));
+        // A file of this package that nobody edits, it tells which hash this Unity uses.
+        const string KnownFile = "Packages/com.alexmah.dotasset/package.json";
+        static Func<byte[], Hash128> hashInUse;
+
+        static MethodInfo Internal(Type type, string name, params Type[] arguments)
         {
-            if (AssetDatabase.GetMainAssetTypeAtPath(path) != typeof(GameObject))
-            {
-                return new string[0];
-            }
-            return AssetDatabase.GetDependencies(path, true)
-                .Where(d => d != path && AssetDatabase.GetMainAssetTypeAtPath(d) == typeof(GameObject));
+            MethodInfo method = type == null ? null : type.GetMethod(name,
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, arguments, null);
+            return method != null && method.ReturnType == typeof(Hash128) ? method : null;
         }
 
-        // Unity keeps the hash of each file and .meta as it last imported or saved them, the same Hash128 of the bytes.
-        // Comparing contents also finds a file written with an old date, and lets one through that was only touched.
-        // Internal, in 2022.3 to 6000.7. A Unity without it compares nothing, so no refresh runs next to unsaved work.
-        static readonly MethodInfo FileHash = HashMethod("GetSourceAssetFileHash");
-        static readonly MethodInfo MetaHash = HashMethod("GetSourceAssetMetaFileHash");
-
-        static MethodInfo HashMethod(string name)
+        static Hash128 X3(byte[] data)
         {
-            MethodInfo method = typeof(AssetDatabase).GetMethod(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
-                null, new[] { typeof(string) }, null);
-            return method != null && method.ReturnType == typeof(Hash128) ? method : null;
+            GCHandle pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
+            try
+            {
+                return (Hash128)X3Hash.Invoke(null, new object[] { pinned.AddrOfPinnedObject(), (ulong)data.Length });
+            }
+            finally
+            {
+                pinned.Free();
+            }
+        }
+
+        static Hash128 KeptHash(MethodInfo method, string path)
+        {
+            return (Hash128)method.Invoke(null, new object[] { AssetDatabase.AssetPathToGUID(path) });
+        }
+
+        // Null when no known hash gives what Unity kept for the known file.
+        static Func<byte[], Hash128> HashInUse()
+        {
+            if (hashInUse == null && FileHash != null && MetaHash != null)
+            {
+                byte[] known = File.ReadAllBytes(DotAssetPaths.Absolute(KnownFile));
+                Hash128 kept = KeptHash(FileHash, KnownFile);
+                if (Hash128.Compute(known) == kept)
+                {
+                    hashInUse = data => Hash128.Compute(data);
+                }
+                else if (X3Hash != null && X3(known) == kept)
+                {
+                    hashInUse = X3;
+                }
+            }
+            return hashInUse;
         }
 
         static Held Compare(string path)
         {
             try
             {
-                if (FileHash == null || MetaHash == null)
-                {
-                    return Held.Unproven;
-                }
-                var guid = new object[] { AssetDatabase.AssetPathToGUID(path) };
-                var file = (Hash128)FileHash.Invoke(null, guid);
+                Func<byte[], Hash128> hash = HashInUse();
+                Hash128 file = hash == null ? default(Hash128) : KeptHash(FileHash, path);
                 if (!file.isValid)
                 {
                     return Held.Unproven;
                 }
                 string abs = DotAssetPaths.Absolute(path);
-                if (!File.Exists(abs) || Hash128.Compute(File.ReadAllBytes(abs)) != file)
+                if (!File.Exists(abs) || hash(File.ReadAllBytes(abs)) != file)
                 {
                     return Held.Changed;
                 }
                 // Project settings have no .meta.
-                var meta = (Hash128)MetaHash.Invoke(null, guid);
-                if (meta.isValid && (!File.Exists(abs + ".meta") || Hash128.Compute(File.ReadAllBytes(abs + ".meta")) != meta))
+                Hash128 meta = KeptHash(MetaHash, path);
+                if (meta.isValid && (!File.Exists(abs + ".meta") || hash(File.ReadAllBytes(abs + ".meta")) != meta))
                 {
                     return Held.Changed;
                 }

@@ -186,22 +186,26 @@ namespace DotAsset.Tests
         {
             Edit(Heavy);
             OnDisk(Crate, "m_Mass: 5", "m_Mass: 6");
-            Refused(Next("EditMaterial", EditRed(), null), Heavy, Crate + ", which it is built from,");
+            JObject result = Next("MaterialExport", "", Red);
             Assert.AreEqual(77, Body(Heavy).mass, "the unsaved mass is gone");
+            // Its own file is as Unity knows it, so runs go on, without the refresh.
+            Assert.AreEqual(0, (int)result["ExitCode"], Lines(result));
+            StringAssert.Contains(Heavy + " has unsaved changes in the editor, which an import could read over", Lines(result));
         }
 
-        // Unsaved work alone does not stop the refresh, or one forgotten edit would switch it off.
+        // The same content with a new date, as after switching branches and back, made Unity 6000.0 read it again.
         [Test]
-        public void AnUnsavedAssetWithItsOwnFileDoesNotStopTheRefresh()
+        public void AnUnsavedAssetIsKeptWhenItsFileIsOnlyTouched()
         {
-            Edit(Crate);
-            // The same content with a new date, as after switching branches and back.
-            File.SetLastWriteTimeUtc(Absolute(Crate), DateTime.UtcNow.AddSeconds(5));
-            string copy = Folder + "/Written.mat";
-            File.WriteAllText(Absolute(copy), Text(Red));
-            JObject result = Next("MaterialExport", "", copy);
+            var red = AssetDatabase.LoadAssetAtPath<Material>(Red);
+            red.renderQueue = 2100;
+            EditorUtility.SetDirty(red);
+            File.SetLastWriteTimeUtc(Absolute(Red), DateTime.UtcNow.AddSeconds(5));
+            JObject result = Next("PrefabExport", "", Crate);
+            Assert.AreEqual(2100, red.renderQueue, "the unsaved render queue is gone");
+            Assert.IsTrue(EditorUtility.IsDirty(red));
             Assert.AreEqual(0, (int)result["ExitCode"], Lines(result));
-            Assert.AreEqual(77, Body(Crate).mass, "the unsaved mass is gone");
+            StringAssert.Contains(Red + " has unsaved changes in the editor, which an import could read over", Lines(result));
         }
 
         [Test]

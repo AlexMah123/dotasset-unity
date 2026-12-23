@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using UnityEditor;
 
 namespace DotAsset.Tests
 {
@@ -10,14 +11,23 @@ namespace DotAsset.Tests
     // too, and RunJournal.Keep refuses them as a backstop for a run that does not check. Only dry runs are run here:
     // a run that wrongly applied would rewrite the package cache. The targets are URP's scene template files in
     // DotAssetTest-Medium: Gold.mat, which uses the Lit shader, and Standard.unity, which uses Gold.mat and the Volume
-    // script. No registry package there has an .anim or a SerializeReference, so RebindAnimation and
+    // script. URP 17.7 (Unity 6.7) moved the materials from Standard/Materials to Materials. No registry package there has an .anim or a SerializeReference, so RebindAnimation and
     // RenameSerializeReferenceType are covered by the Keep backstop only.
     public sealed class ReadOnlyPackageTests : RunFixture
     {
         const string Templates = "Packages/com.unity.render-pipelines.universal/Editor/SceneTemplates";
-        const string Gold = Templates + "/Standard/Materials/Gold.mat";
         const string Standard = Templates + "/Standard.unity";
         const string VolumeGuid = "172515602e62fb746b5d573b38a5fe58";
+
+        static string Materials
+        {
+            get { return Templates + (AssetDatabase.IsValidFolder(Templates + "/Standard/Materials") ? "/Standard/Materials" : "/Materials"); }
+        }
+
+        static string Gold
+        {
+            get { return Materials + "/Gold.mat"; }
+        }
 
         static void AssertRefused(RunResult r, string target)
         {
@@ -56,7 +66,7 @@ namespace DotAsset.Tests
         public void RemapReferenceRefusesAPackageMaterial()
         {
             const string shaders = "Packages/com.unity.render-pipelines.universal/Shaders";
-            AssertRefused(Run("RemapReference", "-from=" + shaders + "/Lit.shader -to=" + shaders + "/SimpleLit.shader -scandir=" + Templates + "/Standard/Materials"), Gold);
+            AssertRefused(Run("RemapReference", "-from=" + shaders + "/Lit.shader -to=" + shaders + "/SimpleLit.shader -scandir=" + Materials), Gold);
         }
 
         [Test]

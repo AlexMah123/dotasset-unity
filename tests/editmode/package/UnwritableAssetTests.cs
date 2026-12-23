@@ -200,6 +200,12 @@ namespace DotAsset.Tests
         [Test]
         public void ResaveFailsAFileUnityCouldNotWrite()
         {
+            // Unity 6.7 leaves a file alone when a resave would not change it, so take a line out for it to write back.
+            string full = File.ReadAllText(Absolute(Red));
+            string cut = full.Replace("  m_CustomRenderQueue: -1\n", string.Empty);
+            Assert.AreNotEqual(full, cut);
+            File.WriteAllText(Absolute(Red), cut);
+            AssetDatabase.ImportAsset(Red, ImportAssetOptions.ForceUpdate);
             byte[] before = File.ReadAllBytes(Absolute(Red));
             RunResult r;
             using (new FileStream(Absolute(Red), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))

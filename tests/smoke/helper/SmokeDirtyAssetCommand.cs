@@ -1,7 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace DotAsset.Smoke
 {
@@ -23,6 +26,11 @@ namespace DotAsset.Smoke
         public override ExitCode Execute(RunContext ctx)
         {
             bool save = ctx.Args.Has("save");
+            if (!save && !CallOffUrpSave())
+            {
+                ctx.Log.Error("URP is installed, but its MaterialPostprocessor has no s_NeedsSavingAssets. Its save of the whole project would write the changes this run leaves");
+                return ExitCode.Failed;
+            }
             foreach (string path in ctx.Assets)
             {
                 Object main = AssetDatabase.LoadMainAssetAtPath(path);
@@ -75,6 +83,28 @@ namespace DotAsset.Smoke
                 ctx.Log.Info("left unsaved changes on " + path);
             }
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
+        }
+
+        // After a material was created, URP calls AssetDatabase.SaveAssets as soon as the editor window has drawn a frame,
+        // in a minimized window up to half a minute later. The steps before this run create materials, and that save would
+        // write the changes left here. False when URP is there but this version keeps the request somewhere else.
+        static bool CallOffUrpSave()
+        {
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                Type type = assembly.GetType("UnityEditor.Rendering.Universal.MaterialPostprocessor");
+                if (type == null)
+                {
+                    continue;
+                }
+                FieldInfo needsSaving = type.GetField("s_NeedsSavingAssets", BindingFlags.NonPublic | BindingFlags.Static);
+                if (needsSaving == null || needsSaving.FieldType != typeof(bool))
+                {
+                    return false;
+                }
+                needsSaving.SetValue(null, false);
+            }
+            return true;
         }
     }
 }

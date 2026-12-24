@@ -777,7 +777,7 @@ namespace DotAsset
         // rollback later: problems holds "path: reason" and the path of journal.json is returned.
         public string RollBack(RunLog log, out List<string> problems)
         {
-            problems = Restore(Dir, entries, log);
+            problems = Restore(Dir, entries, log, true);
             if (problems.Count > 0)
             {
                 rollbackIncomplete = true;
@@ -834,30 +834,41 @@ namespace DotAsset
 
         // Puts entries back as they were before their run, newest first. Nothing is restored when any path is
         // Blocked, and the first path that fails stops the rest, so a move is not left half undone without notice. A
-        // file still as it was before the run is left as it is, read-only or not.
+        // file still as it was before the run is left as it is, read-only or open or not.
+        // With partly, for a rollback, a run that only rewrote files gets every file back that is not Blocked, each is
+        // whole on its own. Not a run that made, moved or deleted something: an open scene it saved may use a file it made,
+        // and half a move is two files with one GUID.
+        // A scene the run saved while it is open stays blocked. Unity has no safe way to give the loaded scene its old
+        // file: loading it again drops the user's undo and closes Prefab Mode, and an undo does not write the same bytes.
         // Returns "path: reason" per blocked path or for the failure, empty when every path is back.
-        public static List<string> Restore(string dir, List<Entry> list, RunLog log)
+        public static List<string> Restore(string dir, List<Entry> list, RunLog log, bool partly = false)
         {
             var problems = new List<string>();
+            var left = new HashSet<Entry>();
             foreach (Entry e in list)
             {
                 // Foreign first: AlreadyBack reads the file.
-                string blocked = Foreign(e.Path) ?? NoSettingsEntry(e) ?? Blocked(e.Path, !AlreadyBack(dir, e), e.MetaOnly);
+                string blocked = Foreign(e.Path) ?? NoSettingsEntry(e) ?? (OpenButBack(dir, e) ? null : Blocked(e.Path, !AlreadyBack(dir, e), e.MetaOnly));
                 if (blocked != null)
                 {
+                    left.Add(e);
                     problems.Add(e.Path + ": " + blocked);
                 }
             }
-            if (problems.Count > 0)
+            if (problems.Count > 0 && !(partly && list.All(Rewritten)))
             {
                 log.Info("restored nothing, " + problems.Count + " of " + list.Count + " journaled path(s) blocked");
-                return problems;
+                return partly ? problems.Select(p => p + ". Until then every path is as the run left it").ToList() : problems;
             }
             var reimport = new List<string>();
             int restored = 0;
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 Entry e = list[i];
+                if (left.Contains(e))
+                {
+                    continue;
+                }
                 string buildScene = BuildSceneOf(e.Path);
                 if (e.Path == BuildSceneList)
                 {
@@ -917,8 +928,12 @@ namespace DotAsset
                 }
                 if (AlreadyBack(dir, e))
                 {
-                    // Imported again all the same: a failed save can leave the editor's copy changed.
-                    reimport.Add(e.Path);
+                    // Imported again all the same: a failed save can leave the editor's copy changed. Not under an open
+                    // scene or Prefab Mode, their session took the changes back itself.
+                    if (!OpenButBack(dir, e))
+                    {
+                        reimport.Add(e.Path);
+                    }
                     restored++;
                     continue;
                 }
@@ -989,8 +1004,25 @@ namespace DotAsset
             {
                 TextLinks.Reimport(TextLinks.UsersOf(reimport, reimport, log), "it links to a restored file", log);
             }
-            log.Info("restored " + restored + " of " + list.Count + " journaled path(s)" + (problems.Count > 0 ? ", stopped at the first failure" : string.Empty));
-            return problems;
+            log.Info("restored " + restored + " of " + list.Count + " journaled path(s)" + (problems.Count > left.Count ? ", stopped at the first failure" : string.Empty)
+                + (left.Count > 0 ? ", " + left.Count + " blocked" : string.Empty));
+            return problems.Count == left.Count ? problems.Select(p => p + ". Until then it is as the run left it, every other path is back").ToList() : problems;
+        }
+
+        // A file the run only wrote over, or the scene list, and still in its place.
+        static bool Rewritten(Entry e)
+        {
+            return e.Path == BuildSceneList
+                || (e.Existed && !e.Folder && BuildSceneOf(e.Path) == null && File.Exists(DotAssetPaths.Absolute(e.Path)));
+        }
+
+        // A scene open in the editor, or the prefab in Prefab Mode, whose file is as it was before the run: there is nothing
+        // to restore, so it blocks nothing.
+        internal static bool OpenButBack(string dir, Entry e)
+        {
+            Scene scene = SceneManager.GetSceneByPath(e.Path);
+            PrefabStage stage = PrefabStageUtility.GetCurrentPrefabStage();
+            return ((scene.IsValid() && scene.isLoaded) || (stage != null && stage.assetPath == e.Path)) && AlreadyBack(dir, e);
         }
 
         // Why path cannot be restored now, or null: a scene open in the editor or the prefab in Prefab Mode, at path or
@@ -1011,7 +1043,7 @@ namespace DotAsset
                 if (scene.isLoaded && !string.IsNullOrEmpty(scene.path) && AssetScan.Under(scene.path, roots))
                 {
                     return (scene.path == path ? string.Empty : "holds " + scene.path + ", ")
-                        + "open in the editor, Unity would write its loaded copy back. Close the scene first";
+                        + "open in the editor, Unity would write its loaded copy back. Close the scene first, or open another one with --open-scene";
                 }
             }
             PrefabStage stage = PrefabStageUtility.GetCurrentPrefabStage();

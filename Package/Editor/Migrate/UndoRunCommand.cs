@@ -67,7 +67,7 @@ namespace DotAsset
             var journaled = new HashSet<string>(entries.Select(e => e.Path), System.StringComparer.Ordinal);
             foreach (RunJournal.Entry e in entries)
             {
-                string reason = RunJournal.Foreign(e.Path) ?? Changed(dir, e, journaled, runName) ?? RunJournal.Blocked(e.Path, true, e.MetaOnly) ?? OpenWork.UnsavedIn(e.Path);
+                string reason = RunJournal.Foreign(e.Path) ?? Changed(dir, e, journaled, runName) ?? (RunJournal.OpenButBack(dir, e) ? null : RunJournal.Blocked(e.Path, true, e.MetaOnly)) ?? OpenWork.UnsavedIn(e.Path);
                 if (reason != null)
                 {
                     ctx.FailTarget(e.Path == RunJournal.BuildSceneList ? "Build Settings scene list" : e.Path, reason);

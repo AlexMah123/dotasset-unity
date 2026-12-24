@@ -124,6 +124,33 @@ namespace DotAsset.Tests
             Assert.AreEqual("same", File.ReadAllText(DotAssetPaths.Absolute(held)));
         }
 
+        // A rollback puts the rest back only when every file was rewritten in place: an open scene the run saved may use
+        // what it created.
+        [Test]
+        public void AnOpenSceneBlocksAllOnlyWhenTheRunCreatedSomething([Values(false, true)] bool created)
+        {
+            string scene = Folder + "/Open.unity";
+            Assert.IsTrue(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), scene, true));
+            EditorSceneManager.OpenScene(scene, OpenSceneMode.Additive);
+            string journal = Path.Combine(Path.GetTempPath(), "DotAssetRestore" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(journal);
+            File.WriteAllText(Path.Combine(journal, "1"), "before");
+            File.WriteAllText(Path.Combine(journal, "2"), "another scene");
+            string other = Folder + "/Other.txt";
+            File.WriteAllText(DotAssetPaths.Absolute(other), "after");
+            var entries = new List<RunJournal.Entry>
+            {
+                new RunJournal.Entry { Path = other, Existed = !created, Backup = created ? null : "1" },
+                new RunJournal.Entry { Path = scene, Existed = true, Backup = "2" },
+            };
+            List<string> problems = RunJournal.Restore(journal, entries, new RunLog("JournalRestoreTests", false), true);
+            Directory.Delete(journal, true);
+            Assert.AreEqual(1, problems.Count, string.Join("\n", problems.ToArray()));
+            StringAssert.StartsWith(scene + ": open in the editor", problems[0]);
+            StringAssert.EndsWith(created ? "every path is as the run left it" : "every other path is back", problems[0]);
+            Assert.AreEqual(created ? "after" : "before", File.ReadAllText(DotAssetPaths.Absolute(other)));
+        }
+
         [Test]
         public void FailedRestoreSaysTheFileIsMissing()
         {

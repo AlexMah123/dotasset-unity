@@ -217,6 +217,11 @@ namespace DotAsset
             }
             ctx.RunName = cmd.Name;
             ctx.Group = cmd.Group;
+            if (CommandRegistry.Rejected.TryGetValue(cmd.Name, out refusal))
+            {
+                // Another command of this name was dropped, this one runs.
+                ctx.Log.Warn(refusal);
+            }
 
             if (!cmd.TakesAssetList && ctx.Assets.Count > 0)
             {

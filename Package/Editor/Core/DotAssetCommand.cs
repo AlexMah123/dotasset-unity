@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 
 namespace DotAsset
@@ -57,8 +58,9 @@ namespace DotAsset
         static Dictionary<string, DotAssetCommand> commands;
         static Dictionary<string, string> rejected;
 
-        // Commands left out of the registry, run name to reason. The unknown-run error and CommandCatalogExport
-        // report them. Not logged to the console, the registry is built inside the first run and would add to its log.
+        // Commands left out of the registry, run name to reason. A call of that name, the unknown-run error and
+        // CommandCatalogExport report them. Not logged to the console, the registry is built inside the first run and
+        // would add to its log.
         public static IReadOnlyDictionary<string, string> Rejected
         {
             get
@@ -93,24 +95,36 @@ namespace DotAsset
         {
             commands = new Dictionary<string, DotAssetCommand>(StringComparer.OrdinalIgnoreCase);
             rejected = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var found = new List<DotAssetCommand>();
             foreach (Type type in TypeCache.GetTypesDerivedFrom<DotAssetCommand>())
             {
                 if (type.IsAbstract || type.GetConstructor(Type.EmptyTypes) == null)
                 {
                     continue;
                 }
-                DotAssetCommand cmd;
                 try
                 {
-                    cmd = (DotAssetCommand)Activator.CreateInstance(type);
+                    found.Add((DotAssetCommand)Activator.CreateInstance(type));
                 }
                 catch (Exception)
                 {
-                    continue;
                 }
-                if (commands.ContainsKey(cmd.Name))
+            }
+            Register(found, commands, rejected);
+        }
+
+        // The package's own runs come first, so a run of the project never takes the place of a built-in one.
+        internal static void Register(IEnumerable<DotAssetCommand> found, Dictionary<string, DotAssetCommand> commands,
+            Dictionary<string, string> rejected)
+        {
+            foreach (DotAssetCommand cmd in found.OrderBy(c => c.GetType().Assembly == typeof(DotAssetCommand).Assembly ? 0 : 1)
+                .ThenBy(c => c.GetType().FullName, StringComparer.Ordinal))
+            {
+                DotAssetCommand kept;
+                if (commands.TryGetValue(cmd.Name, out kept))
                 {
-                    UnityEngine.Debug.LogWarning("[DotAsset] two commands are named " + cmd.Name + ", keeping " + commands[cmd.Name].GetType().FullName);
+                    rejected[cmd.Name] = cmd.GetType().FullName + " has the run name " + cmd.Name + " of " + kept.GetType().FullName
+                        + ", which stays. Rename it, a prefix of your project avoids this";
                     continue;
                 }
                 string refusal = Refusal(cmd);

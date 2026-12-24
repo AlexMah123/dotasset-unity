@@ -36,7 +36,9 @@ The run name decides the group, checked in this order:
 | starts with `Audit` | Audit | only reads the project |
 | anything else | Migrate | only with `-apply` |
 
-Prefixes match letters, not words: `EditorTidy` is an Edit run. Give two runs different names.
+Prefixes match letters, not words: `EditorTidy` is an Edit run.
+
+Give your runs, and their own arguments, a prefix of your project, for example `EditGameEnemyStats` and `-gamefactor`. A later release of DotAsset may add a run or a switch of the same name. Two runs with one name: DotAsset's own stays, the other is `Rejected`, and calling the name prints a `warning:` with the reason.
 
 Only Import runs write without `-apply`, and an Import run has to say so: override `WritesWithoutApply` to return true. No other run may. You can also override `Group` to state what you mean. When `WritesWithoutApply` or `Group` disagrees with the name, the run is `Rejected`: it is not registered, calling it is refused with the reason, and `--list` prints `not registered: <reason>`.
 

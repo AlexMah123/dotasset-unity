@@ -124,6 +124,46 @@ namespace DotAsset.Tests
             StringAssert.Contains("its name makes it Migrate", CommandRegistry.Refusal(new WrongGroup()));
         }
 
+        sealed class SameNameAsBuiltIn : Probe
+        {
+            internal SameNameAsBuiltIn()
+            {
+            }
+
+            public override string Name
+            {
+                get { return "AuditAudio"; }
+            }
+        }
+
+        [Test]
+        public void ABuiltInRunKeepsItsNameAndTheOtherIsRejected()
+        {
+            var commands = new System.Collections.Generic.Dictionary<string, DotAssetCommand>(System.StringComparer.OrdinalIgnoreCase);
+            var rejected = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
+            DotAssetCommand builtIn = CommandRegistry.Find("AuditAudio");
+            CommandRegistry.Register(new[] { new SameNameAsBuiltIn(), builtIn }, commands, rejected);
+            Assert.AreSame(builtIn, commands["AuditAudio"]);
+            StringAssert.Contains("SameNameAsBuiltIn has the run name AuditAudio", rejected["AuditAudio"]);
+        }
+
+        [Test]
+        public void ADroppedRunSaysSoWhenItsNameIsCalled()
+        {
+            var rejected = (System.Collections.Generic.IDictionary<string, string>)CommandRegistry.Rejected;
+            rejected["CommandCatalogExport"] = "a probe has the name of CommandCatalogExport, rename it";
+            try
+            {
+                RunResult r = RunDispatcher.Run("CommandCatalogExport", new string[0], "", false);
+                Assert.AreEqual(0, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
+                StringAssert.Contains("W a probe has the name", string.Join("\n", r.Lines.ToArray()));
+            }
+            finally
+            {
+                rejected.Remove("CommandCatalogExport");
+            }
+        }
+
         [Test]
         public void EveryRegisteredRunAgrees()
         {

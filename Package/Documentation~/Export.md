@@ -77,7 +77,7 @@ The same format in every export and every edit, so an exported value can be writ
 
 | Kind | JSON |
 | --- | --- |
-| int, float, bool, string | as JSON. NaN and infinities as `"NaN"`, `"Infinity"`, `"-Infinity"` |
+| int, float, bool, string | as JSON. NaN and infinities as `"NaN"`, `"Infinity"`, `"-Infinity"`. A whole number past 2^53 (9007199254740992, either sign) as text, `"9007199254740993"`, because many JSON readers round it. Writes take every whole number both ways, digit by digit |
 | enum | the name (`"Interpolate"`); the integer when no single name matches (flags). Writes take a name, a display name, an integer, or `"A|B"` for flags |
 | Vector2/3/4, Rect | `[x, y]`, `[x, y, z]`, `[x, y, z, w]`, `[x, y, width, height]` |
 | Vector2Int/3Int, RectInt | integer arrays |

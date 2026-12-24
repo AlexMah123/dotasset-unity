@@ -52,7 +52,7 @@ namespace DotAsset
     }
 
     // SerializedProperty <-> JSON. One format for every export and every edit, so an export reads back as a spec.
-    //   numbers, bools, strings      as JSON
+    //   numbers, bools, strings      as JSON, a whole number past 2^53 as text
     //   enums                        the name, or the integer value when no single name matches (flags)
     //   Vector2/3/4, Rect, Color     [x, y, ...], colors also take "#RRGGBB" or "#RRGGBBAA"
     //   Quaternion                   [x, y, z, w] on export, a write takes 4 numbers, or 3 as Euler degrees
@@ -68,6 +68,9 @@ namespace DotAsset
         // SerializedPropertyType.RenderingLayerMask, which 2022.3 does not have.
         const int RenderingLayerMaskType = 26;
 
+        // 2^53. JavaScript and other readers hold a JSON number as a double, which rounds whole numbers past it.
+        const long MaxExact = 9007199254740992;
+
         // ------------------------------------------------------------------ read
 
         public static JToken Read(SerializedProperty prop, ReadOptions opt, int depth = 0)
@@ -81,9 +84,10 @@ namespace DotAsset
                 case SerializedPropertyType.Integer:
                     if (prop.numericType == SerializedPropertyNumericType.UInt64)
                     {
-                        return new JValue(prop.ulongValue);
+                        return prop.ulongValue > MaxExact ? new JValue(prop.ulongValue.ToString(CultureInfo.InvariantCulture)) : new JValue(prop.ulongValue);
                     }
-                    return new JValue(prop.longValue);
+                    long whole = prop.longValue;
+                    return whole > MaxExact || whole < -MaxExact ? new JValue(whole.ToString(CultureInfo.InvariantCulture)) : new JValue(whole);
                 case SerializedPropertyType.Boolean:
                     return new JValue(prop.boolValue);
                 case SerializedPropertyType.Float:
@@ -457,19 +461,18 @@ namespace DotAsset
                 case SerializedPropertyType.Integer:
                 {
                     double d;
-                    if (!Json.TryDouble(value, out d) || Math.Floor(d) != d)
+                    string digits;
+                    if (!Json.TryDouble(value, out d) || Math.Floor(d) != d || !TryDigits(value, out digits))
                     {
                         wc.Fail(prop, "expects an integer, got " + Show(value));
                         return;
                     }
-                    string range = value.Type == JTokenType.Integer ? OutOfRangeExact(prop.numericType, value) : null;
-                    range = range ?? (value.Type == JTokenType.Integer && Is64(prop.numericType) ? null : OutOfRange(prop.numericType, value, d));
+                    string range = digits != null && Is64(prop.numericType) ? OutOfRangeExact(prop.numericType, digits) : OutOfRange(prop.numericType, value, d);
                     if (range != null)
                     {
                         wc.Fail(prop, range);
                         return;
                     }
-                    string digits = value.Type == JTokenType.Integer ? value.ToString(Newtonsoft.Json.Formatting.None) : null;
                     if (prop.numericType == SerializedPropertyNumericType.UInt64)
                     {
                         prop.ulongValue = digits != null ? ulong.Parse(digits, CultureInfo.InvariantCulture) : (ulong)d;
@@ -1078,14 +1081,30 @@ namespace DotAsset
                 || type == SerializedPropertyNumericType.Unknown;
         }
 
-        // JSON integers can exceed what a double holds exactly, so 64-bit fields compare the digits themselves.
-        static string OutOfRangeExact(SerializedPropertyNumericType type, JToken value)
+        // The digits of a whole number given as a JSON integer or as text, null for another number, which only a double
+        // holds. False for text with a fraction, which a double would round away past 2^53.
+        static bool TryDigits(JToken value, out string digits)
         {
-            if (!Is64(type))
+            digits = null;
+            decimal number;
+            if (value.Type == JTokenType.Integer)
             {
-                return null;
+                digits = value.ToString(Newtonsoft.Json.Formatting.None);
             }
-            string digits = value.ToString(Newtonsoft.Json.Formatting.None);
+            else if (value.Type == JTokenType.String && decimal.TryParse((string)value, NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+            {
+                if (decimal.Truncate(number) != number)
+                {
+                    return false;
+                }
+                digits = number == 0 ? "0" : number.ToString("0", CultureInfo.InvariantCulture);
+            }
+            return true;
+        }
+
+        // Whole numbers can exceed what a double holds exactly, so 64-bit fields compare the digits themselves.
+        static string OutOfRangeExact(SerializedPropertyNumericType type, string digits)
+        {
             if (type == SerializedPropertyNumericType.UInt64)
             {
                 ulong u;

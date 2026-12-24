@@ -82,6 +82,23 @@ namespace DotAsset.Tests
         }
 
         [Test]
+        public void TheExportPrintsALargeIdAsText()
+        {
+            Ok("EditImporter", FirstSlicing() + " -apply");
+            List<JToken> listed = Export("ImporterExport", Sheet, "-full").SelectTokens("..m_Sprites[*]").ToList();
+            JObject walk2 = Frame("walk_2", 64);
+            walk2["m_InternalID"] = 3397986706979762117;
+            walk2["m_SpriteID"] = "0123456789abcdef0123456789abcdef";
+            Ok("EditImporter", Slicing(Kept(listed, "walk_0"), Kept(listed, "walk_1"), walk2) + " -apply");
+
+            listed = Export("ImporterExport", Sheet, "-full").SelectTokens("..m_Sprites[*]").ToList();
+            JToken id = listed.Single(s => (string)s["m_Name"] == "walk_2")["m_InternalID"];
+            Assert.AreEqual(JTokenType.String, id.Type);
+            Assert.AreEqual("3397986706979762117", (string)id);
+            Assert.AreEqual(3397986706979762117, Frames()["walk_2"].Key);
+        }
+
+        [Test]
         public void ARenameAndAMovedRectAtTheSamePositionPass()
         {
             Ok("EditImporter", FirstSlicing() + " -apply");

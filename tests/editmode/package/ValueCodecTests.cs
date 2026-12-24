@@ -112,6 +112,47 @@ namespace DotAsset.Tests
             Assert.AreEqual(CodecKind.First, fixture.kind);
         }
 
+        [TestCase("9007199254740993", 9007199254740993)]
+        [TestCase("-9007199254740995", -9007199254740995)]
+        [TestCase("9223372036854775807", long.MaxValue)]
+        [TestCase("-9223372036854775808", long.MinValue)]
+        [TestCase(" 42 ", 42)]
+        [TestCase("1e3", 1000)]
+        [TestCase("-0", 0)]
+        public void AWholeNumberAsTextKeepsItsDigits(string text, long value)
+        {
+            // FL-1: text went through a double, which rounds past 2^53
+            Write("big", text);
+            Assert.AreEqual(value, fixture.big);
+        }
+
+        [Test]
+        public void RefusesTextThatIsNoLong()
+        {
+            Refused("big", "9223372036854775808");
+            Refused("big", "9007199254740993.5");
+            Refused("big", "1e400");
+            Refused("big", "many");
+            Assert.AreEqual(0, fixture.big);
+        }
+
+        [Test]
+        public void ReadsNumbersPastADoubleAsText()
+        {
+            foreach (long value in new[] { 9007199254740993, -9007199254740993, long.MaxValue, long.MinValue })
+            {
+                fixture.big = value;
+                Assert.AreEqual(JTokenType.String, Read("big").Type);
+                Assert.AreEqual(value.ToString(System.Globalization.CultureInfo.InvariantCulture), (string)Read("big"));
+            }
+            foreach (long value in new[] { 9007199254740992, -9007199254740992, 0 })
+            {
+                fixture.big = value;
+                Assert.AreEqual(JTokenType.Integer, Read("big").Type);
+                Assert.AreEqual(value, (long)Read("big"));
+            }
+        }
+
         [Test]
         public void RefusesSizesFloatsAndCharsOutOfRange()
         {

@@ -90,7 +90,7 @@ namespace DotAsset.Tests
         {
             Check("Values",
                 "whole", "3", "whole", "true",
-                "big", "18446744073709551615",
+                "big", "18446744073709551615", "big", "'9007199254740993'", "big", "9007199254740992",
                 "number", "0.1", "number", "'NaN'", "number", "'Infinity'", "number", "'-Infinity'",
                 "precise", "0.1",
                 "flag", "true", "flag", "'false'", "flag", "1",

@@ -51,6 +51,7 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 import uuid
 from contextlib import redirect_stdout
 from io import StringIO
@@ -95,7 +96,64 @@ AGENT_KEEP = ("error:", "warning:", "hint:", "interrupted", "outcome:", "task:")
 AGENT_MAX_LINES = 10
 
 
+# A --json run: where its one JSON document goes. None in every other call.
+JSON_OUT = None
+
+
+class JsonOut:
+    """Holds stdout for the one document of a --json run, and what the call said went wrong, for a call that ends
+    without a run result."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.written = False
+        self.errors = []
+
+    def write(self, document):
+        print(json.dumps(document, indent=2), file=self.stream, flush=True)
+        self.written = True
+
+
+def emit_json(document):
+    if JSON_OUT is None:
+        print(json.dumps(document, indent=2))
+    else:
+        JSON_OUT.write(document)
+
+
+def note_error(msg):
+    if JSON_OUT is not None:
+        JSON_OUT.errors.append(msg)
+
+
+def one_document(call):
+    """Runs a --json run with stdout holding one JSON document: every printed line goes to stderr. A call that
+    ends without a run result gets one with FormatVersion, ExitCode and Error."""
+    global JSON_OUT
+    JSON_OUT = out = JsonOut(sys.stdout)
+    try:
+        with redirect_stdout(sys.stderr):
+            try:
+                code = call()
+            except KeyboardInterrupt:
+                log("error: interrupted")
+                code = EXIT_FAILED
+            except Exception as e:
+                traceback.print_exc()
+                log("error: %s: %s" % (type(e).__name__, e))
+                code = EXIT_FAILED
+        if not out.written:
+            out.write({"FormatVersion": FORMAT_VERSION, "ExitCode": code,
+                       "Error": ". ".join(out.errors) or "the call ended without a result, see stderr"})
+        return code
+    finally:
+        JSON_OUT = None
+
+
 def log(msg):
+    for prefix in ("error: ", "hint: "):
+        if msg.startswith(prefix):
+            note_error(msg[len(prefix):])
     if AGENT and not msg.startswith(AGENT_KEEP):
         return
     print("[dotasset] " + msg, flush=True)
@@ -599,13 +657,17 @@ def unknown_outcome(args, task_id, result_path, may_have_written=True):
     elif may_have_written:
         line += ", check its targets"
     log(line)
+    if may_have_written:
+        note_error(line)
     code = EXIT_UNKNOWN if may_have_written else EXIT_FAILED
     if args.json:
         report = {"FormatVersion": FORMAT_VERSION, "ExitCode": code}
         if may_have_written:
             report["Outcome"] = "unknown"
         report.update({"Task": task_id, "ResultPath": result_path})
-        print(json.dumps(report, indent=2))
+        if JSON_OUT is not None:
+            report["Error"] = ". ".join(JSON_OUT.errors)
+        emit_json(report)
     return code
 
 
@@ -673,7 +735,7 @@ def print_done(args, done_path):
         return EXIT_FAILED
     print_result(result, args.quiet)
     if args.json:
-        print(json.dumps(result, indent=2))
+        emit_json(result)
     # Removed only once printed, so an interrupted print leaves the result on disk.
     try:
         os.remove(done_path)
@@ -989,7 +1051,7 @@ def finish_batch(args, proc, run, extra, task_id, batch_dir, result_path, unity_
         return EXIT_FAILED
     print_result(result, args.quiet)
     if args.json:
-        print(json.dumps(result, indent=2))
+        emit_json(result)
     try:
         os.remove(result_path)
     except OSError:
@@ -1888,7 +1950,7 @@ def run_command_line(argv):
                    help="whether an open editor or --serve host first imports files other programs wrote (default auto: in an editor only when its Auto Refresh is on)")
     p.add_argument("--graphics", action="store_true", help="headless route without -nographics")
     p.add_argument("--quiet", action="store_true", help="print only warnings, errors and the summary")
-    p.add_argument("--json", action="store_true", help="also print the full result JSON")
+    p.add_argument("--json", action="store_true", help="for runs: stdout holds one JSON document, the printed lines go to stderr")
     p.add_argument("--agent", action="store_true", help="compact output for AI agents: exit code, summary, first error, warnings, failed targets, outputs, plan")
     p.add_argument("--list", action="store_true", help="list every run the project knows")
     p.add_argument("--status", action="store_true", help="show what the editor's queue is doing")
@@ -1909,11 +1971,33 @@ def run_command_line(argv):
         if argv[i] == "--args":
             argv[i:i + 2] = ["--args=" + argv[i + 1]]
             break
-    args, extras = p.parse_known_args(argv)
-    if extras:
-        p.error('unrecognized arguments: %s; run arguments go inside --args, e.g. --args "-apply"' % " ".join(extras))
+    bad = []
+    usage_error = p.error
+
+    def error(message):
+        bad.append(message)
+        usage_error(message)
+
+    p.error = error
+    try:
+        args, extras = p.parse_known_args(argv)
+        if extras:
+            p.error('unrecognized arguments: %s; run arguments go inside --args, e.g. --args "-apply"' % " ".join(extras))
+    except SystemExit as e:
+        # argparse said it on stderr. It takes --json shortened too.
+        if e.code and any(a in ("--j", "--js", "--jso", "--json") for a in argv):
+            emit_json({"FormatVersion": FORMAT_VERSION, "ExitCode": e.code, "Error": " ".join(bad)})
+        raise
     global AGENT
     AGENT = args.agent
+    # --json is for runs. The other modes print as they always did.
+    other_mode = args.mcp or args.status or args.launch or args.serve or args.quit or args.open_scene is not None
+    if args.json and not other_mode and sys.stdout is not None:
+        return one_document(lambda: run_call(p, args))
+    return run_call(p, args)
+
+
+def run_call(p, args):
     if args.mcp:
         return mcp_main(args)
     # A mode runs only itself. Anything else given beside it was dropped, and its exit code spoke for a run that never ran.
@@ -1959,6 +2043,7 @@ def run_command_line(argv):
     if args.list:
         run = "CommandCatalogExport"
     if not run:
+        note_error("no run name given")
         p.print_usage()
         return EXIT_REFUSED
     return run_once(args, project, run, args.assets, args.extra)

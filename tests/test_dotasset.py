@@ -870,11 +870,13 @@ class QueueRoute(Base):
         editor = FakeEditor(self.project, lambda t: (gate.wait(10), result(t["RunName"], code=3))[1])
         editor.start()
         try:
-            code, out = self.call("AuditTexture", "--timeout", "1", "--json")
+            err = StringIO()
+            with redirect_stderr(err):
+                code, out = self.call("AuditTexture", "--timeout", "1", "--json")
             self.assertEqual(code, 1, "an Audit run cannot write, so a timeout is a failure, not an unknown")
             self.assertNotIn('"Outcome": "unknown"', out)
             task = re.search(r'"Task": "([0-9a-f]{32})"', out).group(1)
-            self.assertIn(task, out.split("{")[0], "the task is named in the log line too")
+            self.assertIn(task, err.getvalue(), "the task is named in the log line too")
             code, out = self.call("--result", task)
             self.assertEqual(code, 4)
             self.assertIn("still running", out)
@@ -1097,6 +1099,110 @@ class QueueRoute(Base):
         code, out = self.call("PrefabExport", "Assets/A.prefab", "--unity", self.fake_unity)
         self.assertEqual(code, 0)
         self.assertIn("route: batchmode", out)
+
+
+class JsonOutput(Base):
+    """FL-5: with --json a run's stdout holds exactly one JSON document, whatever way the call ends."""
+
+    def run_json(self, *argv, project=None):
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            try:
+                code = ops.main(["--project", project or self.project, "--json"] + list(argv))
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue(), err.getvalue()
+
+    def document(self, code, out):
+        try:
+            report = json.loads(out)
+        except ValueError:
+            self.fail("stdout is not one JSON document:\n" + out)
+        self.assertEqual(report["ExitCode"], code, out)
+        return report
+
+    def early_end(self, expected, needle, *argv, project=None):
+        code, out, err = self.run_json(*argv, project=project)
+        self.assertEqual(code, expected, out + err)
+        report = self.document(code, out)
+        self.assertEqual(report["FormatVersion"], ops.FORMAT_VERSION)
+        self.assertIn(needle, report["Error"])
+        return report, err
+
+    def test_success_and_failure_print_the_result_alone(self):
+        for exit_code in (0, 1, 3):
+            os.environ["FAKE_UNITY_EXIT"] = str(exit_code)
+            for flags in ((), ("--quiet",), ("--agent",)):
+                code, out, err = self.run_json("AuditMaterial", "--unity", self.fake_unity, *flags)
+                self.assertEqual(code, exit_code)
+                self.assertEqual(self.document(code, out)["RunName"], "AuditMaterial")
+                self.assertIn("AuditMaterial fake", err, "the printed lines went to stderr")
+
+    def test_queue_route_prints_the_result_alone(self):
+        editor = FakeEditor(self.project, lambda task: result(task["RunName"]))
+        editor.start()
+        try:
+            code, out, err = self.run_json("AuditMaterial")
+        finally:
+            editor.stop.set()
+            editor.join()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.document(code, out)["Summary"], "AuditMaterial done")
+        self.assertIn("route: editor", err)
+
+    def test_no_project(self):
+        self.early_end(2, "no Unity project found", "AuditMaterial", project=os.path.join(self.tmp, "nope"))
+
+    def test_no_unity(self):
+        self.early_end(1, "found. Pass --unity", "AuditMaterial", "--unity", os.path.join(self.tmp, "nope.exe"))
+
+    def test_project_held(self):
+        with mock.patch.object(ops, "project_locked", return_value=True):
+            self.early_end(2, "task queue never came up", "AuditMaterial", "--startup-wait", "1")
+
+    def test_scripts_do_not_compile(self):
+        os.environ["FAKE_UNITY_MODE"] = "compile_error"
+        _, err = self.early_end(1, "does not compile", "AuditMaterial", "--unity", self.fake_unity)
+        self.assertIn("error CS1002", err)
+
+    def test_refused_by_the_wrapper(self):
+        self.early_end(2, "AssetList", "AuditMaterial", "--args", "-assets=Assets/A.mat")
+        self.early_end(2, "--force only goes with", "AuditMaterial", "--force")
+        self.early_end(2, "no run name")
+
+    def test_bad_arguments(self):
+        self.early_end(2, "unrecognized arguments", "EditAsset", "--apply")
+        self.early_end(2, "--timeout", "EditAsset", "--timeout", "0")
+
+    def test_timeout_without_a_result(self):
+        os.environ["FAKE_UNITY_MODE"] = "hang_after_start"
+        report, _ = self.early_end(4, "did not finish", "EditMaterial", "--unity", self.fake_unity, "--timeout", "2", "--args", "-apply")
+        self.assertEqual(report["Outcome"], "unknown")
+        self.assertTrue(report["Task"])
+        os.environ["FAKE_UNITY_MODE"] = "crash"
+        report, _ = self.early_end(1, "without a result", "AuditMaterial", "--unity", self.fake_unity)
+        self.assertNotIn("Outcome", report)
+
+    def test_queue_timeout_before_the_editor_takes_the_task(self):
+        editor = FakeEditor(self.project, lambda task: None, claim=False)
+        editor.start()
+        try:
+            self.early_end(1, "never picked the task up", "AuditMaterial", "--timeout", "1")
+        finally:
+            editor.stop.set()
+            editor.join()
+
+    def test_uncaught_exception_and_interrupt(self):
+        with mock.patch.object(ops, "route", side_effect=RuntimeError("boom")):
+            _, err = self.early_end(1, "RuntimeError: boom", "AuditMaterial")
+        self.assertIn("Traceback", err)
+        with mock.patch.object(ops, "route", side_effect=KeyboardInterrupt):
+            self.early_end(1, "interrupted", "AuditMaterial")
+
+    def test_without_json_nothing_moves(self):
+        code, out = self.call("AuditMaterial", "--unity", self.fake_unity)
+        self.assertIn("[dotasset] route: batchmode", out)
+        self.assertIn("AuditMaterial fake", out)
 
 
 class BatchRoute(Base):

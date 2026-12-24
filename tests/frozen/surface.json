@@ -560,6 +560,7 @@
     "run": "value"
   },
   "wrapper-report": {
+    "Error": true,
     "ExitCode": true,
     "FormatVersion": true,
     "Outcome": true,

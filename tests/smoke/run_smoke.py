@@ -51,12 +51,6 @@ def spec(name, data, tmp):
     return path.replace("\\", "/")
 
 
-def result_json(stdout):
-    """The result JSON --json prints after the log."""
-    start = stdout.rfind("\n{")
-    return json.loads(stdout[start + 1:] if start >= 0 else stdout)
-
-
 def export_of(run, base, asset=None, args=None):
     """Runs an export and returns the parsed export file, or raises with the run's output. The header must name
     the run and this repo's version: an older DotAsset installed in the project would test the wrong code."""
@@ -64,7 +58,7 @@ def export_of(run, base, asset=None, args=None):
     r = subprocess.run(base + ["--json"] + argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError("%s exit %s\n%s" % (run, r.returncode, r.stdout + r.stderr))
-    outputs = result_json(r.stdout).get("Outputs") or []
+    outputs = json.loads(r.stdout).get("Outputs") or []
     if not outputs:
         raise RuntimeError(run + " wrote no output")
     with open(outputs[-1], encoding="utf-8") as f:
@@ -94,7 +88,7 @@ def call(base, argv):
     """Runs the wrapper with --json and returns the process and the parsed result ({} when there is none)."""
     r = subprocess.run(base + ["--json"] + argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
-        res = result_json(r.stdout)
+        res = json.loads(r.stdout)
     except ValueError:
         res = {}
     args = argv[argv.index("--args") + 1] if "--args" in argv[:-1] else ""
@@ -1558,11 +1552,11 @@ def check_project_named(base, tmp):
     problem = None
     for p in targets + [scene]:
         r, res = call(base, ["DeleteAsset", p, "--args", "-scandir=" + ROOT])
-        if "nothing at that path" in r.stdout and on_disk(base, p):
+        if "nothing at that path" in r.stderr and on_disk(base, p):
             # Its script is not compiled here, as for template URP assets without the URP package: no asset to test.
             continue
         # The reason must be the reference, not an unsaved open scene.
-        if r.returncode != 1 or res.get("Plan") or not on_disk(base, p) or "reference(s) remain" not in r.stdout:
+        if r.returncode != 1 or res.get("Plan") or not on_disk(base, p) or "reference(s) remain" not in r.stderr:
             problem = "DeleteAsset of %s, which the project names, exit %s, planned %s" % (p, r.returncode, res.get("Plan"))
             break
     undone = expect(base, "UndoRun of the build scene", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
@@ -1983,10 +1977,10 @@ def check_journal_undo(base, tmp):
     if problem:
         return problem
     r, _ = call(base, ["--result", finished])
-    if r.returncode != 3 or "planted result" not in r.stdout:
+    if r.returncode != 3 or "planted result" not in r.stderr:
         return run_failed("--result of a task whose result was written before the editor stopped, expected exit 3", r)
     r, _ = call(base, ["--result", died])
-    if r.returncode != 4 or "editor stopped" not in r.stdout or "its journal %s was recovered" % cut not in r.stdout:
+    if r.returncode != 4 or "editor stopped" not in r.stderr or "its journal %s was recovered" % cut not in r.stderr:
         return run_failed("--result of a task the editor died in, expected exit 4 naming journal " + cut, r)
     problem = undo_interrupted(base, mat, cut, queue)
     if problem:
@@ -2155,7 +2149,7 @@ def check_expired_task(base, tmp):
     while not os.path.exists(done) and time.time() < deadline:
         time.sleep(0.2)
     r, _ = call(base, ["--result", task])
-    if r.returncode != 2 or "expired" not in r.stdout:
+    if r.returncode != 2 or "expired" not in r.stderr:
         return run_failed("--result of an expired task, expected exit 2 and 'expired'", r)
     if export_of("MaterialExport", base, mat).get("RenderQueue") != before:
         return "the expired EditMaterial task changed Blue.mat"
@@ -2354,7 +2348,7 @@ def check_importer(base, tmp):
     meta = os.path.join(project_of(base), *(texture + ".meta").split("/"))
     stamp = os.path.getmtime(meta)
     r, res = call(base, ["EditImporter", "--args", '-spec="%s" -apply' % fix])
-    if r.returncode != 0 or "already has these settings" not in r.stdout or journal_of(res) \
+    if r.returncode != 0 or "already has these settings" not in r.stderr or journal_of(res) \
             or os.path.getmtime(meta) != stamp:
         return "an EditImporter rerun with nothing to change wrote the texture again, exit %s, journal %s" % (
             r.returncode, journal_of(res))

@@ -96,7 +96,7 @@ A copy does not update with the package: after a run it prints a `warning: dotas
 | `--startup-wait SEC` | how long to wait for a starting editor's queue, whole seconds, at least 1, default 300 |
 | `--graphics` | headless route without `-nographics` (GPU checks in `AuditMaterial` need it) |
 | `--quiet` | print only warnings, errors and the summary |
-| `--json` | also print the full result JSON |
+| `--json` | for runs: stdout holds the result JSON and nothing else, every printed line goes to stderr. Not for `--status`, `--launch`, `--serve`, `--quit`, `--open-scene` or `--mcp` |
 | `--agent` | compact output for agents, one fact per line: a `[dotasset] task:` line with the task id (editor or host route), `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` and, on failure, `log:`. The wrapper's own messages start with `[dotasset]` (`hint:`, `error:`, `outcome:`, `interrupted`), and a run it gives up on has no `exit` line. Info lines and wrapper progress are dropped, lists stop at 10 |
 | `--list`, `--status` | every run with its summary; what the editor's queue is doing |
 | `--result <task>` | the result of a task the wrapper gave up on (exit 4), once the editor finishes it. Exit 4 while it still runs, 2 when it was already read |
@@ -189,7 +189,7 @@ A tool result is the run's `--agent` output as text: the `task:` line (editor or
 
 Every run prints its log, then `[dotasset] <summary>` and the path of its log file. Lines starting `error:` and `warning:` are the ones to read first.
 
-The result JSON (`--json`, `--result`, the Unity CLI route) holds `DotAssetVersion`, `FormatVersion`, `RunName`, `ExitCode`, `DryRun`, `Summary`, `Error`, `Warnings` and `Errors` (counts), `Seconds`, `LogFile`, `Outputs`, `FailedTargets` and `Lines` (the log). A dry run adds `Plan`, `PlanTruncated` and `PlanTotals`, and a run that stopped partway can add `Outcome` (`unknown`). When the wrapper itself gives up on a run, `--json` prints only `FormatVersion`, `ExitCode`, `Task`, `ResultPath` and, when a write is possible, `Outcome`.
+The result JSON (`--json`, `--result`, the Unity CLI route) holds `DotAssetVersion`, `FormatVersion`, `RunName`, `ExitCode`, `DryRun`, `Summary`, `Error`, `Warnings` and `Errors` (counts), `Seconds`, `LogFile`, `Outputs`, `FailedTargets` and `Lines` (the log). A dry run adds `Plan`, `PlanTruncated` and `PlanTotals`, and a run that stopped partway can add `Outcome` (`unknown`). A `--json` call that ends without a run result (no project, no Unity, the project held, scripts that do not compile, a bad argument, a timeout) prints `FormatVersion`, `ExitCode` and `Error`. One that gives up on a started task adds `Task`, `ResultPath` and, when a write is possible, `Outcome`.
 
 | Exit code | Meaning |
 | --- | --- |

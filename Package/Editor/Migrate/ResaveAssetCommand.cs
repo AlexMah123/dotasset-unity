@@ -175,7 +175,13 @@ namespace DotAsset
             foreach (string path in list)
             {
                 string error = logged.FirstOrDefault(m => AssetScan.Names(m, path));
-                if (error != null && WriteTimes(path) == before[path])
+                string metaError = logged.FirstOrDefault(m => AssetScan.Names(m, path + ".meta"));
+                if (metaError != null && content[path].EndsWith("|" + RunJournal.Hash(path + ".meta"), StringComparison.Ordinal))
+                {
+                    ctx.FailTarget(path, "Unity did not write the .meta file: " + metaError);
+                    resaved--;
+                }
+                else if (error != null && WriteTimes(path) == before[path])
                 {
                     ctx.FailTarget(path, "Unity did not write the file: " + error);
                     resaved--;

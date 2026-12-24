@@ -172,6 +172,27 @@ namespace DotAsset.Tests
             }
         }
 
+        // Unity logs that it could not write the .meta and goes on. The run said that it succeeded.
+        [Test]
+        public void AResaveThatCannotWriteTheMetaFails([Values("", "-metaonly ")] string kind)
+        {
+            SceneSession.HeadlessInTest = null;
+            // A .meta without the importer's settings, the resave fills them in.
+            File.WriteAllText(Absolute(Red) + ".meta", "fileFormatVersion: 2\nguid: " + AssetDatabase.AssetPathToGUID(Red) + "\n");
+            AssetDatabase.ImportAsset(Red);
+            string before = File.ReadAllText(Absolute(Red) + ".meta");
+            RunResult r;
+            using (Hold(Red + ".meta", KeepsDelete))
+            {
+                r = Run("ResaveAsset", kind + "-apply", Red);
+            }
+            Assert.AreEqual(before, File.ReadAllText(Absolute(Red) + ".meta"));
+            Assert.AreEqual(1, r.ExitCode, Lines(r));
+            CollectionAssert.AreEqual(new[] { Red }, r.FailedTargets, Lines(r));
+            Ok("ResaveAsset", kind + "-apply", Red);
+            Assert.AreNotEqual(before, File.ReadAllText(Absolute(Red) + ".meta"), "the resave had nothing to write, the case is gone");
+        }
+
         // A headless Unity shows no dialog: it tries the write itself and its error is the reason, as before.
         [Test]
         public void HeadlessUnityStillTriesItself()

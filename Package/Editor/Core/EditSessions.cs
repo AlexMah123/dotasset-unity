@@ -559,8 +559,7 @@ namespace DotAsset
     }
 
     // Any other asset object. A clone taken up front is copied back when the session is dropped.
-    // Importers and the parts of an animator controller are kept in a SerializedObject instead, a script's
-    // ScriptableObject as JSON.
+    // The types KeepsProperties names are kept in a SerializedObject instead, a script's ScriptableObject as JSON.
     public sealed class AssetSnapshot : IDisposable
     {
         readonly Object target;
@@ -580,12 +579,9 @@ namespace DotAsset
             hideFlags = target.hideFlags;
             wasDirty = EditorUtility.IsDirty(target);
             var so = target as ScriptableObject;
-            if (target is AssetImporter || target is AnimatorController || target is AnimatorStateMachine || target is AnimatorState || target is BlendTree)
+            if (KeepsProperties(target))
             {
-                // Importers cannot be cloned, and their JSON does not bring texture settings back. Unity 2022.3
-                // and 6000.0 log an assertion when they clone a state machine, a state with a transition or a behaviour,
-                // a blend tree with children or a controller with behaviours on a synced layer. A SerializedObject keeps
-                // the values it read until it is updated, so it is the copy.
+                // A SerializedObject keeps the values it read until it is updated, so it is the copy.
                 saved = new SerializedObject(target);
             }
             else if (so != null && MonoScript.FromScriptableObject(so) != null)
@@ -599,6 +595,21 @@ namespace DotAsset
                 clone = Object.Instantiate(target);
                 clone.hideFlags = HideFlags.HideAndDontSave;
             }
+        }
+
+        // The types a clone does not work for.
+        static bool KeepsProperties(Object o)
+        {
+            // Importers cannot be cloned, and their JSON does not bring texture settings back.
+            return o is AssetImporter
+                // Unity 2022.3 and 6000.0 log an assertion when they clone a state machine, a state with a transition or
+                // a behaviour, a blend tree with children, a controller with behaviours on a synced layer or a shader
+                // variant collection.
+                || o is AnimatorController || o is AnimatorStateMachine || o is AnimatorState || o is BlendTree || o is ShaderVariantCollection
+                // Destroying the clone of a terrain takes the alpha maps of the restored one along.
+                || o is TerrainData
+                // The clone of a mixer group has a new id. The types of a mixer's parts are internal.
+                || o.GetType().Namespace == "UnityEditor.Audio";
         }
 
         public void Commit()

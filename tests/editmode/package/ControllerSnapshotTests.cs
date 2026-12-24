@@ -19,8 +19,8 @@ namespace DotAsset.Tests
         static readonly string Swing = Folder + "/Swing.anim";
         static readonly string Sway = Folder + "/Sway.anim";
 
-        // Behaviours on a state, a sub-state machine and a synced layer, which also has a motion, a blend tree and transitions. With broken, one
-        // behaviour of each has a missing script.
+        // Behaviours on a state, a sub-state machine and a synced layer, which also has a motion, a blend tree and
+        // transitions. With broken, one behaviour of each has a missing script.
         static void NewRig(bool broken)
         {
             AssetDatabase.CreateAsset(new AnimationClip(), Swing);
@@ -74,8 +74,13 @@ namespace DotAsset.Tests
         // Every serialized property of every object in the file, and whether the object has unsaved changes.
         static string[] State()
         {
+            return State(Objects());
+        }
+
+        internal static string[] State(Object[] objects)
+        {
             var lines = new List<string>();
-            foreach (Object o in Objects())
+            foreach (Object o in objects)
             {
                 string id = Id(o);
                 lines.Add(id + " dirty " + EditorUtility.IsDirty(o));

@@ -120,7 +120,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 
 ```json
 {
-  "ExporterVersion": "1.0.0",
+  "ExporterVersion": "1.0.1",
   "FormatVersion": 3,
   "ExportType": "PrefabExport",
   "AssetPath": "Assets/Prefabs/Player.prefab",

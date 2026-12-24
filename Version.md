@@ -6,6 +6,21 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 A patch (1.0.x) holds fixes, test upgrades and docs. A minor version (1.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. A change that breaks existing calls comes only in 2.0.0. [Stability](Package/Documentation~/AI-Guide.md#stability) says what that covers.
 
+### 1.0.1
+
+Fixes found while a game was made with 1.0.0, and hidden test runs that make no sound. Nothing to change when you come from 1.0.0. Names, specs and formats are the same, the variable `DOTASSET_SILENT` is new.
+
+- A Unity without a window plays no sound, so tests and pictures of a game can run while somebody works at the computer. That goes for every Unity the wrapper starts without a visible window, and for one that `unity test` starts. `DOTASSET_SILENT=0` turns the sound on, for example for a test that measures it. The mute button of your own editors stays as it is
+- Fixed: `CreateAsset` and `EditMaterial` fail every material on a shader Unity knows does not compile. Before, only the first one failed and the others were reported as written. On Unity 6000.7 see the [known problems](README.md#limits)
+- Fixed: a TextMeshPro text that a spec adds to an inactive object gets the project's default font in its file, as an active one does
+- Fixed: `DeleteAsset` fails when another program keeps the `.meta`, and brings the asset back. Before, it reported success and the `.meta` stayed
+- Fixed: `RebindAnimation` warns when `-type` names a type that does not exist
+- Fixed: `--serve --graphics` starts a host with a graphics device. Before, `--graphics` was ignored without a word. A run that goes to an open editor, or to a host without one, warns that `--graphics` does nothing there
+- Fixed: `--serve` on a project that does not compile prints the `error CS` lines and names the host's own log
+- Fixed: a headless run started by a program without a console failed with `cannot start Unity: [WinError 6]`, and a Unity past `--timeout` was not stopped there
+- The game template and [Game-Start.md](Package/Documentation~/Game-Start.md) make silent checks the standard, and say how to keep a findings list, take pictures of the game and work with several agents
+- Tests: 202 unit tests, 1288 EditMode tests
+
 ### 1.0.0
 
 Runs, arguments, specs, exit codes and the JSON are stable from here on: they change or go only in 2.0.0. Nothing to change when you come from 0.17.0, and nothing new to call.

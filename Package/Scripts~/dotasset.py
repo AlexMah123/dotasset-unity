@@ -86,7 +86,7 @@ EXIT_UNKNOWN = 4
 FORMAT_VERSION = 3
 
 # The package this copy of the wrapper came with, bumped together with DotAssetVersion.cs and package.json.
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 BUSY_STATES = {"busy", "compiling", "importing", "playmode", "reloading", "starting"}
 

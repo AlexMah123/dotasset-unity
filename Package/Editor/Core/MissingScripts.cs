@@ -71,7 +71,13 @@ namespace DotAsset
         // The document of the object with this id as the text has it, or null.
         public static string Body(string text, long id)
         {
-            int at = text.IndexOf("--- !u!114 &" + id.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            string header = "--- !u!114 &" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            int at = text.IndexOf(header, StringComparison.Ordinal);
+            // 12 also starts the header of 123, the id has to end there.
+            while (at >= 0 && at + header.Length < text.Length && char.IsDigit(text[at + header.Length]))
+            {
+                at = text.IndexOf(header, at + header.Length, StringComparison.Ordinal);
+            }
             if (at < 0)
             {
                 return null;

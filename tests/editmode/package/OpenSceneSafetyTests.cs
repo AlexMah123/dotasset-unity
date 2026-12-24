@@ -393,6 +393,17 @@ namespace DotAsset.Tests
             return log;
         }
 
+        // An id that starts another one must not find the document of the longer one.
+        [Test]
+        public void AScriptIsFoundByItsWholeId()
+        {
+            string longer = "--- !u!114 &123\nMonoBehaviour:\n  hp: 1", own = "--- !u!114 &12 stripped\nMonoBehaviour:\n  hp: 2";
+            Assert.AreEqual(own, MissingScripts.Body(longer + "\n" + own + "\n", 12));
+            Assert.AreEqual(longer, MissingScripts.Body(longer + "\n" + own + "\n", 123));
+            Assert.IsNull(MissingScripts.Body(longer + "\n", 12));
+            Assert.AreEqual("--- !u!114 &12", MissingScripts.Body(longer + "\n--- !u!114 &12", 12));
+        }
+
         [Test]
         public void AnOwnRunThatLosesValuesSaysSoAndBlocksTheNextSave([Values("script", "type", "remove")] string kind)
         {

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -558,7 +559,8 @@ namespace DotAsset
     }
 
     // Any other asset object. A clone taken up front is copied back when the session is dropped.
-    // Importers are snapshotted through EditorJsonUtility instead, Object.Instantiate does not clone them.
+    // Importers and the parts of an animator controller are kept in a SerializedObject instead, a script's
+    // ScriptableObject as JSON.
     public sealed class AssetSnapshot : IDisposable
     {
         readonly Object target;
@@ -578,10 +580,12 @@ namespace DotAsset
             hideFlags = target.hideFlags;
             wasDirty = EditorUtility.IsDirty(target);
             var so = target as ScriptableObject;
-            if (target is AssetImporter)
+            if (target is AssetImporter || target is AnimatorController || target is AnimatorStateMachine || target is AnimatorState || target is BlendTree)
             {
-                // Importers cannot be cloned, and their JSON does not bring texture settings back. A SerializedObject
-                // keeps the values it read until it is updated, so it is the copy.
+                // Importers cannot be cloned, and their JSON does not bring texture settings back. Unity 2022.3
+                // and 6000.0 log an assertion when they clone a state machine, a state with a transition or a behaviour,
+                // a blend tree with children or a controller with behaviours on a synced layer. A SerializedObject keeps
+                // the values it read until it is updated, so it is the copy.
                 saved = new SerializedObject(target);
             }
             else if (so != null && MonoScript.FromScriptableObject(so) != null)

@@ -102,7 +102,7 @@ python dotasset.py ResaveAsset "Assets/Prefabs" --args "-type=GameObject -apply"
 
 Uses `AssetDatabase.ForceReserializeAssets`. Scripts and folders are skipped.
 
-A controller with a behaviour whose script is missing is resaved with a warning: the save drops the link to it, see [EditAnimatorController](Edit.md#editanimatorcontroller). `RebindAnimation` and `RemapReference` warn the same way when they save such a controller. Before Unity 6000.7 `RemapReference` fails such a controller instead, on an assertion Unity logs, and writes nothing to it.
+A controller with a behaviour whose script is missing is resaved with a warning: the save drops the link to it, see [EditAnimatorController](Edit.md#editanimatorcontroller). `RebindAnimation` and `RemapReference` warn the same way when they save such a controller.
 
 After a field rename use `RenameField`, not `[FormerlySerializedAs]` and a resave. The resave writes the new name only where the component itself is saved. An override in a prefab variant, on a nested instance or in a scene keeps the old name, and once the attribute is gone Unity ignores it and the value falls back to the prefab's, without an error. With `-dependson=<script>` the run warns, in the dry run too, for each prefab and scene under `-scandir` that overrides a field the script's class no longer has, and `RenameField` carries those overrides over. The exit code stays 0. Only top-level fields are looked at, and only components of that script, not of its subclasses. The attribute is for assets you cannot rewrite, those outside the project: keep it in the class as long as they exist.
 

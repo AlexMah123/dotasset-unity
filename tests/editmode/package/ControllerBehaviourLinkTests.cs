@@ -108,6 +108,14 @@ namespace DotAsset.Tests
             Check("EditAsset", Spec("{'Targets': [{'AssetPath': '" + Ghost + "', 'Sub': 'Inner', 'SubType': 'AnimationClip', 'Properties': {'m_SampleRate': 24}}]}"));
         }
 
+        // Haunted holds one behaviour with a missing script and one with a script.
+        [Test]
+        public void EditAssetOnAState()
+        {
+            NewGhost();
+            Check("EditAsset", Spec("{'Targets': [{'AssetPath': '" + Ghost + "', 'Sub': 'Haunted', 'SubType': 'AnimatorState', 'Properties': {'m_Speed': 2}}]}"));
+        }
+
         [Test]
         public void EditAnimationClip()
         {
@@ -126,20 +134,7 @@ namespace DotAsset.Tests
         public void RemapReference()
         {
             NewGhost();
-            byte[] before = File.ReadAllBytes(Absolute(Ghost));
-            string args = "-from=" + Swing + " -to=" + Sway + " -scandir=" + Folder;
-            RunResult dry = Ok("RemapReference", args);
-            if (Run("RemapReference", args + " -apply").ExitCode != 0)
-            {
-                // Before 6000.7 Unity fails an assertion on the snapshot of such a controller, nothing is saved.
-                CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Ghost)), "a failed remap wrote");
-                Assert.Ignore("this Unity cannot remap in a controller with a missing script");
-            }
-            Assert.AreEqual(0, Links(), "the save kept the links, nothing to warn of");
-            OneWarning(dry, "dry run");
-            Ok("UndoRun", "-run=last -apply");
-            CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Ghost)), "UndoRun did not restore the file");
-            OneWarning(Ok("RemapReference", args + " -apply"), "apply");
+            Check("RemapReference", "-from=" + Swing + " -to=" + Sway + " -scandir=" + Folder);
         }
 
         [Test]

@@ -13,10 +13,20 @@ namespace DotAsset
     {
         const string BeforeRefreshKey = "DotAsset.WindowsBeforeRefresh";
         static readonly PropertyInfo Flag = typeof(EditorWindow).GetProperty("hasUnsavedChanges");
+        // The Input System's Input Actions window keeps a flag of its own, and asks through EditorApplication.wantsToQuit
+        // while it is set. Null without that package.
+        static readonly Type InputActions = Type.GetType("UnityEngine.InputSystem.Editor.InputActionsEditorWindow, Unity.InputSystem");
+        static readonly FieldInfo InputActionsFlag = InputActions == null ? null
+            : InputActions.GetField("m_IsDirty", BindingFlags.Instance | BindingFlags.NonPublic);
 
         static IEnumerable<EditorWindow> All
         {
-            get { return Resources.FindObjectsOfTypeAll<EditorWindow>().Where(w => w.hasUnsavedChanges); }
+            get { return Resources.FindObjectsOfTypeAll<EditorWindow>().Where(w => w.hasUnsavedChanges || InputActionsUnsaved(w)); }
+        }
+
+        static bool InputActionsUnsaved(EditorWindow window)
+        {
+            return InputActionsFlag != null && InputActions.IsInstanceOfType(window) && true.Equals(InputActionsFlag.GetValue(window));
         }
 
         public static List<string> Names()
@@ -49,6 +59,10 @@ namespace DotAsset
                 if (window != null && window.hasUnsavedChanges)
                 {
                     Flag.GetSetMethod(true).Invoke(window, new object[] { false });
+                }
+                if (window != null && InputActionsUnsaved(window))
+                {
+                    InputActionsFlag.SetValue(window, false);
                 }
             }
         }

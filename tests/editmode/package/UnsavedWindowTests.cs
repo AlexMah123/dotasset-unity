@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
@@ -85,6 +86,33 @@ namespace DotAsset.Tests
             }
             UnsavedWindows.Discard();
             CollectionAssert.IsEmpty(UnsavedWindows.Names());
+        }
+
+        // The Input Actions window has a flag of its own and asks through EditorApplication.wantsToQuit.
+        [Test]
+        public void AnInputActionsWindowRefusesTheQuitAndForceClosesIt()
+        {
+            Type type = Type.GetType("UnityEngine.InputSystem.Editor.InputActionsEditorWindow, Unity.InputSystem");
+            FieldInfo dirty = type == null ? null : type.GetField("m_IsDirty", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (dirty == null)
+            {
+                Assert.Ignore("this project has no Input Actions window");
+            }
+            var actions = (EditorWindow)ScriptableObject.CreateInstance(type);
+            try
+            {
+                StringAssert.DoesNotContain(type.FullName, TaskQueue.UnsavedWork("quit", true) ?? string.Empty);
+                dirty.SetValue(actions, true);
+                StringAssert.Contains(type.FullName, TaskQueue.UnsavedWork("quit", true) ?? "nothing is unsaved");
+                UnsavedWindows.Discard();
+                Assert.IsFalse((bool)dirty.GetValue(actions), "the window would still ask");
+                CollectionAssert.IsEmpty(UnsavedWindows.Names());
+            }
+            finally
+            {
+                dirty.SetValue(actions, false);
+                Object.DestroyImmediate(actions);
+            }
         }
 
         // Another scene leaves the windows as they are.

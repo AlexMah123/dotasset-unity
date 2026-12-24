@@ -92,8 +92,9 @@ namespace DotAsset.Tests
     }
 
     // What an earlier run found must not be approved with this one's.
+    // Not named Frozen: it holds every test, a --filter that matches its name runs them all.
     [SetUpFixture]
-    public sealed class FrozenSetUp
+    public sealed class ClearFoundNames
     {
         [OneTimeSetUp]
         public void Clear()

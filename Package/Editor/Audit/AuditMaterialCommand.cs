@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 
 namespace DotAsset
 {
@@ -134,18 +135,21 @@ namespace DotAsset
         static IEnumerable<string> Candidates(Material mat, Shader shader)
         {
             var toggled = new HashSet<string>();
+            // The first property read lets the shader's editor change the material, which marks it unsaved. So a copy is read.
+            var reader = new Material(mat) { hideFlags = HideFlags.HideAndDontSave };
             for (int i = 0; i < shader.GetPropertyCount(); i++)
             {
                 string name = shader.GetPropertyName(i);
                 foreach (string attribute in shader.GetPropertyAttributes(i))
                 {
                     Match toggle = Toggle.Match(attribute);
-                    if (toggle.Success && IsOn(mat, shader.GetPropertyType(i), name))
+                    if (toggle.Success && IsOn(reader, shader.GetPropertyType(i), name))
                     {
                         toggled.Add(toggle.Groups[1].Success ? toggle.Groups[1].Value : name.ToUpperInvariant() + "_ON");
                     }
                 }
             }
+            Object.DestroyImmediate(reader);
             var enabled = new HashSet<string>(mat.shaderKeywords);
             // The engine declares keywords of its own, stereo rendering for one, which are no one's toggle.
             return shader.keywordSpace.keywords.Where(k => k.type == ShaderKeywordType.UserDefined && !enabled.Contains(k.name))

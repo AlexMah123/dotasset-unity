@@ -39,11 +39,11 @@ namespace DotAsset.Tests
             get { return AssetDatabase.LoadAssetAtPath<Material>(Mat); }
         }
 
-        static void Create(string editor = "CopyingShaderGUI")
+        static void Create(string editor = "CopyingShaderGUI", string property = "")
         {
             string shader = Folder + "/Copying.shader";
             File.WriteAllText(Absolute(shader), "Shader \"Hidden/DotAssetCopying\" { Properties { _Base (\"Base\", Float) = 1 _Copy (\"Copy\", Float) = 1 "
-                + "_Other (\"Other\", Float) = 1 _Tex (\"Tex\", 2D) = \"white\" {} } SubShader { Pass { } } CustomEditor \"DotAsset.Tests." + editor + "\" }");
+                + "_Other (\"Other\", Float) = 1 " + property + " _Tex (\"Tex\", 2D) = \"white\" {} } SubShader { Pass { } } CustomEditor \"DotAsset.Tests." + editor + "\" }");
             AssetDatabase.ImportAsset(shader);
             var mat = new Material(AssetDatabase.LoadAssetAtPath<Shader>(shader));
             AssetDatabase.CreateAsset(mat, Mat);
@@ -178,6 +178,17 @@ namespace DotAsset.Tests
                     break;
             }
             Clean(run);
+        }
+
+        // The toggle is on and the shader does not declare its keyword, so the audit looks at the toggle's value.
+        [Test]
+        public void AnAuditLeavesNoMaterialUnsaved()
+        {
+            Create("CopyingShaderGUI", "[Toggle(_USE)] _Use (\"Use\", Float) = 1");
+            Outside("- _Base: 1", "- _Base: 5");
+            Clean("the import");
+            Assert.IsTrue(HasIssue(Report("AuditMaterial", 3, "", Mat), "M5", Mat));
+            Clean("the audit");
         }
 
         static string MakeTexture(string name)

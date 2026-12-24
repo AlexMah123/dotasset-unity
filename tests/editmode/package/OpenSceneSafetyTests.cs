@@ -265,7 +265,7 @@ namespace DotAsset.Tests
         {
             // Without the summary, which has the time in it, and the journal's id.
             return "exit " + r.ExitCode + " warnings " + r.Warnings + " errors " + r.Errors + "\n"
-                + string.Join("\n", r.Lines.Where(l => !l.Contains("journal") && !l.Contains("UndoRun") && !l.Contains("0.")).ToArray())
+                + string.Join("\n", r.Lines.Where(l => !l.Contains("journal") && !l.Contains("UndoRun") && !System.Text.RegularExpressions.Regex.IsMatch(l, @", \d+[.,]\ds$")).ToArray())
                 + "\n" + string.Join("\n", r.Plan.Select(p => p.ToString(Newtonsoft.Json.Formatting.None)).ToArray());
         }
 

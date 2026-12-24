@@ -1425,19 +1425,25 @@ def launch(args, project, serve=False):
 def launch_locked(args, project, queue_root, serve=False):
     proc = keeper = None
     what = "host" if serve else "editor"
+    host_log = os.path.join(queue_root, "batch", "serve.unity.log")
     if live_editor(queue_root) is None and not project_locked(project):
         unity = find_unity(args.unity, project)
         if not unity:
             log("error: no Unity %s found. Pass --unity <path to the editor executable> or set DOTASSET_UNITY" % (project_unity_version(project) or "?"))
             return EXIT_FAILED
         if serve:
-            os.makedirs(os.path.join(queue_root, "batch"), exist_ok=True)
+            os.makedirs(os.path.dirname(host_log), exist_ok=True)
+            try:
+                # A host that ends before it opens its log must not be explained by the last one's.
+                os.remove(host_log)
+            except OSError:
+                pass
             keep_scene_setup(project, queue_root)
             cmd = [unity, "-batchmode"]
             if not args.graphics:
                 cmd.append("-nographics")
             cmd += ["-projectPath", project, "-executeMethod", "DotAsset.Cli.Serve",
-                    "-logFile", os.path.join(queue_root, "batch", "serve.unity.log")]
+                    "-logFile", host_log]
         else:
             cmd = [unity, "-projectPath", project]
         keeper = FocusKeeper() if sys.platform == "win32" and not args.visible and not serve else None
@@ -1472,6 +1478,10 @@ def launch_locked(args, project, queue_root, serve=False):
             log("error: the editor is open but its queue is paused (Window > DotAsset > Accept tasks)")
             return EXIT_REFUSED
         if proc is not None and alive is None and proc.poll() is not None:
+            if serve:
+                log("error: Unity exited with %s before its task queue came up" % proc.returncode)
+                explain_unity_log(host_log)
+                return EXIT_FAILED
             log("error: Unity exited with %s before its task queue came up. Check %s" % (proc.returncode, editor_log_hint()))
             return EXIT_FAILED
         # Unity tries to take the focus more than once while it starts.
@@ -1481,8 +1491,11 @@ def launch_locked(args, project, queue_root, serve=False):
                 if n % 10 == 0:
                     minimize_windows(proc.pid)
             time.sleep(0.01)
-    log("error: the editor did not take tasks within %ds (last state: %s). Compile errors, a Safe Mode prompt or a license "
-        "dialog can hold it, check %s" % (args.startup_wait, last_state or "no heartbeat", editor_log_hint()))
+    # A Unity that was open before this call may be an editor or a host, only one started here is known to be a host.
+    started_host = serve and proc is not None
+    log("error: the %s did not take tasks within %ds (last state: %s). Compile errors, a Safe Mode prompt or a license "
+        "dialog can hold it, check %s" % ("host" if started_host else "editor", args.startup_wait, last_state or "no heartbeat",
+                                          host_log if started_host else editor_log_hint()))
     return EXIT_FAILED
 
 

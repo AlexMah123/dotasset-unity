@@ -227,7 +227,6 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - A run that saves an Animator controller drops a state's link to a script that is missing, as any save in Unity does. The run warns, in a dry run too, and `UndoRun` brings the link back.
 - `CreateAsset` and `EditMaterial` can report success for a material whose shader does not compile. Run `AuditMaterial` after a shader changed.
 - A TextMeshPro text that a spec adds has no font in its file. It shows the default font in the game. [Edit.md](Package/Documentation~/Edit.md#hierarchy-ops) says how to set one.
-- `--serve` on a project that does not compile stops without showing the errors, and names the wrong log. Any plain run shows them.
 
 ## Compared with other tools
 

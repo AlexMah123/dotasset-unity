@@ -203,6 +203,8 @@ if mode == "unresolved":
         f.write("noise before\nAn error occurred while resolving packages:\n  Project has invalid dependencies:\n"
                 "    com.alexmah.dotasset: No 'git' executable was found.\nExiting without the bug reporter.\n")
     sys.exit(1)
+if mode == "no_log":
+    sys.exit(1)
 if mode == "crash":
     with open(log, "w") as f:
         f.write("Crash!!!\n")
@@ -569,6 +571,40 @@ class EditorControl(Base):
         argv = self.host_argv("--graphics")
         self.assertIn("-batchmode", argv)
         self.assertNotIn("-nographics", argv)
+
+    def test_serve_shows_why_the_host_did_not_come_up(self):
+        os.environ["FAKE_UNITY_MODE"] = "compile_error"
+        code, out = self.call("--serve", "--unity", self.fake_unity, "--startup-wait", "30")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Assets/Foo.cs(3,1): error CS1002", out)
+        self.assertIn("hint: the project does not compile", out)
+        self.assertIn(os.path.join("batch", "serve.unity.log"), out)
+        self.assertNotIn("Editor.log", out)
+
+    def test_serve_does_not_explain_an_earlier_hosts_log(self):
+        # A Unity that ends before it opens its log leaves the last host's, whose errors may be fixed since.
+        log = os.path.join(self.project, ops.QUEUE_RELATIVE, "batch", "serve.unity.log")
+        os.makedirs(os.path.dirname(log))
+        with open(log, "w") as f:
+            f.write("Assets/Old.cs(3,1): error CS1002: ; expected\n")
+        os.environ["FAKE_UNITY_MODE"] = "no_log"
+        code, out = self.call("--serve", "--unity", self.fake_unity, "--startup-wait", "30")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("Old.cs", out)
+        self.assertIn("no Unity log at " + log, out)
+
+    def test_serve_that_runs_out_of_time_names_the_hosts_log(self):
+        os.environ["FAKE_UNITY_MODE"] = "hang"
+        started = []
+        start = ops.start_detached
+        with mock.patch.object(ops, "start_detached", lambda *a: started.append(start(*a)) or started[-1]):
+            code, out = self.call("--serve", "--unity", self.fake_unity, "--startup-wait", "1")
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(started[0].pid)] if sys.platform == "win32" else ["kill", str(started[0].pid)],
+                       stdin=subprocess.DEVNULL, capture_output=True)
+        self.assertEqual(code, 1, out)
+        self.assertIn("the host did not take tasks within 1s", out)
+        self.assertIn(os.path.join("batch", "serve.unity.log"), out)
+        self.assertNotIn("Editor.log", out)
 
     def served(self, graphics, *argv):
         """A call while a host that --serve started with or without --graphics has the project (None: an open editor)."""

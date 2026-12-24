@@ -604,7 +604,7 @@ python -c "import xml.etree.ElementTree as E; [print(t.get('fullname'), t.findte
 
 | You see | Do this |
 | :-- | :-- |
-| `Unity exited with ... before its task queue came up`, from `--serve` | Often the scripts do not compile. `python dotasset.py --list --agent` prints the errors |
+| `Unity exited with ... before its task queue came up`, from `--serve` | Often the scripts do not compile. The lines below it show the errors |
 | `is already open in a running Editor` | `python dotasset.py --quit`, then repeat the command |
 | `No Pipeline instance found` | No Unity is open. `python dotasset.py --serve`, then repeat |
 | `--quit` is refused, `was started by caller ...` | Somebody else started that Unity. If it was you, add the same `--caller` as for `--serve` |

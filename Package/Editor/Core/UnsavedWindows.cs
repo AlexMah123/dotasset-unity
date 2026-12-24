@@ -62,6 +62,25 @@ namespace DotAsset
             return (string.IsNullOrEmpty(title) ? "a window" : title) + " (" + window.GetType().FullName + ")";
         }
 
+        // The Input Actions file at or under one of the roots that such a window holds with unsaved changes, null when there
+        // is none. The window asks in a modal dialog when its file is deleted.
+        public static string InputActionsUnder(IEnumerable<string> roots, out string windowName)
+        {
+            foreach (EditorWindow window in All)
+            {
+                object holder;
+                FieldInfo guid = FlagOf(window, out holder) == null ? null : OwnField(holder.GetType(), "m_AssetGUID");
+                string path = guid == null ? null : AssetDatabase.GUIDToAssetPath(guid.GetValue(holder) as string);
+                if (!string.IsNullOrEmpty(path) && AssetScan.Under(path, roots))
+                {
+                    windowName = NameOf(window);
+                    return path;
+                }
+            }
+            windowName = null;
+            return null;
+        }
+
         // Unity asks by the flag alone, so it is cleared even when a window's own DiscardChanges throws or leaves it
         // set. The window is not closed instead: Shader Graph shows a dialog of its own then.
         public static void Discard()

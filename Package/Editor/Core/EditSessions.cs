@@ -430,8 +430,18 @@ namespace DotAsset
             {
                 return stage.assetPath + " is open in Prefab Mode with unsaved changes. Save or discard them first";
             }
+            bool folder = AssetDatabase.IsValidFolder(path);
+            if (folder || AssetScan.HasExtension(path, ".inputactions"))
+            {
+                string window;
+                string held = UnsavedWindows.InputActionsUnder(roots, out window);
+                if (held != null)
+                {
+                    return held + " has unsaved changes in the window " + window + ". Save or discard them there first";
+                }
+            }
             // Objects that are not loaded hold no changes, so nothing is loaded just to be checked.
-            var files = AssetDatabase.IsValidFolder(path) ? AssetScan.All(roots) : new System.Collections.Generic.List<string> { path };
+            var files = folder ? AssetScan.All(roots) : new System.Collections.Generic.List<string> { path };
             foreach (string file in files)
             {
                 // A scene is checked above. Its asset holds no work, and Unity logs an error when its objects are asked for.

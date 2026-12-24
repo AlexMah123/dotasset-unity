@@ -25,11 +25,12 @@ namespace DotAsset
             "EnableInstancing", "DoubleSidedGI", "GlobalIlluminationFlags", "RemoveStaleProperties",
         };
 
-        public static bool Apply(Material mat, JToken block, List<string> errors, RunLog log)
+        // path names the material in a warning, a new one has no asset path yet.
+        public static bool Apply(Material mat, JToken block, List<string> errors, RunLog log, string path = null)
         {
             try
             {
-                return ApplyBlock(mat, block, errors, log);
+                return ApplyBlock(mat, block, errors, log, path ?? mat.name);
             }
             catch (SpecValueException e)
             {
@@ -39,33 +40,31 @@ namespace DotAsset
             }
         }
 
-        // What the material holds for each property the block sets. Taken before the save, Unity can replace a value
-        // as it saves: URP validates its materials and copies _BaseColor into _Color.
-        public static Dictionary<string, object> Written(Material mat, JToken block)
+        // Lets the shader's editor bring the material in order: URP Lit copies _BaseColor into _Color, Standard sets
+        // the render queue from the surface type. Unity does it on its own at the first property read after an import
+        // or a save, too late: the dry run does not know it, or what it changes is left unsaved. So nothing may read a
+        // property of the asset after its save, a reader takes a copy as MaterialExport does.
+        static bool Validate(Material mat, List<string> errors)
         {
-            var written = new Dictionary<string, object>();
-            var properties = Json.Obj(block, "Properties");
-            if (properties != null)
+            Editor editor = null;
+            try
             {
-                foreach (var kv in properties)
+                editor = Editor.CreateEditor(mat);
+                var materialEditor = editor as MaterialEditor;
+                if (materialEditor != null && materialEditor.customShaderGUI != null)
                 {
-                    written[kv.Key] = Held(mat, kv.Key);
+                    materialEditor.customShaderGUI.ValidateMaterial(mat);
                 }
+                return true;
             }
-            return written;
-        }
-
-        // Call after the save. The file is written by then, so a replaced value is a warning, not a failed target.
-        public static void WarnReplaced(Material mat, Dictionary<string, object> written, string path, RunLog log)
-        {
-            foreach (var kv in written)
+            catch (Exception e)
             {
-                object now = Held(mat, kv.Key);
-                if (!Equals(kv.Value, now))
-                {
-                    log.Warn(path + ": Unity replaced " + kv.Key + " while saving, wrote " + kv.Value + ", now " + now
-                        + ". The shader's validation sets it, under URP write the property it copies from, e.g. _BaseColor for _Color");
-                }
+                errors.Add("the editor of shader " + mat.shader.name + " could not validate the material: " + e.Message);
+                return false;
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(editor);
             }
         }
 
@@ -88,7 +87,7 @@ namespace DotAsset
             }
         }
 
-        static bool ApplyBlock(Material mat, JToken block, List<string> errors, RunLog log)
+        static bool ApplyBlock(Material mat, JToken block, List<string> errors, RunLog log, string path)
         {
             int before = errors.Count;
 
@@ -158,6 +157,7 @@ namespace DotAsset
             }
 
             Shader s = mat.shader;
+            var asked = new Dictionary<string, object>();
             var properties = Json.Obj(block, "Properties");
             if (properties != null)
             {
@@ -166,6 +166,8 @@ namespace DotAsset
                     errors.Add("Properties: the material has no shader");
                     return false;
                 }
+                // A validation still waiting from the import runs here, not in the middle of the values below.
+                mat.HasProperty("_Color");
                 foreach (var kv in properties)
                 {
                     int index = s.FindPropertyIndex(kv.Key);
@@ -181,6 +183,7 @@ namespace DotAsset
                         errors.Add("Properties." + kv.Key + ": " + error);
                         return false;
                     }
+                    asked[kv.Key] = null;
                 }
             }
 
@@ -197,6 +200,29 @@ namespace DotAsset
                     mat.RevertPropertyOverride((string)name);
                 }
             }
+
+            if (properties != null || revert != null)
+            {
+                foreach (string name in asked.Keys.ToList())
+                {
+                    asked[name] = Held(mat, name);
+                }
+                if (!Validate(mat, errors))
+                {
+                    return false;
+                }
+                foreach (var kv in asked)
+                {
+                    object now = Held(mat, kv.Key);
+                    if (!Equals(kv.Value, now))
+                    {
+                        log.Warn(path + ": Unity replaced " + kv.Key + " while saving, asked for " + kv.Value + ", now " + now
+                            + ". The shader's validation sets it, under URP write the property it copies from, e.g. _BaseColor for _Color");
+                    }
+                }
+            }
+
+            // Keywords and render queue come after the validation, which would put them back.
 
             foreach (string kw in Strings(block, "EnableKeywords"))
             {

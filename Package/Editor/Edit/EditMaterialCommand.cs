@@ -71,7 +71,7 @@ namespace DotAsset
                 var errors = new List<string>();
                 using (var snapshot = new AssetSnapshot(mat))
                 {
-                    bool ok = MaterialWriter.Apply(mat, target, errors, ctx.Log);
+                    bool ok = MaterialWriter.Apply(mat, target, errors, ctx.Log, path);
                     if (!ok || ctx.TargetFailed())
                     {
                         ctx.FailTarget(path, errors.Count > 0 ? errors[0] : ctx.TargetError);
@@ -90,7 +90,6 @@ namespace DotAsset
                         ctx.PlanChanges(path, Diff(mat.name, before, Values(mat)));
                         continue;
                     }
-                    Dictionary<string, object> asked = MaterialWriter.Written(mat, target);
                     EditorUtility.SetDirty(mat);
                     if (!ctx.Keep(path, path))
                     {
@@ -105,7 +104,6 @@ namespace DotAsset
                     snapshot.Commit();
                     written++;
                     ctx.Log.Info("wrote " + path);
-                    MaterialWriter.WarnReplaced(mat, asked, path, ctx.Log);
                 }
             }
             ctx.Log.Info((ctx.DryRun ? "checked " : "wrote ") + (ctx.DryRun ? targets.Count - ctx.FailedTargets.Count : written) + " material(s)");

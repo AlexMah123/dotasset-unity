@@ -495,7 +495,7 @@ namespace DotAsset
             }
             var mat = new Material(shader);
             var errors = new List<string>();
-            if (!MaterialWriter.Apply(mat, entry, errors, ctx.Log))
+            if (!MaterialWriter.Apply(mat, entry, errors, ctx.Log, path))
             {
                 Object.DestroyImmediate(mat);
                 error = errors[0];
@@ -511,15 +511,9 @@ namespace DotAsset
                 Object.DestroyImmediate(mat);
                 return false;
             }
-            Dictionary<string, object> asked = MaterialWriter.Written(mat, entry);
             AssetDatabase.CreateAsset(mat, path);
             // Unity 6.6 can leave the new material marked dirty, which later writing runs take as unsaved work.
-            if (!SaveNew(ctx, mat, path, out error))
-            {
-                return false;
-            }
-            MaterialWriter.WarnReplaced(mat, asked, path, ctx.Log);
-            return true;
+            return SaveNew(ctx, mat, path, out error);
         }
 
         // The render pipeline's default material shader, or Standard without one.

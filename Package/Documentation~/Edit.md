@@ -266,7 +266,7 @@ A material inside a model (`.fbx`) is refused, it is rebuilt on every import. Ex
 }
 ```
 
-Unity can replace a value as it saves the material: the URP material validation copies `_BaseColor` into `_Color`. The run then warns (`Unity replaced _Color while saving`) and exits 0, the rest is saved. Set `_BaseColor`. A dry run does not see this. `CreateAsset` warns the same way.
+After `Properties` and `RevertProperties` the shader's own validation runs, as it does in the Inspector: URP Lit copies `_BaseColor` into `_Color`. The dry run plans what it changes and the file holds it. When it replaces a value you set, the run warns (`Unity replaced _Color while saving`), in a dry run too, and exits 0, the rest is saved. Set `_BaseColor`. `CreateAsset` warns the same way.
 
 | Key | Meaning |
 | --- | --- |

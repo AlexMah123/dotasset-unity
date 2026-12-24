@@ -200,6 +200,7 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - Only Windows is tested. The wrapper has macOS and Linux code paths that nothing confirms.
 - `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips, scenes, physics materials, render textures and a few other native types. It cannot make Input Actions, Timelines, meshes, textures or sprite atlases.
 - No run edits Input Actions or the tracks of a Timeline.
+- No run sets or shows a scene's fog, ambient light or skybox. [Edit.md](Package/Documentation~/Edit.md#editscene) says how to set them until one does, a run for it is planned after 1.0.0.
 - `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls, but `AuditMissingReference` finds such calls.
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
 - `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.

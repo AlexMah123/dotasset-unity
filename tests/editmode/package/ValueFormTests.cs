@@ -219,5 +219,36 @@ namespace DotAsset.Tests
             Refused("bounds", "{'Center': [1, 2, 3], 'Extents': [1, 1, 1], 'Size': [2, 2, 2]}", "Size", "Allowed: Center, Extents");
             Refused("boundsInt", "{'Position': [1, 2, 3], 'Size': [1, 1, 1], 'Center': [1, 1, 1]}", "Center", "Allowed: Position, Size");
         }
+
+        // FL-3
+
+        static Gradient Dusk(ColorSpace space)
+        {
+            var gradient = new Gradient { mode = GradientMode.Fixed, colorSpace = space };
+            gradient.SetKeys(new[] { new GradientColorKey(Color.red, 0.1f), new GradientColorKey(new Color(0.2f, 0.4f, 0.6f), 0.7f) },
+                new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.3f, 0.35f), new GradientAlphaKey(0, 1) });
+            return gradient;
+        }
+
+        [TestCase(ColorSpace.Uninitialized, -1)]
+        [TestCase(ColorSpace.Gamma, 0)]
+        [TestCase(ColorSpace.Linear, 1)]
+        public void AGradientComesBack(ColorSpace space, int saved)
+        {
+            NewForms(f => f.gradient = Dusk(space));
+            StringAssert.Contains("m_ColorSpace: " + saved + "\n", Text(Forms));
+            Assert.AreEqual(space.ToString(), (string)Read("gradient")["ColorSpace"]);
+            string other = space == ColorSpace.Linear ? "Gamma" : "Linear";
+            ComesBack("gradient", "{'Mode': 'Blend', 'ColorSpace': '" + other + "', 'Colors': [[0, 1, 0, 0], [1, 0, 0, 0]], 'Alphas': [[0, 1], [0.5, 1], [1, 1]]}");
+        }
+
+        [Test]
+        public void AColorSpaceLeftOutStays()
+        {
+            NewForms(f => f.gradient = Dusk(ColorSpace.Linear));
+            Write("gradient", "{'Colors': [[0, 1, 0, 0]], 'Alphas': [[0, 0.5]]}");
+            StringAssert.Contains("m_ColorSpace: 1\n", Text(Forms));
+            Refused("gradient", "{'ColorSpace': 'sRGB', 'Colors': [[0, 1, 0, 0]], 'Alphas': [[0, 0.5]]}", "ColorSpace", "Linear");
+        }
     }
 }

@@ -87,7 +87,7 @@ The same format in every export and every edit, so an exported value can be writ
 | BoundsInt | `{"Position": [..], "Size": [..]}`. Another key is refused |
 | LayerMask | the mask integer. Writes also take `["Default", "Water"]`, `"Everything"`, `"Nothing"` |
 | AnimationCurve | `{"Keys": [{"Time", "Value", "InTangent", "OutTangent"}], "PreWrap", "PostWrap"}`, a key as in a [clip](#animationclipexport): keys with a tangent mode add `InMode`, `OutMode` and, when true, `Broken`, weighted keys add `WeightedMode`, `InWeight`, `OutWeight`. On a write every key given must parse (numbers for the tangents and weights, member names for the modes), a bad or unknown one refuses the value. A tangent given is saved as given, with a mode and no tangent Unity computes it, with neither the side is flat. The old names `In` and `Out` still work with a `warning:` |
-| Gradient | `{"Mode": "Blend", "Colors": [[t, r, g, b]], "Alphas": [[t, a]]}` |
+| Gradient | `{"Mode": "Blend", "ColorSpace": "Linear", "Colors": [[t, r, g, b]], "Alphas": [[t, a]]}`. `ColorSpace` is `Uninitialized` (never set), `Gamma` or `Linear`, a write that leaves it out keeps the current one. Another key is refused |
 | Hash128 | 32-digit hex string |
 | struct, `[Serializable]` class | an object of its fields. A write patches only the fields given |
 | array, `List<T>` | a JSON array. A write replaces the whole array; `ArrayOps` edits single entries |

@@ -111,6 +111,7 @@ namespace DotAsset.Tests
                 "curve", "{'Keys': [{'Time': 0, 'Value': 1, 'InMode': 'ClampedAuto', 'OutMode': 'ClampedAuto'}, {'Time': 1, 'Value': 3, 'InMode': 'Linear', 'OutMode': 'Constant', 'Broken': true}]}",
                 "curve", "{'Keys': [{'Time': 0, 'Value': 1, 'WeightedMode': 'Both', 'InWeight': 0.25, 'OutWeight': 0.5}]}",
                 "gradient", "{'Mode': 'Fixed', 'Colors': [[0, 1, 0, 0], [1, 0, 0, 1]], 'Alphas': [[0, 1], [1, 0]]}",
+                "gradient", "{'ColorSpace': 'Linear', 'Colors': [[0, 1, 0, 0], [1, 0, 0, 1]], 'Alphas': [[0, 1], [1, 0]]}",
                 "data", "{'b': 'x'}", "data", "{'inner': {'a': 2}}",
                 "list", "[1, 2, 3]",
                 "effect", "{'$type': 'DotAsset.Tests.Runtime DotAsset.Tests.RunTestBurn', 'x': 1}",

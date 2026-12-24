@@ -356,7 +356,7 @@
     "SpriteSheet {Border, Name, OldName, Pivot, Rect}": 1,
     "SpriteSheet {CellSize, Count, Offset, Padding}": 1,
     "SpriteSheet {Grid, Name, Pivot}": 1,
-    "ValueCodec {Alphas, Colors, Mode}": 1,
+    "ValueCodec {Alphas, ColorSpace, Colors, Mode}": 1,
     "ValueCodec {Broken, InMode, InTangent, InWeight, OutMode, OutTangent, OutWeight, Time, Value, WeightedMode}": 1,
     "ValueCodec {Center, Extents}": 1,
     "ValueCodec {Keys, PostWrap, PreWrap}": 1,

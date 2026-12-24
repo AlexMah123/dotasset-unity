@@ -62,7 +62,7 @@ namespace DotAsset
     //   structs and plain classes    objects of their fields, a write patches only the fields given
     //   [SerializeReference]         {"$type": "<assembly> <type>", fields...}, null for none
     //   AnimationCurve               {"Keys": [{"Time","Value","InTangent","OutTangent"}], "PreWrap", "PostWrap"}, keys as in a clip
-    //   Gradient                     {"Mode", "Colors": [[t, r, g, b]], "Alphas": [[t, a]]}
+    //   Gradient                     {"Mode", "ColorSpace", "Colors": [[t, r, g, b]], "Alphas": [[t, a]]}
     public static class ValueCodec
     {
         // SerializedPropertyType.RenderingLayerMask, which 2022.3 does not have.
@@ -320,7 +320,13 @@ namespace DotAsset
                     alphas.Add(Json.Array(k.time, k.alpha));
                 }
             }
-            return new JObject { ["Mode"] = g != null ? g.mode.ToString() : "Blend", ["Colors"] = colors, ["Alphas"] = alphas };
+            return new JObject
+            {
+                ["Mode"] = g != null ? g.mode.ToString() : "Blend",
+                ["ColorSpace"] = (g != null ? g.colorSpace : ColorSpace.Uninitialized).ToString(),
+                ["Colors"] = colors,
+                ["Alphas"] = alphas,
+            };
         }
 
         // ------------------------------------------------------------------ compare
@@ -706,7 +712,7 @@ namespace DotAsset
                 {
                     Gradient g;
                     string error;
-                    if (!TryGradient(value, out g, out error))
+                    if (!TryGradient(value, prop.gradientValue, out g, out error))
                     {
                         wc.Fail(prop, error);
                         return;
@@ -1526,11 +1532,12 @@ namespace DotAsset
             return false;
         }
 
-        static bool TryGradient(JToken value, out Gradient gradient, out string error)
+        // current is the gradient the value replaces. A ColorSpace left out keeps its own.
+        static bool TryGradient(JToken value, Gradient current, out Gradient gradient, out string error)
         {
             gradient = null;
             error = null;
-            error = Json.UnknownKeys(value, "Mode", "Colors", "Alphas");
+            error = Json.UnknownKeys(value, "Mode", "ColorSpace", "Colors", "Alphas");
             if (error != null)
             {
                 return false;
@@ -1565,11 +1572,12 @@ namespace DotAsset
                 ak.Add(new GradientAlphaKey(f[1], f[0]));
             }
             GradientMode mode = GradientMode.Blend;
-            if (!OptionalEnum(value, "Mode", ref mode, out error))
+            ColorSpace space = current != null ? current.colorSpace : ColorSpace.Uninitialized;
+            if (!OptionalEnum(value, "Mode", ref mode, out error) || !OptionalEnum(value, "ColorSpace", ref space, out error))
             {
                 return false;
             }
-            gradient = new Gradient();
+            gradient = new Gradient { colorSpace = space };
             gradient.SetKeys(ck.ToArray(), ak.ToArray());
             if (Json.Get(value, "Mode") != null)
             {

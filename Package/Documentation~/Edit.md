@@ -108,6 +108,8 @@ Shared by `EditPrefab`, `EditScene` and `CreateAsset`. `Path` and `Parent` are [
 
 `Properties` also takes the names Unity 2022.3 gave some fields Unity 6 renamed: `m_audioClip` of an AudioSource writes `m_Resource`, `m_LinearDrag` and `m_AngularDrag` of a Rigidbody2D write `m_LinearDamping` and `m_AngularDamping`. The plan shows the new name.
 
+A TextMeshPro text added by a spec has an empty `m_fontAsset`, where Add Component in the editor fills in the default font. In the game it looks right, because TextMeshPro loads its default font when the text wakes. To have the font in the file, set it with the text: `"m_fontAsset": "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset"`.
+
 `Type` and `Component` take a short type name (`Rigidbody`), a full name (`UnityEngine.Rigidbody`), a base type when only one component fits (`Collider`), or a script path (`Assets/Scripts/Gun.cs`).
 
 ### Duplicate and placement

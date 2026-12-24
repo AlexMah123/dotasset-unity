@@ -74,6 +74,15 @@ Paths must be under `Assets/`. Every entry's `Kind`, `Path` and keys are checked
 
 A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "last"`, `"Components": "BoxCollider"`) fails its entry with a message naming the key, and nothing of that entry is created. The other entries still run. The accepted forms are the ones in [Edit.md](Edit.md).
 
+## Change what a spec made
+
+`CreateAsset` builds an asset once. Run again with a changed spec, it skips the asset, because the path exists. The ops of the spec cannot be run on the asset either, since ops that add would [add a second time](Edit.md#runs). There are two ways:
+
+- **Change it in place** with [`EditPrefab`](Edit.md#editprefab) or [`EditScene`](Edit.md#editscene). The GUID stays, and so does every reference to the asset. This is the way for anything that something else uses.
+- **Delete and create.** `DeleteAsset`, then `CreateAsset` with the changed spec. The new asset has a new GUID, so every scene, prefab and field that used the old one has lost it. This works when a spec builds those users too. Delete them all in one `DeleteAsset` run, then create them all again, the prefabs before the scene. `DeleteAsset` refuses a scene in the build list, and an asset that anything else still uses. Read what its dry run lists before you add `-force`.
+
+Keep the spec, or the script that writes it, in version control when you mean to build the asset again.
+
 ## Native types
 
 `Native` makes Unity's own asset types. The path must end in the type's extension, a different one is refused (exit 2).

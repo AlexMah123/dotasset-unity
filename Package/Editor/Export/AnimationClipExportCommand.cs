@@ -97,7 +97,7 @@ namespace DotAsset
                 JObject c = Binding(b);
                 if (keys)
                 {
-                    c["Keys"] = new JArray(frames.Select((k, i) => (JToken)Key(curve, k, i)).ToArray());
+                    c["Keys"] = new JArray(frames.Select((k, i) => (JToken)ValueCodec.ReadKey(curve, k, i)).ToArray());
                 }
                 else
                 {
@@ -140,37 +140,6 @@ namespace DotAsset
                 ["Type"] = TypeResolver.DisplayName(b.type),
                 ["Property"] = b.propertyName,
             };
-        }
-
-        // Tangent modes only when a side is not Free or the tangents are broken, weights only on a weighted key.
-        static JObject Key(AnimationCurve curve, Keyframe k, int index)
-        {
-            var obj = new JObject
-            {
-                ["Time"] = Json.F(k.time),
-                ["Value"] = Json.F(k.value),
-                ["InTangent"] = Json.F(k.inTangent),
-                ["OutTangent"] = Json.F(k.outTangent),
-            };
-            AnimationUtility.TangentMode left = AnimationUtility.GetKeyLeftTangentMode(curve, index);
-            AnimationUtility.TangentMode right = AnimationUtility.GetKeyRightTangentMode(curve, index);
-            bool broken = AnimationUtility.GetKeyBroken(curve, index);
-            if (left != AnimationUtility.TangentMode.Free || right != AnimationUtility.TangentMode.Free || broken)
-            {
-                obj["InMode"] = left.ToString();
-                obj["OutMode"] = right.ToString();
-                if (broken)
-                {
-                    obj["Broken"] = true;
-                }
-            }
-            if (k.weightedMode != WeightedMode.None)
-            {
-                obj["WeightedMode"] = k.weightedMode.ToString();
-                obj["InWeight"] = Json.F(k.inWeight);
-                obj["OutWeight"] = Json.F(k.outWeight);
-            }
-            return obj;
         }
 
         // The field names of AnimationClipSettings. LoopBlend is the inspector's Loop Pose.

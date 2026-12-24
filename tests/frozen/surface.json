@@ -179,7 +179,8 @@
     "RemapScriptCommand -fromfileid": "11500000",
     "TypeCatalogExportCommand -kind": "all",
     "ValueCodec -maxarray": "100",
-    "ValueCodec -maxstring": "4000"
+    "ValueCodec -maxstring": "4000",
+    "ValueCodec Broken": "false"
   },
   "environment": {
     "DOTASSET_CALLER": "wrapper",
@@ -354,7 +355,12 @@
     "RemoveMissingScriptsCommand {Files}": 1,
     "SpriteSheet {Border, Name, OldName, Pivot, Rect}": 1,
     "SpriteSheet {CellSize, Count, Offset, Padding}": 1,
-    "SpriteSheet {Grid, Name, Pivot}": 1
+    "SpriteSheet {Grid, Name, Pivot}": 1,
+    "ValueCodec {Alphas, Colors, Mode}": 1,
+    "ValueCodec {Broken, InMode, InTangent, InWeight, OutMode, OutTangent, OutWeight, Time, Value, WeightedMode}": 1,
+    "ValueCodec {Center, Extents}": 1,
+    "ValueCodec {Keys, PostWrap, PreWrap}": 1,
+    "ValueCodec {Position, Size}": 1
   },
   "spec-reads": {
     "$truncated": true,

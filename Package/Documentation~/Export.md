@@ -83,10 +83,10 @@ The same format in every export and every edit, so an exported value can be writ
 | Vector2Int/3Int, RectInt | integer arrays |
 | Color | `[r, g, b, a]`. Writes also take `"#RRGGBB"` and `"#RRGGBBAA"` |
 | Quaternion | `[x, y, z, w]`. Writes also take `[x, y, z]` as Euler degrees |
-| Bounds | `{"Center": [x, y, z], "Extents": [x, y, z]}` |
-| BoundsInt | `{"Position": [..], "Size": [..]}` |
+| Bounds | `{"Center": [x, y, z], "Extents": [x, y, z]}`. Another key is refused |
+| BoundsInt | `{"Position": [..], "Size": [..]}`. Another key is refused |
 | LayerMask | the mask integer. Writes also take `["Default", "Water"]`, `"Everything"`, `"Nothing"` |
-| AnimationCurve | `{"Keys": [{"Time", "Value", "In", "Out"}], "PreWrap", "PostWrap"}`; weighted keys add `WeightedMode`, `InWeight`, `OutWeight`. On a write every key given must parse (numbers for the tangents and weights, member names for the modes), a bad one refuses the value |
+| AnimationCurve | `{"Keys": [{"Time", "Value", "InTangent", "OutTangent"}], "PreWrap", "PostWrap"}`, a key as in a [clip](#animationclipexport): keys with a tangent mode add `InMode`, `OutMode` and, when true, `Broken`, weighted keys add `WeightedMode`, `InWeight`, `OutWeight`. On a write every key given must parse (numbers for the tangents and weights, member names for the modes), a bad or unknown one refuses the value. A tangent given is saved as given, with a mode and no tangent Unity computes it, with neither the side is flat. The old names `In` and `Out` still work with a `warning:` |
 | Gradient | `{"Mode": "Blend", "Colors": [[t, r, g, b]], "Alphas": [[t, a]]}` |
 | Hash128 | 32-digit hex string |
 | struct, `[Serializable]` class | an object of its fields. A write patches only the fields given |

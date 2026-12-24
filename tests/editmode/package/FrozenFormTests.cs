@@ -107,6 +107,8 @@ namespace DotAsset.Tests
                 "boundsInt", "{'Position': [1, 2, 3], 'Size': [1, 1, 1]}",
                 "hash", "'0123456789abcdef0123456789abcdef'",
                 "curve", "{'Keys': [{'Time': 0, 'Value': 1, 'In': 0, 'Out': 2}], 'PreWrap': 'Loop', 'PostWrap': 'PingPong'}",
+                "curve", "{'Keys': [{'Time': 0, 'Value': 1, 'InTangent': 0, 'OutTangent': 2}]}",
+                "curve", "{'Keys': [{'Time': 0, 'Value': 1, 'InMode': 'ClampedAuto', 'OutMode': 'ClampedAuto'}, {'Time': 1, 'Value': 3, 'InMode': 'Linear', 'OutMode': 'Constant', 'Broken': true}]}",
                 "curve", "{'Keys': [{'Time': 0, 'Value': 1, 'WeightedMode': 'Both', 'InWeight': 0.25, 'OutWeight': 0.5}]}",
                 "gradient", "{'Mode': 'Fixed', 'Colors': [[0, 1, 0, 0], [1, 0, 0, 1]], 'Alphas': [[0, 1], [1, 0]]}",
                 "data", "{'b': 'x'}", "data", "{'inner': {'a': 2}}",

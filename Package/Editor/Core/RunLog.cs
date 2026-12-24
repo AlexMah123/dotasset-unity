@@ -9,6 +9,9 @@ namespace DotAsset
     // and the DotAsset window.
     public sealed class RunLog
     {
+        // The log of the run executing now, null otherwise. For a warning from code that has no run at hand.
+        internal static RunLog Current { get; set; }
+
         public readonly List<string> Lines = new List<string>();
         public int Warnings { get; private set; }
         public int Errors { get; private set; }

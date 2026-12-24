@@ -61,7 +61,7 @@ namespace DotAsset
     //   arrays and lists             JSON arrays, longer than MaxArray end with {"$truncated": <total>}
     //   structs and plain classes    objects of their fields, a write patches only the fields given
     //   [SerializeReference]         {"$type": "<assembly> <type>", fields...}, null for none
-    //   AnimationCurve               {"Keys": [{"Time","Value","In","Out"}], "PreWrap", "PostWrap"}
+    //   AnimationCurve               {"Keys": [{"Time","Value","InTangent","OutTangent"}], "PreWrap", "PostWrap"}, keys as in a clip
     //   Gradient                     {"Mode", "Colors": [[t, r, g, b]], "Alphas": [[t, a]]}
     public static class ValueCodec
     {
@@ -259,16 +259,10 @@ namespace DotAsset
             var keys = new JArray();
             if (curve != null)
             {
-                foreach (Keyframe k in curve.keys)
+                Keyframe[] frames = curve.keys;
+                for (int i = 0; i < frames.Length; i++)
                 {
-                    var key = new JObject { ["Time"] = Json.F(k.time), ["Value"] = Json.F(k.value), ["In"] = Json.F(k.inTangent), ["Out"] = Json.F(k.outTangent) };
-                    if (k.weightedMode != WeightedMode.None)
-                    {
-                        key["WeightedMode"] = k.weightedMode.ToString();
-                        key["InWeight"] = Json.F(k.inWeight);
-                        key["OutWeight"] = Json.F(k.outWeight);
-                    }
-                    keys.Add(key);
+                    keys.Add(ReadKey(curve, frames[i], i));
                 }
             }
             return new JObject
@@ -277,6 +271,38 @@ namespace DotAsset
                 ["PreWrap"] = curve != null ? curve.preWrapMode.ToString() : "ClampForever",
                 ["PostWrap"] = curve != null ? curve.postWrapMode.ToString() : "ClampForever",
             };
+        }
+
+        // A key of a curve value and of a clip's curve. Tangent modes only when a side is not Free or the tangents are
+        // broken, weights only on a weighted key.
+        internal static JObject ReadKey(AnimationCurve curve, Keyframe k, int index)
+        {
+            var obj = new JObject
+            {
+                ["Time"] = Json.F(k.time),
+                ["Value"] = Json.F(k.value),
+                ["InTangent"] = Json.F(k.inTangent),
+                ["OutTangent"] = Json.F(k.outTangent),
+            };
+            AnimationUtility.TangentMode left = AnimationUtility.GetKeyLeftTangentMode(curve, index);
+            AnimationUtility.TangentMode right = AnimationUtility.GetKeyRightTangentMode(curve, index);
+            bool broken = AnimationUtility.GetKeyBroken(curve, index);
+            if (left != AnimationUtility.TangentMode.Free || right != AnimationUtility.TangentMode.Free || broken)
+            {
+                obj["InMode"] = left.ToString();
+                obj["OutMode"] = right.ToString();
+                if (broken)
+                {
+                    obj["Broken"] = true;
+                }
+            }
+            if (k.weightedMode != WeightedMode.None)
+            {
+                obj["WeightedMode"] = k.weightedMode.ToString();
+                obj["InWeight"] = Json.F(k.inWeight);
+                obj["OutWeight"] = Json.F(k.outWeight);
+            }
+            return obj;
         }
 
         static JObject ReadGradient(Gradient g)
@@ -346,7 +372,7 @@ namespace DotAsset
                 case SerializedPropertyType.Quaternion:
                 case SerializedPropertyType.AnimationCurve:
                 case SerializedPropertyType.Gradient:
-                    // Their data can differ where the value does not: 0 and -0, a curve key's editor-only tangent mode.
+                    // Their data can differ where the value does not: 0 and -0, the weights of a curve key that uses none.
                     return SameNumbers(Read(a, ReadOptions.Unbounded), Read(b, ReadOptions.Unbounded)) ? null : a.propertyPath;
                 default:
                     return a.propertyPath;
@@ -646,16 +672,27 @@ namespace DotAsset
                 {
                     AnimationCurve curve;
                     string error;
-                    if (!TryCurve(value, out curve, out error))
+                    bool oldNames;
+                    if (!TryCurve(value, prop.animationCurveValue, out curve, out oldNames, out error))
                     {
                         wc.Fail(prop, error);
                         return;
+                    }
+                    if (oldNames && RunLog.Current != null)
+                    {
+                        RunLog.Current.Warn(prop.propertyPath + ": the curve keys In and Out are now named InTangent and OutTangent, the old names will be removed");
                     }
                     prop.animationCurveValue = curve;
                     return;
                 }
                 case SerializedPropertyType.Bounds:
                 {
+                    string strays = Json.UnknownKeys(value, "Center", "Extents");
+                    if (strays != null)
+                    {
+                        wc.Fail(prop, strays);
+                        return;
+                    }
                     float[] center, extents;
                     if (!Floats(Json.Get(value, "Center"), 3, out center) || !Floats(Json.Get(value, "Extents"), 3, out extents))
                     {
@@ -741,6 +778,12 @@ namespace DotAsset
                 }
                 case SerializedPropertyType.BoundsInt:
                 {
+                    string strays = Json.UnknownKeys(value, "Position", "Size");
+                    if (strays != null)
+                    {
+                        wc.Fail(prop, strays);
+                        return;
+                    }
                     int[] p, s;
                     if (!Ints(Json.Get(value, "Position"), 3, out p) || !Ints(Json.Get(value, "Size"), 3, out s))
                     {
@@ -1260,19 +1303,53 @@ namespace DotAsset
             return true;
         }
 
+        // A curve key as given. A side without a mode is Free, and flat when it has no tangent either.
+        sealed class CurveKey
+        {
+            public Keyframe Frame;
+            public AnimationUtility.TangentMode In;
+            public AnimationUtility.TangentMode Out;
+            public bool HasIn;
+            public bool HasOut;
+            public bool Broken;
+        }
+
         public static bool TryCurve(JToken value, out AnimationCurve curve, out string error)
         {
+            bool oldNames;
+            return TryCurve(value, null, out curve, out oldNames, out error);
+        }
+
+        // current is the curve the value replaces, null without one. oldNames tells that a key used In or Out.
+        static bool TryCurve(JToken value, AnimationCurve current, out AnimationCurve curve, out bool oldNames, out string error)
+        {
             curve = null;
-            error = null;
+            oldNames = false;
+            error = Json.UnknownKeys(value, "Keys", "PreWrap", "PostWrap");
+            if (error != null)
+            {
+                return false;
+            }
             var keys = Json.Get(value, "Keys") as JArray;
             if (keys == null)
             {
-                error = "expects {\"Keys\": [{\"Time\", \"Value\", \"In\", \"Out\"}]}, got " + Show(value);
+                error = "expects {\"Keys\": [{\"Time\", \"Value\", \"InTangent\", \"OutTangent\"}]}, got " + Show(value);
                 return false;
             }
-            var frames = new List<Keyframe>();
-            foreach (JToken k in keys)
+            var frames = new List<CurveKey>();
+            foreach (JToken given in keys)
             {
+                JToken k = given;
+                if (!NewName(ref k, "In", "InTangent", ref oldNames, out error) || !NewName(ref k, "Out", "OutTangent", ref oldNames, out error))
+                {
+                    return false;
+                }
+                error = Json.UnknownKeys(k, "Time", "Value", "InTangent", "OutTangent", "InMode", "OutMode", "Broken", "WeightedMode", "InWeight", "OutWeight");
+                if (error != null)
+                {
+                    error = "curve key: " + error;
+                    return false;
+                }
                 double t, v;
                 if (!Json.TryDouble(Json.Get(k, "Time"), out t) || !Json.TryDouble(Json.Get(k, "Value"), out v))
                 {
@@ -1280,7 +1357,12 @@ namespace DotAsset
                     return false;
                 }
                 double inT, outT;
-                if (!OptionalNumber(k, "In", out inT, out error) || !OptionalNumber(k, "Out", out outT, out error))
+                if (!OptionalNumber(k, "InTangent", out inT, out error) || !OptionalNumber(k, "OutTangent", out outT, out error))
+                {
+                    return false;
+                }
+                var key = new CurveKey { HasIn = Json.Get(k, "InTangent") != null, HasOut = Json.Get(k, "OutTangent") != null, Broken = Json.Bool(k, "Broken", false) };
+                if (!OptionalEnum(k, "InMode", ref key.In, out error) || !OptionalEnum(k, "OutMode", ref key.Out, out error))
                 {
                     return false;
                 }
@@ -1309,14 +1391,29 @@ namespace DotAsset
                         frame.outWeight = (float)ow;
                     }
                 }
-                frames.Add(frame);
+                if (frame.weightedMode == WeightedMode.None && (Json.Get(k, "InWeight") != null || Json.Get(k, "OutWeight") != null))
+                {
+                    error = "curve key: InWeight and OutWeight need \"WeightedMode\"";
+                    return false;
+                }
+                key.Frame = frame;
+                frames.Add(key);
             }
             WrapMode pre = WrapMode.ClampForever, post = WrapMode.ClampForever;
             if (!OptionalEnum(value, "PreWrap", ref pre, out error) || !OptionalEnum(value, "PostWrap", ref post, out error))
             {
                 return false;
             }
-            curve = new AnimationCurve(frames.ToArray());
+            // In the order the curve holds them, the tangent modes go by index.
+            frames = frames.OrderBy(k => k.Frame.time).ToList();
+            var built = new AnimationCurve(frames.Select(k => k.Frame).ToArray());
+            if (built.length != frames.Count)
+            {
+                error = "Unity kept " + built.length + " of " + frames.Count + " curve keys, two have the same Time";
+                return false;
+            }
+            SetModes(built, frames, current);
+            curve = built;
             if (Json.Get(value, "PreWrap") != null)
             {
                 curve.preWrapMode = pre;
@@ -1325,6 +1422,74 @@ namespace DotAsset
             {
                 curve.postWrapMode = post;
             }
+            return true;
+        }
+
+        // Setting a mode makes Unity compute that side's tangent, the neighbors' too, and mark the key broken. So the modes
+        // come first, then what the value gives is put back: only a side with a mode and no tangent keeps the computed one.
+        static void SetModes(AnimationCurve curve, List<CurveKey> keys, AnimationCurve current)
+        {
+            for (int i = 0; i < keys.Count; i++)
+            {
+                CurveKey key = keys[i];
+                if (key.In != AnimationUtility.TangentMode.Free || key.Out != AnimationUtility.TangentMode.Free || key.Broken)
+                {
+                    AnimationUtility.SetKeyLeftTangentMode(curve, i, key.In);
+                    AnimationUtility.SetKeyRightTangentMode(curve, i, key.Out);
+                    AnimationUtility.SetKeyBroken(curve, i, key.Broken);
+                }
+            }
+            Keyframe[] old = current != null ? current.keys : new Keyframe[0];
+            for (int i = 0; i < keys.Count; i++)
+            {
+                CurveKey key = keys[i];
+                Keyframe frame = curve[i];
+                if (key.HasIn || key.In == AnimationUtility.TangentMode.Free)
+                {
+                    frame.inTangent = key.Frame.inTangent;
+                }
+                if (key.HasOut || key.Out == AnimationUtility.TangentMode.Free)
+                {
+                    frame.outTangent = key.Frame.outTangent;
+                }
+                frame.weightedMode = key.Frame.weightedMode;
+                if (frame.weightedMode != WeightedMode.None)
+                {
+                    frame.inWeight = key.Frame.inWeight;
+                    frame.outWeight = key.Frame.outWeight;
+                }
+                else
+                {
+                    // Weights nobody uses are not in the export. A key that stays keeps them.
+                    int same = Array.FindIndex(old, k => k.time == frame.time && k.weightedMode == WeightedMode.None);
+                    if (same >= 0)
+                    {
+                        frame.inWeight = old[same].inWeight;
+                        frame.outWeight = old[same].outWeight;
+                    }
+                }
+                curve.MoveKey(i, frame);
+            }
+        }
+
+        // Renames a key's old name in a copy. Both names at once are refused.
+        static bool NewName(ref JToken key, string old, string name, ref bool found, out string error)
+        {
+            error = null;
+            if (Json.Get(key, old) == null)
+            {
+                return true;
+            }
+            if (Json.Get(key, name) != null)
+            {
+                error = "curve key: " + old + " is the old name of " + name + ", give " + name + " alone";
+                return false;
+            }
+            found = true;
+            var copy = (JObject)key.DeepClone();
+            JProperty property = copy.Properties().First(p => string.Equals(p.Name, old, StringComparison.OrdinalIgnoreCase));
+            property.Replace(new JProperty(name, property.Value));
+            key = copy;
             return true;
         }
 
@@ -1365,6 +1530,11 @@ namespace DotAsset
         {
             gradient = null;
             error = null;
+            error = Json.UnknownKeys(value, "Mode", "Colors", "Alphas");
+            if (error != null)
+            {
+                return false;
+            }
             var colors = Json.Get(value, "Colors") as JArray;
             var alphas = Json.Get(value, "Alphas") as JArray;
             if (colors == null || alphas == null)

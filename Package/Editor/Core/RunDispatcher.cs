@@ -303,6 +303,7 @@ namespace DotAsset
             }
 
             IsRunning = true;
+            RunLog.Current = ctx.Log;
             Application.logMessageReceived += hook;
             if (ctx.DryRun)
             {
@@ -327,6 +328,7 @@ namespace DotAsset
                     RunJournal.EndDryRun();
                 }
                 RunJournal.Current = null;
+                RunLog.Current = null;
                 IsRunning = false;
                 ctx.ClearProgress();
             }

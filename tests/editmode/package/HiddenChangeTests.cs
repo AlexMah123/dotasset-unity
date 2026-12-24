@@ -235,7 +235,7 @@ namespace DotAsset.Tests
             Assert.AreEqual(1e-20, (double)change["After"], 1e-26);
         }
 
-        // A key's tangent mode is not in the export, so a curve fed back differs in its data and not in its values.
+        // The weights of a curve key that uses none are not in the export, a curve fed back is still the same value.
         [Test]
         public void AnExportedAssetFedBackIsLeftAlone()
         {

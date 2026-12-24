@@ -277,6 +277,26 @@ namespace DotAsset
             get { return HeadlessInTest ?? Application.isBatchMode; }
         }
 
+        // Whether a scene the run opens may take the place of what is open: headless with nothing but an Untitled scene,
+        // nobody's work. A --serve host can hold a scene from --open-scene, with changes a script made, so there the run's
+        // scene opens next to it, as in the editor. own is the run's scene once it is open.
+        internal static bool Alone(Scene own = default(Scene))
+        {
+            if (!Headless)
+            {
+                return false;
+            }
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Scene scene = SceneManager.GetSceneAt(i);
+                if (scene != own && !string.IsNullOrEmpty(scene.path))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         internal const string OpenASavedScene = "Open a saved scene with --open-scene <scene>, then run it again";
 
         // In an open editor Unity makes no new scene next to an Untitled one, a freshly started editor may show just that.
@@ -286,7 +306,7 @@ namespace DotAsset
         {
             untitled = default(Scene);
             error = null;
-            for (int i = 0; i < SceneManager.sceneCount && !Headless; i++)
+            for (int i = 0; i < SceneManager.sceneCount && !Alone(); i++)
             {
                 if (string.IsNullOrEmpty(SceneManager.GetSceneAt(i).path))
                 {
@@ -309,15 +329,15 @@ namespace DotAsset
             return error == null;
         }
 
-        // Headless there is nobody's layout to keep, the scene replaces the untitled one.
-        // In the editor it opens next to the user's scenes and closes again afterwards.
+        // Next to the scenes that are open, and closes again afterwards. Headless it replaces a lone Untitled one.
         public static Scene OpenForRun(string path, out string error)
         {
             error = null;
+            bool alone = Alone();
             Scene scene;
             try
             {
-                scene = EditorSceneManager.OpenScene(path, Headless ? OpenSceneMode.Single : OpenSceneMode.Additive);
+                scene = EditorSceneManager.OpenScene(path, alone ? OpenSceneMode.Single : OpenSceneMode.Additive);
             }
             catch (Exception e)
             {
@@ -326,7 +346,7 @@ namespace DotAsset
             }
             if (!scene.IsValid())
             {
-                error = "Unity could not open " + path + (Headless ? string.Empty : ". " + OpenASavedScene);
+                error = "Unity could not open " + path + (alone ? string.Empty : ". " + OpenASavedScene);
             }
             return scene;
         }
@@ -338,7 +358,7 @@ namespace DotAsset
             {
                 return;
             }
-            if (Headless)
+            if (!keepListed && Alone(scene))
             {
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }
@@ -614,8 +634,8 @@ namespace DotAsset
     }
 
     // Somewhere to build a new prefab without touching the user's scenes.
-    // Headless the active scene is the empty untitled one, nobody's work, so nothing is set up.
-    // In the editor a new empty scene opens next to the user's and becomes active while the prefab is built;
+    // Headless with just an Untitled scene that one takes the objects, it is nobody's work, so nothing is set up.
+    // Otherwise a new empty scene opens next to the user's and becomes active while the prefab is built;
     // when Unity refuses that (an Untitled scene is open) a preview scene takes the objects instead.
     public sealed class ScratchScene : IDisposable
     {
@@ -626,7 +646,7 @@ namespace DotAsset
 
         public ScratchScene()
         {
-            if (Application.isBatchMode)
+            if (SceneSession.Alone())
             {
                 return;
             }
@@ -648,7 +668,7 @@ namespace DotAsset
             get { return scene; }
         }
 
-        // A root GameObject in the scratch scene, or in the active (untitled) scene headless.
+        // A root GameObject in the scratch scene, or in the active Untitled one when that takes the objects.
         public GameObject Spawn(string name)
         {
             return GameObjects.Spawn(name, scene.IsValid() ? scene : SceneManager.GetActiveScene());
@@ -656,7 +676,7 @@ namespace DotAsset
 
         public void Dispose()
         {
-            if (disposed || Application.isBatchMode)
+            if (disposed || !scene.IsValid())
             {
                 return;
             }

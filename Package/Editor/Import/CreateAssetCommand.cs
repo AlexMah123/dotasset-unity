@@ -778,7 +778,7 @@ namespace DotAsset
             bool replaces = untitled.IsValid();
             // An Untitled scene somebody emptied comes back empty.
             NewSceneSetup before = replaces && untitled.rootCount == 0 ? NewSceneSetup.EmptyScene : NewSceneSetup.DefaultGameObjects;
-            NewSceneMode mode = SceneSession.Headless || replaces ? NewSceneMode.Single : NewSceneMode.Additive;
+            NewSceneMode mode = SceneSession.Alone() || replaces ? NewSceneMode.Single : NewSceneMode.Additive;
             Scene previousActive = SceneManager.GetActiveScene();
             Scene scene;
             try

@@ -14,10 +14,21 @@ namespace DotAsset
         const string BeforeRefreshKey = "DotAsset.WindowsBeforeRefresh";
         static readonly PropertyInfo Flag = typeof(EditorWindow).GetProperty("hasUnsavedChanges");
         // The Input System's Input Actions window keeps a flag of its own, and asks through EditorApplication.wantsToQuit
-        // while it is set. Null without that package.
-        static readonly Type InputActions = Type.GetType("UnityEngine.InputSystem.Editor.InputActionsEditorWindow, Unity.InputSystem");
-        static readonly FieldInfo InputActionsFlag = InputActions == null ? null
-            : InputActions.GetField("m_IsDirty", BindingFlags.Instance | BindingFlags.NonPublic);
+        // while it is set. The older window, in 1.16 and before, has it in the object that holds its asset. Null without
+        // that package or window.
+        static readonly FieldInfo InputActionsFlag = OwnField(InputWindow("InputActionsEditorWindow"), "m_IsDirty");
+        static readonly FieldInfo OlderHolder = OwnField(InputWindow("InputActionEditorWindow"), "m_ActionAssetManager");
+        static readonly FieldInfo OlderFlag = OwnField(OlderHolder == null ? null : OlderHolder.FieldType, "m_IsDirty");
+
+        static Type InputWindow(string name)
+        {
+            return Type.GetType("UnityEngine.InputSystem.Editor." + name + ", Unity.InputSystem");
+        }
+
+        static FieldInfo OwnField(Type type, string name)
+        {
+            return type == null ? null : type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+        }
 
         static IEnumerable<EditorWindow> All
         {
@@ -26,7 +37,18 @@ namespace DotAsset
 
         static bool InputActionsUnsaved(EditorWindow window)
         {
-            return InputActionsFlag != null && InputActions.IsInstanceOfType(window) && true.Equals(InputActionsFlag.GetValue(window));
+            object holder;
+            FieldInfo flag = FlagOf(window, out holder);
+            return flag != null && true.Equals(flag.GetValue(holder));
+        }
+
+        // The own flag of an Input Actions window and the object it is in, null for every other window.
+        static FieldInfo FlagOf(EditorWindow window, out object holder)
+        {
+            bool older = OlderHolder != null && OlderHolder.DeclaringType.IsInstanceOfType(window);
+            holder = older ? OlderHolder.GetValue(window) : window;
+            FieldInfo flag = older ? OlderFlag : InputActionsFlag;
+            return flag != null && flag.DeclaringType.IsInstanceOfType(holder) ? flag : null;
         }
 
         public static List<string> Names()
@@ -62,7 +84,8 @@ namespace DotAsset
                 }
                 if (window != null && InputActionsUnsaved(window))
                 {
-                    InputActionsFlag.SetValue(window, false);
+                    object holder;
+                    FlagOf(window, out holder).SetValue(holder, false);
                 }
             }
         }

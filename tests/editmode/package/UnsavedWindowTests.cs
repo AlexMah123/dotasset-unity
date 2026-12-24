@@ -115,6 +115,38 @@ namespace DotAsset.Tests
             }
         }
 
+        // The window of Input System 1.16 and older keeps the flag in the object that holds its asset.
+        [Test]
+        public void TheOlderInputActionsWindowDoesTheSame()
+        {
+            Type type = Type.GetType("UnityEngine.InputSystem.Editor.InputActionEditorWindow, Unity.InputSystem");
+            FieldInfo holder = type == null ? null : type.GetField("m_ActionAssetManager", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (holder == null)
+            {
+                Assert.Ignore("this project has no Input Actions window of that kind");
+            }
+            FieldInfo dirty = holder.FieldType.GetField("m_IsDirty", BindingFlags.Instance | BindingFlags.NonPublic);
+            object manager = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(holder.FieldType);
+            var actions = (EditorWindow)ScriptableObject.CreateInstance(type);
+            try
+            {
+                StringAssert.DoesNotContain(type.FullName, TaskQueue.UnsavedWork("quit", true) ?? string.Empty, "a window without an asset");
+                holder.SetValue(actions, manager);
+                StringAssert.DoesNotContain(type.FullName, TaskQueue.UnsavedWork("quit", true) ?? string.Empty);
+                dirty.SetValue(manager, true);
+                StringAssert.Contains(type.FullName, TaskQueue.UnsavedWork("quit", true) ?? "nothing is unsaved");
+                UnsavedWindows.Discard();
+                Assert.IsFalse((bool)dirty.GetValue(manager), "the window would still ask");
+                CollectionAssert.IsEmpty(UnsavedWindows.Names());
+            }
+            finally
+            {
+                dirty.SetValue(manager, false);
+                holder.SetValue(actions, manager);
+                Object.DestroyImmediate(actions);
+            }
+        }
+
         // Another scene leaves the windows as they are.
         [Test]
         public void OpeningASceneDoesNotAskForTheWindow()

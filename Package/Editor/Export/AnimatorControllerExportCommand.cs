@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -73,8 +72,6 @@ namespace DotAsset
         // text when there are any. Unity drops them from AnimatorState.behaviours, only the text still lists them.
         static HashSet<long> missingBehaviours = new HashSet<long>();
         static string fileText = string.Empty;
-        static readonly Regex BehaviourList = new Regex(@"^  m_StateMachineBehaviours:\r?\n((?:  - \{fileID: -?\d+\}\r?\n)+)", RegexOptions.Compiled | RegexOptions.Multiline);
-        static readonly Regex FileId = new Regex(@"-?\d+", RegexOptions.Compiled);
 
         public static void IndexPaths(AnimatorStateMachine sm, string prefix, Dictionary<AnimatorState, string> states, Dictionary<AnimatorStateMachine, string> machines)
         {
@@ -241,7 +238,7 @@ namespace DotAsset
             var loaded = new Queue<JObject>(s.behaviours.Where(b => b != null)
                 .Select(b => new JObject { ["Type"] = TypeResolver.DisplayName(b.GetType()) }));
             var list = new JArray();
-            foreach (long id in BehaviourIds(s))
+            foreach (long id in missingBehaviours.Count == 0 ? new List<long>() : ControllerBehaviours.Listed(fileText, s))
             {
                 if (missingBehaviours.Contains(id))
                 {
@@ -257,25 +254,6 @@ namespace DotAsset
                 list.Add(b);
             }
             return list;
-        }
-
-        // The behaviours the file lists for the state, in order. Empty when the controller has no missing script.
-        static IEnumerable<long> BehaviourIds(AnimatorState s)
-        {
-            string guid;
-            long id;
-            if (missingBehaviours.Count == 0 || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(s, out guid, out id))
-            {
-                return new long[0];
-            }
-            Match header = Regex.Match(fileText, "^--- !u!1102 &" + id.ToString(CultureInfo.InvariantCulture) + "\\r?$", RegexOptions.Multiline);
-            if (!header.Success)
-            {
-                return new long[0];
-            }
-            int end = fileText.IndexOf("\n--- ", header.Index + header.Length, StringComparison.Ordinal);
-            string body = fileText.Substring(header.Index, (end < 0 ? fileText.Length : end + 1) - header.Index);
-            return FileId.Matches(BehaviourList.Match(body).Groups[1].Value).Cast<Match>().Select(m => long.Parse(m.Value, CultureInfo.InvariantCulture)).ToList();
         }
 
         public static JToken Motion(Motion motion)

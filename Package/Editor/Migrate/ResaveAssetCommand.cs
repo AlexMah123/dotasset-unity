@@ -127,6 +127,11 @@ namespace DotAsset
                 foreach (string p in list)
                 {
                     ctx.PlanFile("resave", p, null);
+                    string warning = metaOnly ? null : ControllerBehaviours.SaveWarning(p);
+                    if (warning != null)
+                    {
+                        ctx.Log.Warn(warning);
+                    }
                 }
                 ctx.Log.Info(list.Count + " asset(s) would be resaved");
                 return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
@@ -142,6 +147,7 @@ namespace DotAsset
             }
             var before = list.ToDictionary(p => p, WriteTimes);
             var content = list.ToDictionary(p => p, Content);
+            var lost = list.ToDictionary(p => p, p => metaOnly ? null : ControllerBehaviours.SaveWarning(p));
             int errors = ctx.Log.ErrorMessages.Count;
             RunJournal.MetaOnlySaves = true;
             try
@@ -174,6 +180,10 @@ namespace DotAsset
                 {
                     unchanged++;
                     resaved--;
+                }
+                else if (lost[path] != null)
+                {
+                    ctx.Log.Warn(lost[path]);
                 }
             }
             ctx.Log.Info("resaved " + resaved + " asset(s)" + (unchanged > 0 ? ", " + unchanged + " unchanged" : string.Empty));

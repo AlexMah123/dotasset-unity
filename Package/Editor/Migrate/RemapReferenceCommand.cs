@@ -444,8 +444,18 @@ namespace DotAsset
                 {
                     return false;
                 }
-                if (count == 0 || ctx.DryRun)
+                if (count == 0)
                 {
+                    return true;
+                }
+                // Read before the save, which takes such a link out of the file.
+                string lost = ControllerBehaviours.SaveWarning(path);
+                if (ctx.DryRun)
+                {
+                    if (lost != null)
+                    {
+                        ctx.Log.Warn(lost);
+                    }
                     return true;
                 }
                 if (!ctx.ReadyToSave(out error))
@@ -471,6 +481,10 @@ namespace DotAsset
                 foreach (AssetSnapshot snapshot in snapshots)
                 {
                     snapshot.Commit();
+                }
+                if (lost != null)
+                {
+                    ctx.Log.Warn(lost);
                 }
             }
             finally

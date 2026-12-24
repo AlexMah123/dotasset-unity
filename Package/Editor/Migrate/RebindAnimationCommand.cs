@@ -226,10 +226,15 @@ namespace DotAsset
                 }
 
                 int count = changes.Sum(c => c.Count);
+                string lost = ControllerBehaviours.SaveWarning(path);
                 ctx.Log.Info((ctx.DryRun ? "would rebind " : "rebound ") + count + " curve(s) in " + path);
                 if (ctx.DryRun)
                 {
                     ctx.PlanChanges(path, Plan(changes, single, property, toProperty));
+                    if (lost != null)
+                    {
+                        ctx.Log.Warn(lost);
+                    }
                     changedFiles++;
                     changedCurves += count;
                     continue;
@@ -285,6 +290,10 @@ namespace DotAsset
                     foreach (AssetSnapshot s in snapshots)
                     {
                         s.Commit();
+                    }
+                    if (lost != null)
+                    {
+                        ctx.Log.Warn(lost);
                     }
                 }
                 finally

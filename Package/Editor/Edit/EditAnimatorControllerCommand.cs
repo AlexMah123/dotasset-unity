@@ -91,6 +91,7 @@ namespace DotAsset
                     continue;
                 }
 
+                string lost = ControllerBehaviours.SaveWarning(path);
                 ctx.BeginTarget();
                 Undo.IncrementCurrentGroup();
                 Undo.SetCurrentGroupName("DotAsset: EditAnimatorController");
@@ -123,6 +124,10 @@ namespace DotAsset
                                 ctx.PlanChanges(path, new List<JObject> { entry });
                             }
                         }
+                        if (lost != null)
+                        {
+                            ctx.Log.Warn(lost);
+                        }
                         continue;
                     }
                     EditorUtility.SetDirty(controller);
@@ -139,6 +144,10 @@ namespace DotAsset
                     keep = true;
                     written++;
                     ctx.Log.Info("saved " + path + " (" + ops.Count + " op(s))");
+                    if (lost != null)
+                    {
+                        ctx.Log.Warn(lost);
+                    }
                 }
                 finally
                 {

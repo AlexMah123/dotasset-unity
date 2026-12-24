@@ -136,10 +136,15 @@ namespace DotAsset
                         ctx.Log.Info(label + ": the values are already there" + (ctx.DryRun ? string.Empty : ", not saved"));
                         continue;
                     }
+                    string lost = ControllerBehaviours.SaveWarning(path);
                     if (ctx.DryRun)
                     {
                         ctx.Log.Info(label + ": " + changes.Count + " change(s) would apply");
                         ctx.PlanChanges(label, changes);
+                        if (lost != null)
+                        {
+                            ctx.Log.Warn(lost);
+                        }
                         continue;
                     }
                     EditorUtility.SetDirty(clip);
@@ -157,6 +162,10 @@ namespace DotAsset
                     snapshot.Commit();
                     written++;
                     ctx.Log.Info("wrote " + label + " (" + changes.Count + " change(s))");
+                    if (lost != null)
+                    {
+                        ctx.Log.Warn(lost);
+                    }
                 }
             }
             if (!ctx.DryRun)

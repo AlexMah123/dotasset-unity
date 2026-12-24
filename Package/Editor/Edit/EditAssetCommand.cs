@@ -95,12 +95,18 @@ namespace DotAsset
                     {
                         ctx.Log.Info((ctx.DryRun ? "would set " : "set ") + string.Join(", ", properties.Properties().Select(p => p.Name)) + " on " + label);
                     }
+                    bool writes = wc.Changes.Count > 0 || arrayOps != null;
+                    string lost = writes ? ControllerBehaviours.SaveWarning(AssetDatabase.GetAssetPath(obj)) : null;
                     if (ctx.DryRun)
                     {
                         ctx.PlanChanges(label, wc.Changes);
+                        if (lost != null)
+                        {
+                            ctx.Log.Warn(lost);
+                        }
                         continue;
                     }
-                    if (wc.Changes.Count == 0 && arrayOps == null)
+                    if (!writes)
                     {
                         ctx.Log.Info(label + ": the values are already there, not saved");
                         continue;
@@ -118,6 +124,10 @@ namespace DotAsset
                     }
                     snapshot.Commit();
                     written++;
+                    if (lost != null)
+                    {
+                        ctx.Log.Warn(lost);
+                    }
                 }
             }
             if (!ctx.DryRun)

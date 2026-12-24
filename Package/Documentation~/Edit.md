@@ -407,6 +407,8 @@ Conditions: `{"Parameter", "Mode", "Threshold"}`. Modes: `If`, `IfNot` for Bool 
 
 All changes of a target are recorded on one undo group and reverted when the target fails or the run is dry. A controller may appear in one target only.
 
+A behaviour whose script is missing (`"Missing": true` under `Behaviours` in the export) does not survive a save. Unity drops the state's or sub-state machine's link to it when it loads the file, and keeps the unused object in the file. A run that saves such a controller warns, in the dry run too, and names them: `EditAnimatorController`, `EditAsset`, `EditAnimationClip`, `RebindAnimation`, `ResaveAsset` and `RemapReference`. `UndoRun` brings the links back, or restore the script first. The overrides of a synced layer are kept.
+
 ## EditAnimationClip
 
 ```json

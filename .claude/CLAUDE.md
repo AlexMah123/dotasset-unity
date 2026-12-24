@@ -11,9 +11,12 @@ Package/                the UPM package (com.alexmah.dotasset), git URL ?path=/P
   Editor/UnityCli/      Unity CLI adapter, own asmdef, compiled only with com.unity.pipeline
   Editor/UI/            Window > DotAsset
   Scripts~/dotasset.py  the wrapper (~ keeps Unity from importing it)
-  Documentation~/       agent docs: one per group, AI-Guide.md, SKILL.md, Unity-CLI-and-MCP.md
+  Documentation~/       agent docs: one per group, AI-Guide.md, SKILL.md, Unity-CLI-and-MCP.md,
+                        Game-Start.md, Own-Runs.md, GameTemplate/ (files a new game copies)
 Docs/                   Comparison.md, Development.md
 tests/                  python -m unittest discover -s tests (wrapper, naming and docs guards)
+tests/frozen/           the names and JSON formats 1.0.0 promises, checked by test_surface.py and the
+                        Frozen...Tests
 tests/smoke/run_smoke.py         end-to-end in a real project, both routes
 tests/editmode/run_editmode.py   EditMode tests in any test project, --filter runs a part of them
 examples/  tools/gen_meta.py  tools/compile_check.py (every test project's compiler, .NET 4.8, Standard 2.1)
@@ -23,6 +26,12 @@ Version.md              release notes
 ```
 
 The test projects load the main checkout's package, so run every Unity test through `python tools/on_project.py --project <dir> -- <command>`, from a worktree and the main checkout alike. compile_check and EditMode need Unity and run locally.
+
+## Frozen names and formats
+
+`tests/frozen` holds what 1.0.0 promises. A BREAK needs a major release from 1.0.0 on, an ADDED name is fine in any release. Both fail until approved: run the Frozen tests in a test project, then `python tests/test_surface.py --update --project <test project>` (`--breaking` too for a BREAK, only when the owner or the task asks for it). Without `--project` it takes only what it reads from the source.
+
+On Unity 2022.3.18 the whole EditMode suite crashes the editor in the setup of `UnwritableAssetTests`: use `--filter` there and run the whole suite on another project.
 
 ## Versioning and release
 
@@ -45,7 +54,7 @@ A release needs the smoke test to pass three times in a row on every tested Unit
 - Exit codes through `ExitCode` (Success 0, Failed 1, Refused 2, IssuesFound 3), never bare ints. IssuesFound is for Audit only. Unknown 4 is the wrapper's alone, a command never returns it
 - Never save the whole project (`AssetDatabase.SaveAssets`) from a command, save exactly the targets (`SaveAssetIfDirty`, `SaveAsPrefabAsset`, `SaveScene`)
 - Writes are all or nothing per target: `PrefabSession`, `SceneSession`, `AssetSnapshot` or an undo group. A failed target logs `ctx.FailTarget(target, reason)` and saves nothing
-- Edit and Migrate runs never write without `-apply`. Call `RunJournal.Keep(path)` before every write (it journals the file and refuses in a dry run, `SaveAssetIfDirty` skips the save hook) and write text files through `DotAssetPaths.ReplaceText`
+- Edit and Migrate runs never write without `-apply`. Call `ctx.Keep(target, path)` or `ctx.TryKeep` before every write, never `RunJournal.Keep` in a run (it journals the file and refuses in a dry run, `SaveAssetIfDirty` skips the save hook) and write text files through `DotAssetPaths.ReplaceText`
 
 ## Group rule
 

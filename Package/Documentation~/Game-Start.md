@@ -442,6 +442,8 @@ public class PlayTests
 }
 ```
 
+The tests play no sound on your computer. One that measures it with `AudioListener.GetOutputData` needs `DOTASSET_SILENT=0` in the environment.
+
 With Unity up, a PlayMode run has to be started and then asked for:
 
 ```bash

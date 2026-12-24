@@ -21,6 +21,7 @@ A Unity project that agents work in without a Unity window. Run every command fr
   `unity build --target StandaloneWindows64 --output Builds/Windows/Game.exe --no-tail`.
 - `--serve` does not come up: `python dotasset.py --list --agent` prints the compile errors.
 - Pictures of the game come from a PlayMode test with Unity closed (`unity test --mode PlayMode`). `--serve` has no graphics device without `--graphics`.
+- A Unity without a window plays no sound. Set `DOTASSET_SILENT=0` for a test that measures it at the `AudioListener`.
 - A task is done when the scripts compile, the tests pass and an export shows the change. Say so if one was not run.
 - A run warns `files written to disk were not imported`: something holds unsaved work, and the warning names the file. `--quit`, then `--serve` again.
 

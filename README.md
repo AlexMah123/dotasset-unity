@@ -161,7 +161,7 @@ With the editor open, a run goes to the editor's task queue. With it closed, the
 ## How writes stay safe
 
 - **Dry run.** Edit and Migrate runs write nothing without `-apply`. `CreateAsset` writes without it.
-- **All or nothing.** A failed target saves nothing. A Migrate run also rolls back its other targets, Edit and Import runs do that with `-atomic`.
+- **All or nothing.** A failed target saves nothing. A Migrate run also rolls back its other targets, Edit and Import runs do that with `-atomic`. A scene it had already saved while open in the editor stays, the run names it and the `UndoRun` command that finishes the job.
 - **Strict input.** Unknown arguments and spec keys are refused. A value of the wrong type fails its target.
 - **Your unsaved work.** A run refuses to write an asset or scene that has unsaved changes in the editor, and an open scene whose file another program changed.
 - **Undo.** `UndoRun` restores the files a run changed. It refuses if one changed again since, or if others would lose an asset they use by now. The newest 200 journals are kept, up to 2 GB, so version control is still your backup.
@@ -238,7 +238,7 @@ They combine well: let the Unity CLI or an MCP server compile, test and build, a
 | A task waits and never runs | The editor is compiling, importing, paused, in play mode or showing a dialog. Check `--status` |
 | `another DotAsset headless run has the project, waiting` | Runs without a window take turns. For many runs, start `--serve` once |
 | `--launch` times out | Compile errors, a Safe Mode prompt or a license dialog. The error names the log |
-| A scene cannot be created or opened | The editor shows an unsaved Untitled scene. Save it first |
+| A scene cannot be created | The editor shows an Untitled scene with unsaved changes, or next to other scenes. Save it, or open a saved scene with `--open-scene` |
 | `--quit` is refused | Unsaved changes, or another caller started that editor. Check before `--force` or `--not-mine` |
 
 ## Documentation

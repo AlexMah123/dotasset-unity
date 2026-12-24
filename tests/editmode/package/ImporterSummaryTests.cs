@@ -163,6 +163,27 @@ namespace DotAsset.Tests
             Assert.IsEmpty(problems, string.Join("\n", problems.ToArray()));
         }
 
+        // Clips lists what is set by hand. A model on Unity's own clips is animated all the same.
+        [Test]
+        public void AModelOnDefaultClipsListsThem()
+        {
+            string model = FrozenFormatTests.NewModel(true);
+            var summary = (JObject)Export("ImporterExport", model)["Summary"];
+            Assert.IsEmpty(summary["Clips"]);
+            var clips = (JArray)summary["DefaultClips"];
+            Assert.IsNotNull(clips, "the model has clips and the summary shows none");
+            var byHand = (JArray)Export("ImporterExport", FrozenFormatTests.NewModel())["Summary"]["Clips"];
+            Assert.AreEqual(1, byHand.Count);
+            Assert.AreEqual(byHand.ToString(), clips.ToString());
+            Assert.IsNull(Export("ImporterExport", model)["Summary"]["DefaultClips"], "listed twice");
+
+            FrozenFormatTests.NewModel(true);
+            var importer = (ModelImporter)AssetImporter.GetAtPath(model);
+            importer.importAnimation = false;
+            importer.SaveAndReimport();
+            Assert.IsNull(Export("ImporterExport", model)["Summary"]["DefaultClips"], "the model imports no clips");
+        }
+
         static List<string> Numbers(Object o)
         {
             var paths = new List<string>();

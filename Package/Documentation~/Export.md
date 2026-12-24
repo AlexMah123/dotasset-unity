@@ -320,6 +320,8 @@ Models add one with scale, animation, mesh and material import settings, the cli
 "Meshes": [ { "Name": "Hero_Body", "Vertices": 8124, "Triangles": 12006, "SubMeshes": 2, "BlendShapes": 14, "Bones": 52 } ]
 ```
 
+`Clips` lists the clips set by hand. While it is empty, Unity makes a clip of each take in the file, and `DefaultClips` lists those with the same fields.
+
 Triangles come from the index counts (a quad is two), so they need no Read/Write. `Bones` is the number of bind poses, 0 on a mesh that is not skinned.
 
 ## AssetReferenceExport

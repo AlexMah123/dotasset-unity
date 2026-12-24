@@ -113,7 +113,7 @@ namespace DotAsset
 
         static JObject ModelSummary(ModelImporter m)
         {
-            return new JObject
+            var summary = new JObject
             {
                 ["GlobalScale"] = Json.F(m.globalScale),
                 ["UseFileScale"] = m.useFileScale,
@@ -129,17 +129,28 @@ namespace DotAsset
                 ["Normals"] = m.importNormals.ToString(),
                 ["Tangents"] = m.importTangents.ToString(),
                 ["MaterialImportMode"] = m.materialImportMode.ToString(),
-                ["Clips"] = new JArray(m.clipAnimations.Select(c => (JToken)new JObject
-                {
-                    ["Name"] = c.name,
-                    ["Take"] = c.takeName,
-                    ["FirstFrame"] = Json.F(c.firstFrame),
-                    ["LastFrame"] = Json.F(c.lastFrame),
-                    ["Loop"] = c.loopTime,
-                }).ToArray()),
+                ["Clips"] = ClipList(m.clipAnimations),
                 ["Meshes"] = new JArray(AssetDatabase.LoadAllAssetsAtPath(m.assetPath).OfType<Mesh>()
                     .OrderBy(mesh => mesh.name, System.StringComparer.Ordinal).Select(mesh => (JToken)MeshSummary(mesh)).ToArray()),
             };
+            // Clips are the ones set by hand. Without any, Unity makes one of each take in the file.
+            if (m.clipAnimations.Length == 0 && m.importAnimation && m.animationType != ModelImporterAnimationType.None && m.defaultClipAnimations.Length > 0)
+            {
+                summary["DefaultClips"] = ClipList(m.defaultClipAnimations);
+            }
+            return summary;
+        }
+
+        static JArray ClipList(ModelImporterClipAnimation[] clips)
+        {
+            return new JArray(clips.Select(c => (JToken)new JObject
+            {
+                ["Name"] = c.name,
+                ["Take"] = c.takeName,
+                ["FirstFrame"] = Json.F(c.firstFrame),
+                ["LastFrame"] = Json.F(c.lastFrame),
+                ["Loop"] = c.loopTime,
+            }).ToArray());
         }
 
         // Bones are the bind poses a skinned mesh carries.

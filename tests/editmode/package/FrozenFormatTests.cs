@@ -346,13 +346,14 @@ namespace DotAsset.Tests
 </COLLADA>
 ";
 
-        static string NewModel()
+        // With clips set by hand, or on Unity's own.
+        internal static string NewModel(bool defaults = false)
         {
             string path = Folder + "/Arm.dae";
             File.WriteAllText(Absolute(path), Model);
             AssetDatabase.ImportAsset(path);
             var importer = (ModelImporter)AssetImporter.GetAtPath(path);
-            importer.clipAnimations = importer.defaultClipAnimations;
+            importer.clipAnimations = defaults ? new ModelImporterClipAnimation[0] : importer.defaultClipAnimations;
             importer.SaveAndReimport();
             return path;
         }
@@ -501,7 +502,7 @@ namespace DotAsset.Tests
             {
                 { "ImporterExport texture", ExportShape().Add(Export("ImporterExport", rock)).Add(Export("ImporterExport", fence)) },
                 { "ImporterExport sprites", ExportShape().Add(Export("ImporterExport", sheet)) },
-                { "ImporterExport model", ExportShape().Add(Export("ImporterExport", model)) },
+                { "ImporterExport model", ExportShape().Add(Export("ImporterExport", model)).Add(Export("ImporterExport", NewModel(true))) },
             });
         }
 

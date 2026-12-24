@@ -508,7 +508,7 @@ using System;
 using System.Collections;
 using UnityEngine;
 
-// Game.exe -screenshot <file> saves what the game shows after 2 seconds and quits.
+// Game.exe -screenshot <file> saves what the game shows after 2 seconds and quits, without a sound.
 public class Screenshot : MonoBehaviour
 {
     [RuntimeInitializeOnLoadMethod]
@@ -516,6 +516,7 @@ public class Screenshot : MonoBehaviour
     {
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "-screenshot") >= 0)
         {
+            AudioListener.volume = 0;
             DontDestroyOnLoad(new GameObject("Screenshot", typeof(Screenshot)));
         }
     }

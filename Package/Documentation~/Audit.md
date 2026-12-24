@@ -134,7 +134,7 @@ Names are matched at the end of the file name, case-insensitive.
 | Rule | Severity | Finds | Fix |
 | --- | --- | --- | --- |
 | M1 | Error | no shader, or the error shader (the shader is missing) | pick a shader, `EditMaterial` `Shader` |
-| M2 | Error | the shader has compile errors | fix the shader |
+| M2 | Error | the shader has compile errors Unity knows by now. Unity 6000.7 finds most of them only when something draws with the shader | fix the shader |
 | M3 | Error | the shader is not supported here: a Built-in Render Pipeline shader (`Standard`, `Legacy Shaders/...`, `Mobile/...`) under URP or HDRP, or `isSupported` is false | pick a pipeline shader |
 | M4 | Info | saved values for properties the shader no longer declares | `RemoveStaleProperties: true` |
 | M5 | Warning | enabled keywords the shader does not declare | none, `DisableKeywords: [...]` with `-dropkeywords` |

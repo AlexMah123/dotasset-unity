@@ -19,9 +19,9 @@ A Unity project that agents work in without a Unity window. Run every command fr
 - While it runs: `unity recompile` after every script change, then `unity command test run --mode EditMode`.
 - While it is closed: `unity test --mode EditMode`, and
   `unity build --target StandaloneWindows64 --output Builds/Windows/Game.exe --no-tail`.
-- `--serve` does not come up: `python dotasset.py --list --agent` prints the compile errors.
+- `--serve` does not come up: often the scripts do not compile, the lines below its error show why.
 - Pictures of the game come from a PlayMode test with Unity closed (`unity test --mode PlayMode`). `--serve` has no graphics device without `--graphics`.
-- A Unity without a window plays no sound. Set `DOTASSET_SILENT=0` for a test that measures it at the `AudioListener`.
+- Checks make no sound, somebody may work at the computer. A Unity without a window is muted already, set `DOTASSET_SILENT=0` for a test that measures the sound at the `AudioListener`. A build is not: start it for a check with an argument of its own that sets `AudioListener.volume = 0`.
 - A task is done when the scripts compile, the tests pass and an export shows the change. Say so if one was not run.
 - A run warns `files written to disk were not imported`: something holds unsaved work, and the warning names the file. `--quit`, then `--serve` again.
 

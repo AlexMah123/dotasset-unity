@@ -6,6 +6,8 @@
 
 DotAsset lets scripts and AI agents read, create, edit, move and check Unity assets through one command line, with the editor open or closed. It is a free, editor-only package for Unity developers who want asset changes they can review, repeat and take back.
 
+It is first of all the tool its maintainer makes own games with. A small 3D game is being made with it now. What that game finds missing or wrong decides most of what changes here. It also does some of the work of paid and free asset tools, and anyone may use it.
+
 Its design follows [uasset-workbench](https://github.com/hchia93/uasset-workbench) by [hchia93](https://github.com/hchia93), a tool for Unreal Engine.
 
 ## What it adds to editing the files
@@ -20,11 +22,24 @@ Unity stores most assets as YAML text, so a script or an agent can already open 
 - **Changes across the project.** Move assets, swap every use of an asset, repair missing scripts, keep values after a rename.
 - **Audits** for missing references, unused assets, textures, materials, meshes and audio, most with a ready fix.
 
-To change one value in one file, a plain edit is just as good. DotAsset pays off as a change touches prefabs, scenes and references. It does not compile, test or build your game.
+To change one value in one file, a plain edit is just as good. DotAsset pays off as a change touches prefabs, scenes and references.
+
+## Making a game with it
+
+DotAsset is one of the pieces. It does not compile, test or build your game.
+
+| Part of the game | Made with |
+| :-- | :-- |
+| C# code, shaders, input actions | Text files, written by you or an agent |
+| Prefabs, scenes, materials, data assets, import and project settings | DotAsset |
+| Compiling, tests, builds | The [Unity CLI](https://unity.com/blog/meet-the-unity-cli), or an MCP server |
+| Models, textures, sounds | Your usual programs. Unity imports the files, DotAsset sets how and checks them |
+
+No Unity project yet? [Game-Start](Package/Documentation~/Game-Start.md) goes from an empty folder to a project with a passing test and a Windows build, without opening a Unity window. It also says what the first steps of a real game taught, such as [pictures of the game](Package/Documentation~/Game-Start.md#pictures-of-the-game) and [several agents at once](Package/Documentation~/Game-Start.md#several-agents-at-once).
+
+It has been used this way for the first steps of one game so far, on Unity 6.7 with URP. How a game looks and plays still needs a person to try it.
 
 ## Try it in five minutes
-
-No Unity project yet? [Game-Start](Package/Documentation~/Game-Start.md) goes from an empty folder to a project an agent can work in.
 
 You need Unity 2022.3 or 6000.x on Windows (signed in once in Unity Hub), Git on your PATH, and Python 3.8 or newer. If `python` answers "Python was not found", that is the Microsoft Store alias: install Python.
 
@@ -200,6 +215,7 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - Only Windows is tested. The wrapper has macOS and Linux code paths that nothing confirms.
 - `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips, scenes, physics materials, render textures and a few other native types. It cannot make Input Actions, Timelines, meshes, textures or sprite atlases.
 - No run edits Input Actions or the tracks of a Timeline.
+- No run builds an existing prefab or scene again from a changed spec. [Import.md](Package/Documentation~/Import.md#change-what-a-spec-made) says what to do instead.
 - No run sets or shows a scene's fog, ambient light or skybox. [Edit.md](Package/Documentation~/Edit.md#editscene) says how to set them until one does, a run for it is planned.
 - `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls, but `AuditMissingReference` finds such calls.
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
@@ -209,10 +225,15 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 
 - On a URP Lit material, Unity overwrites `_Color` with `_BaseColor`. `EditMaterial` and `CreateAsset` warn about it, in a dry run too. Set `_BaseColor`.
 - A run that saves an Animator controller drops a state's link to a script that is missing, as any save in Unity does. The run warns, in a dry run too, and `UndoRun` brings the link back.
+- `CreateAsset` and `EditMaterial` can report success for a material whose shader does not compile. Run `AuditMaterial` after a shader changed.
+- A TextMeshPro text that a spec adds has no font in its file. It shows the default font in the game. [Edit.md](Package/Documentation~/Edit.md#hierarchy-ops) says how to set one.
+- `--serve` on a project that does not compile stops without showing the errors, and names the wrong log. Any plain run shows them.
+- `--serve` ignores `--graphics` without a word. Its Unity has no graphics device.
+- With the editor closed, a run started by a program without a console can fail with `cannot start Unity: [WinError 6]`. Give it an empty stdin, see [Pitfalls](Package/Documentation~/AI-Guide.md#pitfalls).
 
 ## Compared with other tools
 
-Checked 2026-12-23 from documentation and source code. The other tools were not run.
+Checked 2026-12-23 and 2026-12-24 from documentation and source code. The other tools were not run.
 
 | Tool | Free | Editor closed | Best for |
 | :-- | :-: | :-: | :-- |
@@ -226,8 +247,6 @@ Checked 2026-12-23 from documentation and source code. The other tools were not 
 | Relink, Reserialize | paid | ✓ | Guided repair after a rename |
 
 – means not documented. For some jobs DotAsset is a free alternative to paid tools: missing scripts, unused assets, replacing references, renamed fields. It does not replace any of them as a whole. [Docs/Comparison.md](Docs/Comparison.md) has the details, feature by feature.
-
-They combine well: let the Unity CLI or an MCP server compile, test and build, and call DotAsset for asset changes.
 
 ## Troubleshooting
 
@@ -243,7 +262,7 @@ They combine well: let the Unity CLI or an MCP server compile, test and build, a
 
 ## Documentation
 
-- [Game-Start](Package/Documentation~/Game-Start.md): from an empty folder to a project an agent can work in
+- [Game-Start](Package/Documentation~/Game-Start.md): from an empty folder to a game project an agent can work in
 - [AI-Guide](Package/Documentation~/AI-Guide.md): which run to use, call templates, pitfalls
 - [Export](Package/Documentation~/Export.md), [Import](Package/Documentation~/Import.md), [Edit](Package/Documentation~/Edit.md), [Migrate](Package/Documentation~/Migrate.md), [Audit](Package/Documentation~/Audit.md): specs and formats
 - [Own runs](Package/Documentation~/Own-Runs.md): write a run in C#, and which names stay stable

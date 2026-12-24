@@ -10,4 +10,4 @@ With `com.unity.pipeline` 0.9 or later installed, the Unity CLI reaches the same
 
 The wrapper needs Python 3.8+. For an agent: copy `Documentation~/SKILL.md` to `.claude/skills/dotasset/`, or run `dotasset.py --mcp` as an MCP server.
 
-Documentation: `Documentation~/AI-Guide.md` in this package.
+Documentation: `Documentation~/AI-Guide.md` in this package. To start a game with it, from an empty folder to a first build: `Documentation~/Game-Start.md`.

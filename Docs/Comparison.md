@@ -67,7 +67,8 @@ The features of Find Reference 2 are taken from its [vendor page](https://vietla
 | Check texture import settings, with fixes | Editor Doctor, RefSafe | **Yes**, eight rules | [AuditTexture](../Package/Documentation~/Audit.md#audittexture) |
 | Check materials and shaders | Editor Doctor, Maintainer | **Part**: missing, broken or unsupported shaders, stale values, stray keywords | [AuditMaterial](../Package/Documentation~/Audit.md#auditmaterial) |
 | Check audio and model import settings | Editor Doctor | **No**. `AuditAudio` checks mixer routing, `AuditMesh` checks how scenes and prefabs use meshes | [AuditAudio](../Package/Documentation~/Audit.md#auditaudio), [AuditMesh](../Package/Documentation~/Audit.md#auditmesh) |
-| Required fields, own rules, broken UnityEvents, invalid layers, duplicate components | Odin, Maintainer, RefSafe | **No** | |
+| Find broken UnityEvents | Among Odin, Maintainer and RefSafe | **Part**: calls to a method that is gone or takes other parameters | [AuditMissingReference](../Package/Documentation~/Audit.md#auditmissingreference) R7 |
+| Required fields, own rules, invalid layers, duplicate components | Odin, Maintainer, RefSafe | **No**. A rule of your own is [a run you write in C#](../Package/Documentation~/Own-Runs.md) | |
 | Prefab override drift, code checks, naming rules | Editor Doctor, RefSafe | **No** | |
 | Empty folders, build size report | Maintainer, RefSafe, Asset Hunter | **No**. The unused audit adds up the size of unused files | |
 | Fail a build when something is found | RefSafe, Editor Doctor, Relink, Reserialize | **Yes**: exit code 3 and a JSON report. No threshold, no HTML or CSV | [Audit exit codes](../Package/Documentation~/Audit.md#exit-codes) |

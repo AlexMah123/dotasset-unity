@@ -68,6 +68,18 @@ namespace DotAsset
             return entries;
         }
 
+        // The document of the object with this id as the text has it, or null.
+        public static string Body(string text, long id)
+        {
+            int at = text.IndexOf("--- !u!114 &" + id.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            if (at < 0)
+            {
+                return null;
+            }
+            int end = text.IndexOf("\n--- ", at, StringComparison.Ordinal);
+            return text.Substring(at, (end < 0 ? text.Length : end) - at).TrimEnd();
+        }
+
         // The entries Unity loads as nothing from a prefab, .asset or other non-scene file.
         public static List<Entry> NotLoaded(string path, List<Entry> entries)
         {

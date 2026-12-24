@@ -34,6 +34,8 @@ namespace DotAsset
         readonly GameObject prefabRoot;
         readonly string prefabPath;
         readonly bool useUndo;
+        // The scene is open in the editor, or this is a copy that stands in for it and has to refuse the same.
+        readonly bool rootsKeepOrder;
         readonly RunLog log;
 
         public readonly List<string> Errors = new List<string>();
@@ -50,10 +52,11 @@ namespace DotAsset
         string done;
 
         // A scene: roots may be added. A prefab: everything stays under its one root.
-        public HierarchyEditor(Scene scene, bool useUndo, RunLog log)
+        public HierarchyEditor(Scene scene, bool useUndo, RunLog log, bool copyOfOpen = false)
         {
             this.scene = scene;
             this.useUndo = useUndo;
+            rootsKeepOrder = useUndo || copyOfOpen;
             this.log = log;
             scope = new RefScope();
             Refresh();
@@ -209,9 +212,18 @@ namespace DotAsset
 
         public delegate T SessionOpener<T>(string path, out string error);
 
+        public delegate bool TrySave<T>(T session, out string error);
+
+        // An editor on a copy of the session's target, logging to log, or null when the target itself takes the ops. Null
+        // with an error when it needs a copy and there is none.
+        public delegate HierarchyEditor CopyEditor<T>(T session, RunLog log, out string error);
+
         // The EditPrefab and EditScene run. Every target's ops are checked before the first target is opened,
         // then each target is opened, edited and saved, all or nothing per target.
-        public static ExitCode RunSpec<T>(RunContext ctx, string noun, SessionOpener<T> open, Func<T, HierarchyEditor> editorFor)
+        // onCopy: for a target that cannot be put back whole. A dry run then runs on the copy alone, and -apply runs there
+        // first, so ops that fail never reach the target.
+        public static ExitCode RunSpec<T>(RunContext ctx, string noun, SessionOpener<T> open, Func<T, HierarchyEditor> editorFor,
+            CopyEditor<T> onCopy = null, TrySave<T> canSave = null)
             where T : class, IEditSession
         {
             JArray targets = Spec.LoadTargets(ctx);
@@ -254,7 +266,19 @@ namespace DotAsset
                         ctx.FailTarget(path, error);
                         continue;
                     }
-                    HierarchyEditor editor = editorFor(session);
+                    RunLog aside = ctx.DryRun ? ctx.Log : RunLog.Aside();
+                    HierarchyEditor trial = onCopy != null ? onCopy(session, aside, out error) : null;
+                    if (error != null)
+                    {
+                        ctx.FailTarget(path, error);
+                        continue;
+                    }
+                    if (trial != null && !ctx.DryRun && (!Try(ctx, trial, ops, aside) || (trial.Touched && !canSave(session, out error))))
+                    {
+                        ctx.FailTarget(path, error ?? (trial.Errors.Count > 0 ? trial.Errors[0] : ctx.TargetError));
+                        continue;
+                    }
+                    HierarchyEditor editor = ctx.DryRun && trial != null ? trial : editorFor(session);
                     if (ctx.DryRun)
                     {
                         editor.PlanChanges = new List<JObject>();
@@ -300,6 +324,30 @@ namespace DotAsset
                 ctx.Log.Info("saved " + written + " " + noun + "(s)");
             }
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
+        }
+
+        // Runs the ops on a copy before the target gets them. What that logs counts only when it fails: the target's own
+        // pass logs the same again.
+        static bool Try(RunContext ctx, HierarchyEditor trial, JArray ops, RunLog aside)
+        {
+            RunLog log = ctx.Log;
+            ctx.Log = aside;
+            RunLog.Current = aside;
+            bool worked;
+            try
+            {
+                worked = trial.Apply(ops) && aside.Errors == 0;
+            }
+            finally
+            {
+                ctx.Log = log;
+                RunLog.Current = log;
+            }
+            if (!worked)
+            {
+                log.Append(aside);
+            }
+            return worked;
         }
 
         bool CheckKeys(JToken token, string[] allowed, string label)
@@ -445,7 +493,7 @@ namespace DotAsset
         // a root reorder could not be rolled back, so it is refused there.
         void SetSiblingIndex(GameObject go, int index)
         {
-            if (useUndo && go.transform.parent == null)
+            if (rootsKeepOrder && go.transform.parent == null)
             {
                 throw new InvalidOperationException("SiblingIndex for a scene root cannot be undone in a scene open in the editor. Close the scene and rerun, or leave SiblingIndex out");
             }
@@ -590,7 +638,7 @@ namespace DotAsset
             }
             Place(copy, parent, op);
             // Right after the original. The order of an open scene's roots cannot be undone, Unity's is kept there.
-            if (!Json.Has(op, "SiblingIndex") && parent == from && (parent != null || !useUndo))
+            if (!Json.Has(op, "SiblingIndex") && parent == from && (parent != null || !rootsKeepOrder))
             {
                 copy.transform.SetSiblingIndex(original.transform.GetSiblingIndex() + 1);
             }

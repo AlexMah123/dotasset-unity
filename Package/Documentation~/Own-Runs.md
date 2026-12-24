@@ -302,6 +302,7 @@ public sealed class EditRigidbodyMassCommand : DotAssetCommand
 
 - A scene that is not open is opened for the run and closed again. Without `Save` the changes are gone.
 - A scene already open in the editor is changed in place. `Dispose` without `Save` takes back what Unity's undo recorded, so make every change through it: `Undo.RecordObject(obj, "...")` before you change an object, or `SerializedObject.ApplyModifiedProperties`, and `Undo.RegisterCreatedObjectUndo` for a new one. A change made without undo stays in the open scene, and the scene is not marked as changed.
+- Unity's undo does not bring back the saved values of a missing script, or of `[SerializeReference]` data of a missing type. When `Dispose` lost some in an open scene, it warns and leaves the scene marked as changed, so that no later run writes the loss. The file still has them: load it again with `--open-scene <scene> --force` and do not save the scene before. To avoid it, change nothing in a dry run, only read and plan.
 - `Open` refuses a scene with unsaved changes, and an open scene whose file another program changed (`... is open and was changed on disk`). `--open-scene <scene>` loads the disk version.
 - `Save` writes the scene at once. In an open editor the whole run is then one Ctrl+Z.
 - For an object of a prefab instance in a scene, Unity's documentation also asks for `PrefabUtility.RecordPrefabInstancePropertyModifications` after a change made in code.

@@ -124,7 +124,12 @@ namespace DotAsset
             get { return !OpenedByUs; }
         }
 
+        // What an open scene holds that a revert would lose, as it was before the run. Nothing for a scene the run opened.
+        internal SceneGhosts Ghosts { get; private set; }
+
+        SceneCopy copy;
         int undoGroup;
+        string undoName;
         bool saved;
         bool wasListed;
         Scene previousActive;
@@ -167,6 +172,7 @@ namespace DotAsset
                     return null;
                 }
                 session.OpenedByUs = false;
+                session.Ghosts = SceneGhosts.In(scene);
             }
             else
             {
@@ -187,10 +193,56 @@ namespace DotAsset
             {
                 SceneManager.SetActiveScene(scene);
             }
-            Undo.IncrementCurrentGroup();
-            Undo.SetCurrentGroupName("DotAsset: " + label);
-            session.undoGroup = Undo.GetCurrentGroup();
+            session.undoName = "DotAsset: " + label;
+            session.StartUndoGroup();
             return session;
+        }
+
+        void StartUndoGroup()
+        {
+            Undo.IncrementCurrentGroup();
+            Undo.SetCurrentGroupName(undoName);
+            undoGroup = Undo.GetCurrentGroup();
+        }
+
+        // The scene as its file has it, to try ops on that a revert of the open scene could not take back whole. Open
+        // refuses a scene with unsaved changes or a changed file, so both hold the same. Closed with the session, or
+        // before by CloseCopy. Not valid, with the reason, when Unity cannot load it.
+        internal Scene OpenCopy(out string error)
+        {
+            copy = SceneCopy.Open(Scene.path, out error);
+            return copy == null ? default(Scene) : copy.Scene;
+        }
+
+        internal void CloseCopy()
+        {
+            if (copy == null)
+            {
+                return;
+            }
+            // Unity 2022.3 records undo for a duplicate wherever it is.
+            Undo.RevertAllDownToGroup(undoGroup);
+            copy.Dispose();
+            copy = null;
+            StartUndoGroup();
+        }
+
+        // Asked before the first change to an open scene with ghosts: a save that fails afterwards means a revert, which
+        // loses their values. Unity replaces the file, which nobody may hold open then.
+        internal bool CanSave(out string error)
+        {
+            error = null;
+            try
+            {
+                DotAssetPaths.RetryWhileHeld(() => new FileStream(DotAssetPaths.Absolute(Scene.path), FileMode.Open, FileAccess.Read, FileShare.None).Dispose(),
+                    null, RunJournal.WaitFor(Scene.path));
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                error = "Unity could not save " + Scene.path + ", another program holds it: " + e.Message;
+                return false;
+            }
         }
 
         public bool Save(out string error)
@@ -258,6 +310,7 @@ namespace DotAsset
 
         public void Dispose()
         {
+            CloseCopy();
             if (previousActive.IsValid() && previousActive.isLoaded && previousActive != Scene)
             {
                 SceneManager.SetActiveScene(previousActive);
@@ -269,7 +322,23 @@ namespace DotAsset
             }
             if (!saved)
             {
+                Undo.FlushUndoRecordObjects();
+                // Asked before the revert, after it Unity can say that the scene is clean.
+                bool changed = Scene.isDirty;
                 Undo.RevertAllDownToGroup(undoGroup);
+                if (changed && Ghosts.Any && Ghosts.LostIn(Scene))
+                {
+                    // Left marked as changed: every run refuses the scene until it is loaded again, or the next -apply
+                    // would write the loss and report success. Loading it here would close Prefab Mode and drop the
+                    // user's undo, and leaves an empty scene while another program holds the file.
+                    EditorSceneManager.MarkSceneDirty(Scene);
+                    if (RunLog.Current != null)
+                    {
+                        RunLog.Current.Warn(Scene.path + ": taking back the changes lost saved values of its missing scripts or types in the open scene, the file still has them. "
+                            + "Do not save the scene, load it again with --open-scene " + Scene.path + " --force");
+                    }
+                    return;
+                }
                 // The scene was clean when the session took it (dirty scenes are refused). Undo leaves it marked dirty,
                 // which would refuse the -apply run that follows a dry run.
                 ClearDirtiness(Scene);

@@ -106,6 +106,13 @@ namespace DotAsset
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 
+        // A missing script of the file itself, not one a prefab instance has from its prefab or was given as an override.
+        static bool Removable(GameObject go)
+        {
+            return GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go) > 0
+                && (!PrefabUtility.IsPartOfPrefabInstance(go) || PrefabUtility.IsAddedGameObjectOverride(go));
+        }
+
         static int Clean(RunContext ctx, string path, IEnumerable<GameObject> roots, bool useUndo, bool dryRun)
         {
             int removed = 0;
@@ -116,7 +123,7 @@ namespace DotAsset
                 {
                     continue;
                 }
-                if (PrefabUtility.IsPartOfPrefabInstance(go) && !PrefabUtility.IsAddedGameObjectOverride(go))
+                if (!Removable(go))
                 {
                     var source = PrefabUtility.GetCorrespondingObjectFromSource(go);
                     var original = PrefabUtility.GetCorrespondingObjectFromOriginalSource(go);
@@ -249,7 +256,12 @@ namespace DotAsset
                 {
                     return false;
                 }
-                removed = Clean(ctx, path, session.Scene.GetRootGameObjects(), session.UseUndo, ctx.DryRun);
+                GameObject[] roots = session.Scene.GetRootGameObjects();
+                if (!ctx.DryRun && session.UseUndo && roots.SelectMany(HierarchyPath.DepthFirst).Any(Removable) && !session.CanSave(out error))
+                {
+                    return false;
+                }
+                removed = Clean(ctx, path, roots, session.UseUndo, ctx.DryRun);
                 if (removed == 0 || ctx.DryRun)
                 {
                     return true;

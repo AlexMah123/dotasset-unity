@@ -1978,6 +1978,8 @@ class PackageFiles(unittest.TestCase):
         "Core/AssetScan.cs": (1, "no write, it opens each file to see whether it can be read"),
         "Core/AssetUsers.cs": (1, "no write, it asks where a local package's file is on disk"),
         "Core/TextLinks.cs": (1, "no write, it asks where a local package's file is on disk"),
+        "Core/EditSessions.cs": (1, "no write, it opens the scene file to see whether another program holds it"),
+        "Core/SceneCopy.cs": (2, "deletes the copy under Temp/ it had Unity save the open scene to, and reads both"),
         "Core/DotAssetPaths.cs": (6, "ReplaceText (temp file then replace) and pruning old exports and reports"),
         "Audit/AuditReport.cs": (3, "the report and its own fix spec, -report checked by PathRefusal"),
         "Core/Cli.cs": (2, "the -resultFile of a command-line run"),

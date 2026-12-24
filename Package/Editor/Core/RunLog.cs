@@ -23,11 +23,59 @@ namespace DotAsset
 
         readonly string prefix;
         readonly bool echoInfo;
+        // Kept lines only, nothing reaches the Console or the Unity log.
+        readonly bool quiet;
 
         public RunLog(string runName, bool inEditor)
         {
             prefix = "[DotAsset] " + runName + ": ";
             echoInfo = !inEditor;
+        }
+
+        RunLog()
+        {
+            quiet = true;
+        }
+
+        // A log for work that may be thrown away. Append puts its lines into the run's log when they count after all.
+        internal static RunLog Aside()
+        {
+            return new RunLog();
+        }
+
+        internal void Append(RunLog aside)
+        {
+            int errors = 0;
+            foreach (string line in aside.Lines)
+            {
+                const string engine = "[Unity] ";
+                string text = line.Substring(2);
+                bool fromUnity = text.StartsWith(engine, System.StringComparison.Ordinal);
+                if (line[0] == 'E')
+                {
+                    text = aside.ErrorMessages[errors++];
+                    if (fromUnity)
+                    {
+                        EngineError(text.Substring(engine.Length));
+                    }
+                    else
+                    {
+                        Error(text);
+                    }
+                }
+                else if (line[0] == 'W' && fromUnity)
+                {
+                    EngineWarning(text.Substring(engine.Length));
+                }
+                else if (line[0] == 'W')
+                {
+                    Warn(text);
+                }
+                else
+                {
+                    Info(text);
+                }
+            }
         }
 
         public void Info(string message)
@@ -43,7 +91,10 @@ namespace DotAsset
         {
             Warnings++;
             Lines.Add("W " + message);
-            Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, null, "{0}{1}", prefix, message);
+            if (!quiet)
+            {
+                Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, null, "{0}{1}", prefix, message);
+            }
         }
 
         public void Error(string message)
@@ -56,7 +107,10 @@ namespace DotAsset
             }
             ErrorMessages.Add(message);
             Lines.Add("E " + message);
-            Debug.LogFormat(LogType.Error, LogOption.NoStacktrace, null, "{0}{1}", prefix, message);
+            if (!quiet)
+            {
+                Debug.LogFormat(LogType.Error, LogOption.NoStacktrace, null, "{0}{1}", prefix, message);
+            }
         }
 
         // Errors raised by Unity itself while a target is written, captured by the dispatcher's log hook.

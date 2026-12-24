@@ -73,6 +73,7 @@ Same spec and ops, `AssetPath` a `.unity`.
 
 - Not loaded: opens next to the user's scenes (headless: on its own) and closes again without saving unless the run writes.
 - Loaded in the editor: edited in place. Every change records undo on one group, so a failed or dry run reverts it, and an applied run is a single Ctrl+Z named `DotAsset: EditScene`.
+- Loaded in the editor with a missing script, or `[SerializeReference]` data of a missing type: Unity's undo does not bring their saved values back. So the ops run on a copy of the scene file out of sight, a dry run there alone and `-apply` there first. A run that fails there, or finds the file held by another program, leaves the open scene untouched. The plan, the log and the refusals are the same. A Ctrl+Z after an applied run is Unity's own undo and can lose such values.
 - Loaded with unsaved changes: refused, save or discard them first.
 
 A missing `Parent` in `AddGameObject` / `AddPrefabInstance` / `Reparent` means a scene root.

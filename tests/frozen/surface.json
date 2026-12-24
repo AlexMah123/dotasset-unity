@@ -341,7 +341,7 @@
     "EditAssetCommand {ArrayOps, AssetPath, Properties, Sub, SubType}": 1,
     "EditImporterCommand {AssetPath, AssetPaths, Properties, Texture}": 1,
     "EditImporterCommand {Compression, CompressionQuality, CrunchedCompression, Format, MaxSize, Override}": 2,
-    "EditImporterCommand.TextureKeys": ["AlphaIsTransparency", "AlphaSource", "AnisoLevel", "Compression", "CompressionQuality", "CrunchedCompression", "FilterMode", "MaxSize", "Mipmaps", "NPOTScale", "PixelsPerUnit", "Platforms", "ReadWrite", "SourceSize", "SpriteMode", "Sprites", "TextureShape", "TextureType", "WrapMode", "sRGB"],
+    "EditImporterCommand.TextureKeys": ["AlphaIsTransparency", "AlphaSource", "AnisoLevel", "Compression", "CompressionQuality", "CrunchedCompression", "FilterMode", "MaxSize", "Mipmaps", "NPOTScale", "PixelsPerUnit", "Platforms", "ReadWrite", "SourceSize", "SpriteMode", "Sprites", "TextureShape", "TextureType", "WrapMode", "WrapModeV", "WrapModeW", "sRGB"],
     "EditProjectSettingsCommand {A, B, Collide}": 1,
     "EditProjectSettingsCommand {Enabled, Path}": 1,
     "EditProjectSettingsCommand.TypedKeys": ["AddTags", "ArrayOps", "AssetPath", "Collisions", "Layers", "Properties", "RemoveTags", "Scenes", "SortingLayers"],

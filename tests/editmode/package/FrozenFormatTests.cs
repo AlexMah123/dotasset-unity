@@ -493,10 +493,13 @@ namespace DotAsset.Tests
             Ok("EditImporter", Spec(@"{'Targets': [{'AssetPath': '" + rock + @"', 'Texture': {'Platforms': {'Android': {'MaxSize': 1024}}}},
                 {'AssetPath': '" + sheet + @"', 'Texture': {'TextureType': 'Sprite', 'SpriteMode': 'Multiple',
                   'Sprites': [{'Name': 'a', 'Rect': [0, 0, 2, 2]}]}}]}") + " -apply");
+            string fence = Folder + "/Fence.png";
+            WritePng(fence);
+            Ok("EditImporter", Spec("{'Targets': [{'AssetPath': '" + fence + "', 'Texture': {'WrapMode': 'Repeat', 'WrapModeV': 'Clamp', 'WrapModeW': 'Mirror', 'Platforms': {'Android': {'MaxSize': 1024}}}}]}") + " -apply");
             string model = NewModel();
             Check(new Dictionary<string, Shape>
             {
-                { "ImporterExport texture", ExportShape().Add(Export("ImporterExport", rock)) },
+                { "ImporterExport texture", ExportShape().Add(Export("ImporterExport", rock)).Add(Export("ImporterExport", fence)) },
                 { "ImporterExport sprites", ExportShape().Add(Export("ImporterExport", sheet)) },
                 { "ImporterExport model", ExportShape().Add(Export("ImporterExport", model)) },
             });

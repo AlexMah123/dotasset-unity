@@ -70,6 +70,15 @@ namespace DotAsset
                 ["WrapMode"] = t.wrapMode.ToString(),
                 ["AnisoLevel"] = t.anisoLevel,
             };
+            // WrapMode is the first direction and sets all of them, so the others are named when they differ.
+            if (t.wrapModeV != t.wrapModeU)
+            {
+                summary["WrapModeV"] = t.wrapModeV.ToString();
+            }
+            if (t.wrapModeW != t.wrapModeU)
+            {
+                summary["WrapModeW"] = t.wrapModeW.ToString();
+            }
             if (t.textureType == TextureImporterType.Sprite)
             {
                 summary["SpriteMode"] = t.spriteImportMode.ToString();

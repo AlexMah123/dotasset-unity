@@ -304,7 +304,7 @@ After `Properties` and `RevertProperties` the shader's own validation runs, as i
 
 `AssetPath` names one asset, `AssetPaths` many; folders expand to the textures beneath them when there is a `Texture` block, to every asset with a source-file importer otherwise (textures, models, audio and the like, not `.mat`, `.prefab`, `.asset` or scripts). Each asset is reimported once after all its changes. Models, audio and other importers have no typed block (and no `Summary` in `ImporterExport`), use `Properties`.
 
-`Texture` keys (the same keys `ImporterExport` prints in `Summary`, so a summary edits and feeds back as is). A value from a list is a name in any case (`normalmap` works), never its number: `"7"` is refused, and a comma list only goes with flags:
+`Texture` keys (the same keys `ImporterExport` prints in `Summary`, so a summary edits and feeds back as is). A value from a list is a name in any case (`normalmap` works), never its number: `"7"` is refused, and a comma list only goes with flags. `TextureType` is applied first and `WrapMode` second, wherever they stand in the block. A value the texture already has is not written:
 
 | Key | Values |
 | --- | --- |
@@ -317,7 +317,8 @@ After `Properties` and `RevertProperties` the shader's own validation runs, as i
 | `CompressionQuality`, `AnisoLevel` | int |
 | `NPOTScale` | `None`, `ToNearest`, `ToLarger`, `ToSmaller` |
 | `FilterMode` | `Point`, `Bilinear`, `Trilinear` |
-| `WrapMode` | `Repeat`, `Clamp`, `Mirror`, `MirrorOnce` |
+| `WrapMode` | `Repeat`, `Clamp`, `Mirror`, `MirrorOnce`, for every direction |
+| `WrapModeV`, `WrapModeW` | the same names, for the second and third direction when they differ from `WrapMode` |
 | `SpriteMode` | `None`, `Single`, `Multiple`, `Polygon` |
 | `PixelsPerUnit` | number |
 | `Platforms` | `{"<platform>": {"Override" (default true), "MaxSize", "Format" (a TextureImporterFormat name), "Compression", "CompressionQuality", "CrunchedCompression"}}`. Platform names: `Standalone`, `Android`, `iPhone`, `WebGL`, ... |

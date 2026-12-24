@@ -18,7 +18,7 @@ namespace DotAsset
         {
             "SourceSize", "TextureType", "TextureShape", "sRGB", "AlphaSource", "AlphaIsTransparency", "ReadWrite", "Mipmaps",
             "MaxSize", "Compression", "CrunchedCompression", "CompressionQuality", "NPOTScale", "FilterMode", "WrapMode",
-            "AnisoLevel", "SpriteMode", "PixelsPerUnit", "Platforms", "Sprites",
+            "WrapModeV", "WrapModeW", "AnisoLevel", "SpriteMode", "PixelsPerUnit", "Platforms", "Sprites",
         };
 
         public override string Summary
@@ -291,6 +291,9 @@ namespace DotAsset
             // The summary shows these two for a sprite only, a spec can set them on any texture.
             state["SpriteMode"] = t.spriteImportMode.ToString();
             state["PixelsPerUnit"] = Json.F(t.spritePixelsPerUnit);
+            // The summary names these two only when they differ from WrapMode.
+            state["WrapModeV"] = t.wrapModeV.ToString();
+            state["WrapModeW"] = t.wrapModeW.ToString();
             foreach (string name in platforms)
             {
                 TextureImporterPlatformSettings ps = t.GetPlatformTextureSettings(name);
@@ -321,9 +324,17 @@ namespace DotAsset
             }
         }
 
-        static void ApplyTexture(TextureImporter t, JToken tex, List<string> errors)
+        // The texture type changes other settings with it and WrapMode sets every direction, so these two go first,
+        // wherever they stand in the block.
+        static int Order(JProperty p)
         {
-            foreach (JProperty p in ((JObject)tex).Properties())
+            string key = p.Name.ToLowerInvariant();
+            return key == "texturetype" ? 0 : key == "wrapmode" ? 1 : 2;
+        }
+
+        internal static void ApplyTexture(TextureImporter t, JToken tex, List<string> errors)
+        {
+            foreach (JProperty p in ((JObject)tex).Properties().OrderBy(Order))
             {
                 string error = null;
                 JToken v = p.Value;
@@ -335,60 +346,68 @@ namespace DotAsset
                             // Read-only, there so an exported summary feeds back unchanged.
                             break;
                         case "texturetype":
-                            error = SetEnum<TextureImporterType>(v, x => t.textureType = x);
+                            error = SetEnum<TextureImporterType>(v, t.textureType, x => t.textureType = x);
                             break;
                         case "textureshape":
-                            error = SetEnum<TextureImporterShape>(v, x => t.textureShape = x);
+                            error = SetEnum<TextureImporterShape>(v, t.textureShape, x => t.textureShape = x);
                             break;
                         case "srgb":
-                            t.sRGBTexture = Json.Bool(tex, p.Name, t.sRGBTexture);
+                            Set(Json.Bool(tex, p.Name, t.sRGBTexture), t.sRGBTexture, x => t.sRGBTexture = x);
                             break;
                         case "alphasource":
-                            error = SetEnum<TextureImporterAlphaSource>(v, x => t.alphaSource = x);
+                            error = SetEnum<TextureImporterAlphaSource>(v, t.alphaSource, x => t.alphaSource = x);
                             break;
                         case "alphaistransparency":
-                            t.alphaIsTransparency = Json.Bool(tex, p.Name, t.alphaIsTransparency);
+                            Set(Json.Bool(tex, p.Name, t.alphaIsTransparency), t.alphaIsTransparency, x => t.alphaIsTransparency = x);
                             break;
                         case "readwrite":
-                            t.isReadable = Json.Bool(tex, p.Name, t.isReadable);
+                            Set(Json.Bool(tex, p.Name, t.isReadable), t.isReadable, x => t.isReadable = x);
                             break;
                         case "mipmaps":
-                            t.mipmapEnabled = Json.Bool(tex, p.Name, t.mipmapEnabled);
+                            Set(Json.Bool(tex, p.Name, t.mipmapEnabled), t.mipmapEnabled, x => t.mipmapEnabled = x);
                             break;
                         case "maxsize":
                             int size = Json.Int(tex, p.Name, t.maxTextureSize);
                             error = CheckSize(size);
                             if (error == null)
                             {
-                                t.maxTextureSize = size;
+                                Set(size, t.maxTextureSize, x => t.maxTextureSize = x);
                             }
                             break;
                         case "compression":
-                            error = SetEnum<TextureImporterCompression>(v, x => t.textureCompression = x);
+                            error = SetEnum<TextureImporterCompression>(v, t.textureCompression, x => t.textureCompression = x);
                             break;
                         case "crunchedcompression":
-                            t.crunchedCompression = Json.Bool(tex, p.Name, t.crunchedCompression);
+                            Set(Json.Bool(tex, p.Name, t.crunchedCompression), t.crunchedCompression, x => t.crunchedCompression = x);
                             break;
                         case "compressionquality":
-                            t.compressionQuality = Json.Int(tex, p.Name, t.compressionQuality);
+                            Set(Json.Int(tex, p.Name, t.compressionQuality), t.compressionQuality, x => t.compressionQuality = x);
                             break;
                         case "npotscale":
-                            error = SetEnum<TextureImporterNPOTScale>(v, x => t.npotScale = x);
+                            error = SetEnum<TextureImporterNPOTScale>(v, t.npotScale, x => t.npotScale = x);
                             break;
                         case "filtermode":
-                            error = SetEnum<FilterMode>(v, x => t.filterMode = x);
+                            error = SetEnum<FilterMode>(v, t.filterMode, x => t.filterMode = x);
                             break;
                         case "wrapmode":
-                            error = SetEnum<TextureWrapMode>(v, x => t.wrapMode = x);
+                            error = SetEnum<TextureWrapMode>(v, t.wrapModeU, x => t.wrapModeU = x)
+                                ?? SetEnum<TextureWrapMode>(v, t.wrapModeV, x => t.wrapModeV = x)
+                                ?? SetEnum<TextureWrapMode>(v, t.wrapModeW, x => t.wrapModeW = x);
+                            break;
+                        case "wrapmodev":
+                            error = SetEnum<TextureWrapMode>(v, t.wrapModeV, x => t.wrapModeV = x);
+                            break;
+                        case "wrapmodew":
+                            error = SetEnum<TextureWrapMode>(v, t.wrapModeW, x => t.wrapModeW = x);
                             break;
                         case "anisolevel":
-                            t.anisoLevel = Json.Int(tex, p.Name, t.anisoLevel);
+                            Set(Json.Int(tex, p.Name, t.anisoLevel), t.anisoLevel, x => t.anisoLevel = x);
                             break;
                         case "spritemode":
-                            error = SetEnum<SpriteImportMode>(v, x => t.spriteImportMode = x);
+                            error = SetEnum<SpriteImportMode>(v, t.spriteImportMode, x => t.spriteImportMode = x);
                             break;
                         case "pixelsperunit":
-                            t.spritePixelsPerUnit = (float)(double)v;
+                            Set((float)(double)v, t.spritePixelsPerUnit, x => t.spritePixelsPerUnit = x);
                             break;
                         case "platforms":
                             error = ApplyPlatforms(t, v as JObject);
@@ -463,6 +482,8 @@ namespace DotAsset
                 {
                     return kv.Key + ": " + strays;
                 }
+                var was = new TextureImporterPlatformSettings();
+                ps.CopyTo(was);
                 ps.overridden = Json.Bool(block, "Override", true);
                 if (Json.Has(block, "MaxSize"))
                 {
@@ -500,7 +521,12 @@ namespace DotAsset
                 {
                     ps.crunchedCompression = Json.Bool(block, "CrunchedCompression", false);
                 }
-                t.SetPlatformTextureSettings(ps);
+                if (ps.overridden != was.overridden || ps.maxTextureSize != was.maxTextureSize || ps.format != was.format
+                    || ps.textureCompression != was.textureCompression || ps.compressionQuality != was.compressionQuality
+                    || ps.crunchedCompression != was.crunchedCompression)
+                {
+                    t.SetPlatformTextureSettings(ps);
+                }
             }
             return null;
         }
@@ -520,7 +546,17 @@ namespace DotAsset
             return null;
         }
 
-        static string SetEnum<T>(JToken v, Action<T> set) where T : struct
+        // Writing a value that is already there can change other settings: the type NormalMap switches off "create from
+        // grayscale", for one. So only a new value is written.
+        static void Set<T>(T value, T current, Action<T> set)
+        {
+            if (!EqualityComparer<T>.Default.Equals(value, current))
+            {
+                set(value);
+            }
+        }
+
+        static string SetEnum<T>(JToken v, T current, Action<T> set) where T : struct
         {
             T value;
             string text = v.Type == JTokenType.String ? (string)v : null;
@@ -528,7 +564,7 @@ namespace DotAsset
             {
                 return "'" + v + "' is not one of " + string.Join(", ", Enum.GetNames(typeof(T)));
             }
-            set(value);
+            Set(value, current, set);
             return null;
         }
     }

@@ -533,6 +533,8 @@
     "Summary.TextureShape": "string",
     "Summary.TextureType": "string",
     "Summary.WrapMode": "string",
+    "Summary.WrapModeV": "string, optional",
+    "Summary.WrapModeW": "string, optional",
     "Summary.sRGB": "boolean",
     "UnityVersion": "string"
   },

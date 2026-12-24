@@ -77,8 +77,7 @@ def run(*argv, expect=(0,)):
     r = subprocess.run([sys.executable, WRAPPER, "--project", P, "--quiet", "--json"] + list(argv), capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode not in expect:
         raise SystemExit("FAILED: %s exit %s\n%s" % (" ".join(argv), r.returncode, (r.stdout + r.stderr)[-3000:]))
-    start = r.stdout.rfind("\n{")
-    return json.loads(r.stdout[start + 1:]) if start >= 0 else {}
+    return json.loads(r.stdout)
 
 
 def export(run_name, asset=None, args=None):

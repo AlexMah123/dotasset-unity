@@ -178,7 +178,7 @@ Most writes go through Unity's own API. `RemapScript`, `RenameField` and `Rename
 | 3 | Audits only: the run worked and found issues |
 | 4 | Unknown: a run that could write started, and the wrapper lost track of it. Check `--result <task>` before you retry |
 
-`--json` prints the full result. [Stability](Package/Documentation~/AI-Guide.md#stability) says what scripts can rely on.
+`--json` prints the full result as one JSON document and nothing else. [Stability](Package/Documentation~/AI-Guide.md#stability) says what scripts can rely on.
 
 ## Tested Unity versions
 
@@ -204,9 +204,11 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
 - `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.
 
-**Known problem in 0.15.1:**
+**Known problems in 0.15.1:**
 
-- On a URP Lit material, Unity overwrites `_Color` with `_BaseColor` when it saves. `EditMaterial` and `CreateAsset` warn about it, a dry run does not. Set `_BaseColor`.
+- On a URP Lit material, Unity overwrites `_Color` with `_BaseColor`. `EditMaterial` and `CreateAsset` warn about it, in a dry run too. Set `_BaseColor`.
+- `EditAnimatorController` drops a state's link to a script that is missing, as any save in Unity does. `UndoRun` brings it back.
+- A clip key with a tangent mode, exported and written back with `EditAnimationClip`, is marked `Broken`. Its values stay.
 
 ## Compared with other tools
 

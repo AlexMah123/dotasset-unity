@@ -6,6 +6,42 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.16.0 (breaking)
+
+The last breaking release planned before 1.0.0 freezes names and formats. A change another program made to a file is kept, values come back from an export as they were, and what an export or an exit code could leave open is now said. Each fix came with a test that failed on the code before it. `FormatVersion` is 3.
+
+What a script or a spec of yours may need to follow:
+
+- Breaking: with `--json` a run prints exactly one JSON document to stdout, every other line goes to stderr. A call that ends without a run result (no project, no Unity, scripts that do not compile, a bad argument) prints `FormatVersion`, `ExitCode` and `Error`. `--status`, `--launch`, `--serve`, `--quit` and `--open-scene` print as before
+- Breaking: a curve in `Properties` is exported with the key names of a clip, `InTangent` and `OutTangent` instead of `In` and `Out`, and with its tangent modes. The export changed at once, an exception to "Stability". A spec may still say `In` and `Out`, with a `warning:`
+- Breaking: a whole number past 2^53 is exported as text, because many JSON readers round it
+- Breaking: an override of a reference has `Reference`: `null` for none, `{"Missing": true}` when its target was deleted. Both were `"Value": ""`, like an empty text
+- Breaking: `Behaviours` of an Animator state are objects, `{"Type": "FootstepSound"}`, and list missing scripts
+- Breaking: an unknown key inside a curve, gradient or bounds value is refused with the allowed ones. It was ignored. So are two curve keys at one time and weights without `WeightedMode`
+- Breaking: a curve or gradient written without `PreWrap`, `PostWrap` or `Mode` keeps the current ones. They were reset to `ClampForever` and `Blend`
+- Breaking: a transition op of `EditAnimatorController` whose `From` or `To` is `Exit`, `Entry` or `AnyState` fails while the layer has a top-level state of that name. It went to Unity's own node. Rename the state first
+- Breaking: in a run of your own, `GetInt` and `GetFloat` end the run (exit 2, or 1 after its first write) when the value is no number, `-size=1,5` for one. They returned the fallback
+
+New in the exports:
+
+- `RemovedComponents` and `RemovedGameObjects` of a prefab instance have `Index`, which of several twins was removed
+- `ColorSpace` of a gradient
+
+Fixed:
+
+- Fixed: `EditAsset`, `EditMaterial`, `EditImporter`, `EditAnimatorController`, `EditAnimationClip`, `RebindAnimation`, `RenameShaderProperty`, `RemapReference`, `RemoveMissingScripts` and `ResaveAsset` no longer save over a change that another program made to the file and Unity had not imported. That happened with exit 0 through the Unity CLI, with `--refresh never`, and when unsaved work held the refresh back. The run now reads the file again first and says so
+- Fixed: `RemapReference -apply` on a scene works in a `--serve` host or open editor after its own dry run or an undo. It failed with a Unity error, nothing was lost. The same for `MoveAsset`, `DeleteAsset`, `ResaveAsset` and `UndoRun` on a loaded scene
+- Fixed: `EditMaterial` saves what its dry run planned and leaves nothing unsaved. Unity adjusts some materials right after a save (URP copies `_BaseColor` into `_Color`), and that stayed unsaved in the editor: the next run on it was refused, and `--quit` wrote the old content over a change another program had made since. 0.15.1 and older did this too. That adjustment is now part of the edit, so the plan shows it
+- Fixed: `--quit` refuses (exit 2) when closing would save an asset over a file that was changed on disk, and names it. `--force` keeps the file
+- Fixed: whole numbers given as text keep all their digits, a curve its tangent modes and a gradient its color space
+- Fixed: `--quit` names an editor window with unsaved changes (exit 2) instead of waiting behind Unity's dialog, `--force` discards them
+- Fixed: `--open-scene` opens a scene file Unity has not imported yet
+- Fixed: `EditMaterial` says "the values are already there" when nothing changes, and keeps no journal then
+- Fixed: a warning that comes after the run, about a scene changed while it was saved, is in the summary line and the log file too
+- Fixed: errors name the missing key, the wrong entry of a gradient, or the time two curve keys share
+- Fixed: a message about unsaved changes says what to do in a `--serve` host, which has no menu
+- Fixed: every "nothing at <path>" says so when the file is on disk and only waits for its import
+
 ### 0.15.1
 
 On Windows, opening the editor no longer takes the focus from the window you work in.

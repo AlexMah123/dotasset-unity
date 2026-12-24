@@ -6,6 +6,37 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.17.0
+
+The last fixes before 1.0.0, from a full check of the code, the documents and a new user's first day. Each fix came with a test that failed on the code before it. New to call: the spec keys `WrapModeV` and `WrapModeW`.
+
+Open scenes and unsaved work:
+
+- Fixed: a dry run or a failed run of `EditScene` on a scene open in the editor no longer loses the saved values of missing scripts, and of `[SerializeReference]` data whose type is missing. The `-apply` that followed wrote the loss and reported success
+- Fixed: a run in a `--serve` host leaves a scene opened with `--open-scene` open. Any run that needed another scene, an export or a dry run too, closed it and dropped unsaved changes in it
+- Fixed: an open scene that a failed Migrate run never wrote no longer stops the rollback of the other files. One it did write stays, the run names it and the `UndoRun` command that finishes the job
+- Fixed: `CreateAsset` makes a scene in an editor that shows just an Untitled scene, as after `--launch`
+- Fixed: an `.inputactions` file with unsaved changes in the Input Actions window is not deleted, moved or written. Deleting it made the window ask in a dialog
+- Fixed: in an open editor, a run no longer hangs in Unity's "Moving file failed" dialog when another program holds a file it saves or moves. The target fails after a short wait and the run names the file
+
+Values and names:
+
+- New: `WrapModeV` and `WrapModeW` in the `Texture` block of `EditImporter`. `ImporterExport` shows them when they differ from `WrapMode`. A texture summary that was fed back set every direction to the first one, and could reset "create from grayscale"
+- New: `ImporterExport` lists the clips Unity makes for a model by itself, in `DefaultClips`. `Clips` is empty for such a model
+- Fixed: a misspelled name in `RevertProperties` of `EditMaterial` fails the target. It exited 0. Unknown keywords, and a tag to remove that is not there, are warned about
+- Fixed: `m_audioClip` of an AudioSource, and `m_LinearDrag` and `m_AngularDrag` of a Rigidbody2D, from a spec written for Unity 2022.3, work on Unity 6
+- Fixed: a number that a mask, an enum, a layer or an integer vector cannot hold is refused. 1.5 became 1 and 4294967296 became 0
+
+Missing parts and locked files:
+
+- Fixed: `AuditMissingReference` finds a mesh, material, clip or sprite that is gone from inside a model or a sprite sheet, without `-deep` and in scenes too. A part renamed in Blender went unseen
+- Fixed: a file another program holds fails as a target of its own, the other targets go on. A locked controller ended six runs with an unhandled exception, and `RemapReference` passed over a locked file without a word
+- Fixed: `ResaveAsset` exits 1 when Unity cannot write a `.meta` file. It said that it succeeded
+- Fixed: `RemapReference` and `EditAsset` work on an asset file that holds a texture without Read/Write, such as a static TextMeshPro font. The dry run passed and `-apply` failed
+- Fixed: a run of your own with the name of a built-in one no longer replaces it. The built-in stays, `CommandCatalogExport` lists yours under `Rejected`, and calling the name warns
+- Manual: export settings for Blender, your own materials on a model, units of transitions and clips, fog and skybox, Git LFS and line endings, and the types an export really writes
+- Tests: 190 unit tests, 1249 EditMode tests
+
 ### 0.16.2
 
 Faults found while 0.16.1 was built, fixed before 1.0.0 freezes names and formats. Nothing new to call. Each fix came with a test that failed on the code before it.

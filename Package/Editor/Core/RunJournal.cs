@@ -755,7 +755,7 @@ namespace DotAsset
             {
                 if (log != null)
                 {
-                    log.Info("the Build Settings had unsaved changes before the run and are left unsaved (File > Save Project)");
+                    log.Info("the Build Settings had unsaved changes before the run and are left unsaved. " + OpenWork.SaveHow(SettingsFile.BuildSettings));
                 }
                 return;
             }

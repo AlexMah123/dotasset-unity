@@ -333,11 +333,27 @@ namespace DotAsset
                 {
                     if (o != null && EditorUtility.IsDirty(o))
                     {
-                        return file + " has unsaved changes in the editor. Save them (File > Save Project) or discard them first";
+                        return file + " has unsaved changes in the editor. " + SaveHow(file);
                     }
                 }
             }
             return null;
+        }
+
+        // How to be rid of the unsaved changes in file. A headless host has no menu and no Project window.
+        internal static string SaveHow(string file)
+        {
+            return SaveHow(file, Application.isBatchMode);
+        }
+
+        internal static string SaveHow(string file, bool headless)
+        {
+            if (headless)
+            {
+                return HostRefresh.Compare(file) == HostRefresh.Held.Changed ? "Close the host with --quit --force, it keeps the file on disk"
+                    : "Close the host with --quit, it saves them";
+            }
+            return "Save them (File > Save Project)" + (file.StartsWith("ProjectSettings/", StringComparison.Ordinal) ? string.Empty : ", or discard them with Reimport on the asset");
         }
 
         // What unsaved work open in the editor uses, which the files on disk do not show yet: every asset a loaded
@@ -410,7 +426,7 @@ namespace DotAsset
                 if (user != null)
                 {
                     return path + " was changed on disk, and reading it again would drop the unsaved changes of " + user
-                        + " in the editor. Save them (File > Save Project) or discard them first";
+                        + " in the editor. " + OpenWork.SaveHow(user);
                 }
             }
             AssetDatabase.ImportAsset(path);

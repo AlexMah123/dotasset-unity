@@ -55,6 +55,35 @@ namespace DotAsset.Tests
             StringAssert.Contains(Red, refusal);
         }
 
+        // F6: a --serve host has no menu and no Project window. These tests run in one, as far as a message can tell.
+        [TestCase(false, "Close the host with --quit, it saves them")]
+        [TestCase(true, "Close the host with --quit --force, it keeps the file on disk")]
+        public void AHeadlessHostIsToldWhatWorksThere(bool changed, string advice)
+        {
+            Unsaved(Red);
+            if (changed)
+            {
+                Outside(Red);
+            }
+            RunResult r = Run("EditMaterial", Spec("{'Targets': [{'AssetPath': '" + Red + "', 'RenderQueue': 2450}]}"));
+            string reason;
+            HostRefresh.Look(true, out reason);
+            foreach (string said in new[] { string.Join("\n", r.Lines.ToArray()), reason })
+            {
+                StringAssert.Contains(Red + " has unsaved changes in the editor", said);
+                StringAssert.Contains(advice, said);
+                StringAssert.DoesNotContain("Save Project", said);
+                StringAssert.DoesNotContain("Reimport", said);
+            }
+        }
+
+        [Test]
+        public void AnOpenEditorIsToldAboutItsMenu()
+        {
+            Assert.AreEqual("Save them (File > Save Project), or discard them with Reimport on the asset", OpenWork.SaveHow(Red, false));
+            Assert.AreEqual("Save them (File > Save Project)", OpenWork.SaveHow("ProjectSettings/TimeManager.asset", false));
+        }
+
         [Test]
         public void ForceLeavesTheFileOnDiskAsItIs()
         {

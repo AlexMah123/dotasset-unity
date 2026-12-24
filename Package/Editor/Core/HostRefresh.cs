@@ -143,9 +143,7 @@ namespace DotAsset
             }
             foreach (string path in DirtyFiles())
             {
-                yield return Unsaved(path, path + " has unsaved changes in the editor",
-                    path.StartsWith("ProjectSettings/", StringComparison.Ordinal) ? "Save them (File > Save Project)"
-                        : "Save them (File > Save Project), or discard them with Reimport on the asset");
+                yield return Unsaved(path, path + " has unsaved changes in the editor", OpenWork.SaveHow(path));
             }
         }
 

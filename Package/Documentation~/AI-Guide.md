@@ -240,10 +240,10 @@ What a script can rely on from 0.12.0 on:
 | An export does not show the inside of a prefab instance | Export the source prefab, or add `-expand` |
 | An export lists few properties | It is the delta from a fresh component or the shader default, `-full` exports everything |
 | Writing back a truncated array (`{"$truncated": <total>}`) | Refused. Export again with a higher `-maxarray` (default 100), or use [ArrayOps](Edit.md#arrayops) |
-| Unsaved changes in the editor (the asset, its scene or Prefab Mode), or an Untitled scene during `EditScene` | The target fails and the changes stay. Ask the user to save or discard them |
+| Unsaved changes in the editor (the asset, its scene or Prefab Mode), or an Untitled scene during `EditScene` | The target fails and the changes stay. Ask the user to save or discard them. In a `--serve` host `--quit` saves an asset, and `--open-scene --force` discards a scene's changes |
 | `<scene> is open and was changed on disk` (exit 2, or a failed target in a `--serve` host and through the Unity CLI) | Nothing was written, a save would put the old content back. `--open-scene <scene>` loads the disk version, `--force` also discards unsaved changes in the editor. Ask the user before `--force` |
 | `the scene is open in the --serve host` (`RenameField`, `RemapScript`, `RenameSerializeReferenceType`) | Nothing was written. Open another scene with `--open-scene`, or `--quit` the host, then run it again |
-| `<asset> has unsaved changes in the editor and was changed on disk` (exit 2) | Ask the user to save the asset (keeps theirs) or to use Reimport on it (takes the file) |
+| `<asset> has unsaved changes in the editor and was changed on disk` (exit 2) | Ask the user to save the asset (keeps theirs) or to use Reimport on it (takes the file). In a `--serve` host nobody can: `--quit --force` takes the file |
 | `type '<name>' not found` | A cause other than a wrong name is added to the error: the first compile error, or the script Unity has not imported |
 | `Unity changed <property> ... after the write` | `OnValidate` or a range check replaced the value, nothing was saved. Write a value the object keeps |
 | `RemapScript`, `RenameField` or the fast pass of `AuditMissingReference` reports nothing | They read YAML: set Project Settings > Editor > Asset Serialization Mode to Force Text |

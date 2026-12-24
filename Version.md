@@ -6,6 +6,16 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.16.2
+
+Faults found while 0.16.1 was built, fixed before 1.0.0 freezes names and formats. Nothing new to call. Each fix came with a test that failed on the code before it.
+
+- Fixed: `RemapReference -apply` works on Animator controllers in Unity 2022.3 and 6000.0. It failed there with exit 1 on an assertion Unity logs, on healthy controllers too, wrote nothing, and its dry run passed. `EditAsset` failed the same way on a state machine, a blend tree with children, and a state with a transition or a behaviour, `RemapReference -apply` on a shader variant collection
+- Fixed: a dry run of `EditAsset` on a terrain or a group of an audio mixer, or one that failed, no longer damages the loaded asset. The terrain lost its painted alpha maps and the group got a new id, without a word, and the next save of the asset wrote that to the file. All Unity versions
+- Fixed: a Shader Graph window no longer holds the editor in a dialog when a run or another program deleted or changed the open file. The window reads a changed file again. When the file is gone, or the window has unsaved changes, it keeps its graph and the run warns with the path. A refresh you make yourself still asks
+- Fixed: a `--quit` or `--open-scene` whose caller was killed is dropped. An editor started later took it, and closed
+- Fixed: `--quit` names the older Input Actions window (Input System 1.16 and before) when it has unsaved changes (exit 2) instead of waiting behind its dialog, `--force` discards them
+
 ### 0.16.1
 
 Faults found while 0.16.0 was built, fixed before 1.0.0 freezes names and formats. Nothing new to call. Each fix came with a test that failed on the code before it.

@@ -16,8 +16,8 @@ Usage:
   python dotasset.py --result TASK   the result of a task the wrapper gave up waiting for (exit 4 while it still runs)
   python dotasset.py --launch [--visible]  open the project in the editor and wait until it takes tasks. The
                                        editor starts minimized and gives the focus back at once unless --visible
-  python dotasset.py --quit [--force]  close the editor that has the project open, refused while a scene has
-                                       unsaved changes unless --force
+  python dotasset.py --quit [--force]  close the editor that has the project open, refused while a scene or an editor
+                                       window has unsaved changes unless --force
   python dotasset.py --open-scene A.unity[,B.unity] [--force]  open scenes in that editor, refused the same way.
                                        The last line names what was open before: "previously open: ..."
   python dotasset.py --mcp           serve the runs as MCP tools (dotasset_run, dotasset_list) over stdin and stdout
@@ -1962,7 +1962,7 @@ def run_command_line(argv):
     p.add_argument("--open-scene", help="open these scenes (comma-separated) in the editor that has the project open")
     p.add_argument("--not-mine", action="store_true",
                    help="with --quit: close the editor or host even when this caller did not start it (--launch, --serve)")
-    p.add_argument("--force", action="store_true", help="with --quit or --open-scene: go ahead even when a scene has unsaved changes")
+    p.add_argument("--force", action="store_true", help="with --quit or --open-scene: go ahead and drop unsaved changes")
     p.add_argument("--mcp", action="store_true",
                    help="serve the runs as MCP tools (dotasset_run, dotasset_list) over stdin and stdout until stdin closes, each call routed like a dotasset.py call")
     argv = list(sys.argv[1:] if argv is None else argv)

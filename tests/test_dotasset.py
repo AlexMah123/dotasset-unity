@@ -2097,6 +2097,21 @@ class PackageFiles(unittest.TestCase):
         self.assertIn("`#v%s`" % pkg["version"], readme, "README install pin")
         self.assertIn("DotAsset %s, Unity" % pkg["version"], readme, "README sample output")
 
+    def test_every_versioned_link_names_this_release(self):
+        version = json.loads(read(os.path.join(PACKAGE, "package.json")))["version"]
+        manual = os.path.join(PACKAGE, "Documentation~")
+        pages = [os.path.join(ROOT, "README.md"), os.path.join(ROOT, "Docs", "Development.md")]
+        pages += [os.path.join(manual, name) for name in ("Game-Start.md", "SKILL.md", "Export.md")]
+        pages += [os.path.join(manual, "GameTemplate", name) for name in ("CLAUDE.md", "gitignore.txt")]
+        # The forms a release replaces. A version named as history, "Before 0.12.0", is none of them.
+        form = re.compile(r"(?:#v|/v|For v|DotAsset \(|DotAsset |Known problems in |\"ExporterVersion\": \")(\d+\.\d+\.\d+)")
+        found = 0
+        for page in pages:
+            for number in form.findall(read(page)):
+                found += 1
+                self.assertEqual(number, version, "%s names %s" % (os.path.relpath(page, ROOT), number))
+        self.assertGreaterEqual(found, 17)
+
     def test_unrecognized_argument_names_args(self):
         err = StringIO()
         with redirect_stderr(err), self.assertRaises(SystemExit) as stop:

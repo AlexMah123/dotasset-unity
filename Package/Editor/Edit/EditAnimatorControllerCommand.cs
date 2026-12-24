@@ -1240,7 +1240,7 @@ namespace DotAsset
                     return;
                 }
                 AnimatorStateMachine root = LayerMachine(op);
-                if (root == null || !StateMachineFits(op, from))
+                if (root == null || !StateMachineFits(op, from) || !WordsAreClear(root, from, to))
                 {
                     return;
                 }
@@ -1307,6 +1307,20 @@ namespace DotAsset
                 return s;
             }
 
+            // "Exit", "Entry" and "AnyState" name Unity's own nodes. A top-level state of that name makes the word unclear.
+            bool WordsAreClear(AnimatorStateMachine root, string from, string to)
+            {
+                foreach (string word in new[] { from, to })
+                {
+                    if ((word == "Exit" || word == "Entry" || word == "AnyState") && root.states.Any(c => c.state != null && c.state.name == word))
+                    {
+                        Fail("\"" + word + "\" is Unity's own node and also a state of this layer, rename the state first (SetState with NewName)");
+                        return false;
+                    }
+                }
+                return true;
+            }
+
             // "StateMachine" picks whose AnyState or Entry. A state is named by its full path in "From", a key that
             // was ignored there left the caller editing a same-named state elsewhere.
             bool StateMachineFits(JToken op, string from)
@@ -1340,7 +1354,7 @@ namespace DotAsset
                     }
                     return null;
                 }
-                if (!StateMachineFits(op, from))
+                if (!StateMachineFits(op, from) || !WordsAreClear(root, from, to))
                 {
                     return null;
                 }

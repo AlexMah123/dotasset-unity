@@ -399,6 +399,8 @@ Every op takes `Layer` (name or index, default 0). States are paths inside the l
 | `SetTransition` | `From`, `To`, `Index` (when several match), `Name`, `Solo`, `Mute`, `HasExitTime`, `ExitTime`, `Duration`, `FixedDuration`, `Offset`, `Interruption` (`None`, `Source`, `Destination`, `SourceThenDestination`, `DestinationThenSource`), `OrderedInterruption`, `CanTransitionToSelf`, `Conditions` (replaces all) |
 | `RemoveTransition` | `From`, `To`, `Index` |
 
+A transition op whose `From` or `To` is `Exit`, `Entry` or `AnyState` fails while the layer has a top-level state of that name, rename the state first.
+
 `Motion` is a clip path, `{"Asset": "Assets/Models/Hero.fbx", "Sub": "Run", "Type": "AnimationClip"}` for a clip inside a model, `null`, or a blend tree block as exported (`BlendTree`, `BlendType`, `Parameter`, `ParameterY`, `Children[]` with `Motion`, `Threshold` / `Position` / `DirectParameter`, `TimeScale`, `Mirror`; children can be blend trees).
 
 Conditions: `{"Parameter", "Mode", "Threshold"}`. Modes: `If`, `IfNot` for Bool and Trigger (the default for them), `Greater`, `Less` for Float and Int (`Greater` is the default), `Equals`, `NotEqual` for Int. A mode that does not fit the parameter type is refused.

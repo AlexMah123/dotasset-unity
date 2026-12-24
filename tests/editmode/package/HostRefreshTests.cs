@@ -304,6 +304,22 @@ namespace DotAsset.Tests
             StringAssert.StartsWith(path + " has unsaved changes", reason);
         }
 
+        // The runs that move, delete or write a file ask OpenWork. It refused such a file until the editor was restarted.
+        [TestCase("Built.png")]
+        [TestCase("Built.ttf")]
+        [TestCase("Built.obj")]
+        public void ADirtyMarkOnAnImportedFileStopsNoRun(string name)
+        {
+            string path = Imported(name);
+            Assert.IsTrue(AssetDatabase.LoadAllAssetsAtPath(path).Any(o => EditorUtility.IsDirty(o)), "nothing is marked dirty");
+            Assert.IsNull(OpenWork.UnsavedIn(path));
+            Assert.IsNull(OpenWork.UnsavedIn(Folder), "the folder it is in");
+            string moved = Folder + "/Moved" + Path.GetExtension(name);
+            Ok("MoveAsset", "-from=" + path + " -to=" + moved + " -apply");
+            Ok("DeleteAsset", "-apply -permanent", moved);
+            Assert.IsFalse(File.Exists(Absolute(moved)));
+        }
+
         [Test]
         public void AFileWrittenAfterTextWasDrawnIsSeenByTheNextRun()
         {

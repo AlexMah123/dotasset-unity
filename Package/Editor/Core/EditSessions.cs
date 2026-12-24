@@ -332,7 +332,7 @@ namespace DotAsset
                 }
                 foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(file))
                 {
-                    if (o != null && EditorUtility.IsDirty(o))
+                    if (o != null && EditorUtility.IsDirty(o) && HostRefresh.CanBeSaved(o, file))
                     {
                         return file + " has unsaved changes in the editor. " + SaveHow(file);
                     }

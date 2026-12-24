@@ -207,7 +207,7 @@ namespace DotAsset
         // draws text. What an importer built from a font, a texture, a model or the like is never saved back to the file,
         // and a read-only package takes no save either, so neither holds a user's work. Unity's own formats are saved to
         // their file, the VFX Graph window does edit a .vfx in memory, and import settings are the user's.
-        static bool CanBeSaved(Object o, string path)
+        internal static bool CanBeSaved(Object o, string path)
         {
             bool importResult = !(o is AssetImporter) && AssetScan.HasSourceImporter(path)
                 && !AssetScan.HasExtension(path, ".vfx") && !AssetScan.HasExtension(path, AssetScan.YamlExtensions);

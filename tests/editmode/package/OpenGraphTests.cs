@@ -33,11 +33,6 @@ namespace DotAsset.Tests
                 .First(p => p.EndsWith(".shadergraph", StringComparison.Ordinal));
             File.Copy(Absolute(source), Absolute(Graph));
             AssetDatabase.ImportAsset(Graph);
-            // URP leaves an imported graph marked dirty.
-            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(Graph))
-            {
-                EditorUtility.ClearDirty(o);
-            }
             window = (EditorWindow)ScriptableObject.CreateInstance(Window);
             Window.GetField("m_Selected", Fields).SetValue(window, AssetDatabase.AssetPathToGUID(Graph));
         }

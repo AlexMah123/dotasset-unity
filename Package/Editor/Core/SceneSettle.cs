@@ -25,6 +25,8 @@ namespace DotAsset
             public double LastDirty;
             public int UndoGroup;
             public readonly List<string> SavedAgain = new List<string>();
+            // Changed again, but not saved yet: another program holds the file.
+            public readonly HashSet<string> Held = new HashSet<string>();
         }
 
         const double QuietSeconds = 0.4;
@@ -81,6 +83,14 @@ namespace DotAsset
                         continue;
                     }
                     settling.LastDirty = now;
+                    // A scanner or a sync client opens a file that was just written. Unity's save would stop the editor
+                    // with a dialog then, so it is tried again on the next update.
+                    if (DotAssetPaths.IsHeld(path))
+                    {
+                        settling.Held.Add(path);
+                        continue;
+                    }
+                    settling.Held.Remove(path);
                     if (EditorSceneManager.SaveScene(scene) && !settling.SavedAgain.Contains(path))
                     {
                         settling.SavedAgain.Add(path);
@@ -94,6 +104,8 @@ namespace DotAsset
             }
             var late = settling.SavedAgain.Select(path => "I saved " + path + " again after Unity updated it")
                 .Concat(leftDirty.Select(path => "W " + path + " was edited in the editor right after the run saved it. Those changes are left unsaved"))
+                .Concat(settling.Held.Except(leftDirty).OrderBy(path => path, StringComparer.Ordinal).Select(path => "W " + path + " was updated by Unity right after the run saved it, and another program holds the file. "
+                    + "The run's changes are saved, Unity's are not. Save the scene, or load it again with --open-scene " + path + " --force"))
                 .ToList();
             RunResult result = settling.Result;
             RunDispatcher.AddLate(result.Lines, late, ref result.Summary, ref result.Warnings, result.LogFile);

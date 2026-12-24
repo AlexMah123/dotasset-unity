@@ -94,6 +94,34 @@ namespace DotAsset.Tests
             Assert.AreEqual(1, done.Warnings);
         }
 
+        // A scanner or a sync client likes to open a file that was just written. Unity's save would stop the editor with a
+        // dialog then, and headless the change was left unsaved without a word.
+        [UnityTest]
+        public IEnumerator ASceneAnotherProgramHoldsIsLeftUnsavedAndNamed([Values(false, true)] bool letGo)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            SceneSession.SavedOpenScenes.Add(Path);
+            byte[] before = System.IO.File.ReadAllBytes(DotAssetPaths.Absolute(Path));
+            RunResult done = null;
+            Assert.IsTrue(SceneSettle.Begin(new RunResult(), r => done = r));
+            DirtyWithoutUndo();
+            using (new System.IO.FileStream(DotAssetPaths.Absolute(Path), System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite))
+            {
+                double until = EditorApplication.timeSinceStartup + 1;
+                while (letGo ? EditorApplication.timeSinceStartup < until : SceneSettle.Busy)
+                {
+                    yield return null;
+                }
+                CollectionAssert.AreEqual(before, System.IO.File.ReadAllBytes(DotAssetPaths.Absolute(Path)));
+            }
+            yield return WaitWhileBusy();
+            Assert.IsNotNull(done, "done was not called");
+            string lines = string.Join("\n", done.Lines.ToArray());
+            Assert.AreEqual(!letGo, scene.isDirty, lines);
+            Assert.AreEqual(letGo ? 0 : 1, done.Warnings, lines);
+            StringAssert.Contains(letGo ? "I saved " + Path + " again" : "W " + Path + " was updated by Unity right after the run saved it, and another program holds the file", lines);
+        }
+
         // SA-5: a warning that comes after Run has reported is in the summary line and the saved log, not only the count.
         [UnityTest]
         public IEnumerator ALateWarningIsInTheSummaryAndTheLog()

@@ -340,6 +340,23 @@ namespace DotAsset
             return new FileStream(Absolute(path), FileMode.Open, FileAccess.Read, FileShare.None);
         }
 
+        // Whether somebody has the file open right now, asked once without a wait.
+        internal static bool IsHeld(string path)
+        {
+            try
+            {
+                if (File.Exists(Absolute(path)))
+                {
+                    OpenAlone(path).Dispose();
+                }
+                return false;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+
         static bool IsReadOnly(string path)
         {
             return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;

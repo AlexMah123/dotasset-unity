@@ -63,6 +63,9 @@ namespace DotAsset.Tests
         [Test]
         public void AFullyLockedFileFailsAlone([ValueSource("DiskCases")] string name, [Values("", " -apply")] string apply)
         {
+#if !UNITY_6000_0_OR_NEWER
+            Assert.Ignore("Unity 2022.3 can crash when it loads a prefab it cannot read");
+#endif
             Guarded g = OnDisk[name](this);
             RunResult r;
             using (Hold(g.Path + (g.Meta ? ".meta" : string.Empty), FileShare.None))
@@ -113,7 +116,8 @@ namespace DotAsset.Tests
             }
             Assert.AreEqual(1, r.ExitCode, Lines(r));
             CollectionAssert.AreEqual(new[] { Door }, r.FailedTargets.Select(t => t.Split(' ')[0]), Lines(r));
-            Assert.IsTrue(r.Lines.Any(l => l.StartsWith("E ") && l.Contains(Door) && l.Contains("cannot read the file")), "no reason, " + Lines(r));
+            // Unity 2022.3 loads the clips of a locked controller twice, after an error that names the file.
+            Assert.IsTrue(r.Lines.Any(l => l.StartsWith("E ") && l.Contains(Door) && (l.Contains("cannot read the file") || l.Contains("2 clips are named"))), "no reason, " + Lines(r));
             if (run != "ResaveAsset")
             {
                 Assert.AreEqual(apply.Length > 0, before != Text(Other), Lines(r));
@@ -161,6 +165,10 @@ namespace DotAsset.Tests
                 .Where(p => !AssetDatabase.IsValidFolder(p)).OrderBy(p => p, StringComparer.Ordinal);
         }
 
+        // Unity 2022.3 notes the controller itself in each of its parameters once they are read, and saves that.
+        static readonly Regex ParameterOwner = new Regex(@"""m_Controller"":\{[^}]*\}");
+        static readonly Regex ParameterOwnerLine = new Regex(@"(?m)^    m_Controller: \{fileID: (0|9100000)\}");
+
         // Every object of the test folder with its values, name, flags and dirty flag, and the settings Unity has loaded.
         static List<string> Memory()
         {
@@ -171,7 +179,7 @@ namespace DotAsset.Tests
                 foreach (Object o in objects.Concat(new Object[] { AssetImporter.GetAtPath(path) }).Where(o => o != null))
                 {
                     lines.Add(path + " " + o.GetType().Name + " '" + o.name + "' " + o.hideFlags + " dirty " + EditorUtility.IsDirty(o) + " "
-                        + Bindings.Replace(EditorJsonUtility.ToJson(o), string.Empty));
+                        + ParameterOwner.Replace(Bindings.Replace(EditorJsonUtility.ToJson(o), string.Empty), string.Empty));
                 }
             }
             return lines;
@@ -196,7 +204,7 @@ namespace DotAsset.Tests
             }
             return Directory.GetFiles(Absolute(Folder), "*", SearchOption.AllDirectories).Select(f => f.Replace('\\', '/'))
                 .Where(f => !AssetScan.HasExtension(f, ".png")).OrderBy(f => f, StringComparer.Ordinal)
-                .Select(f => f + "\n" + BindingLines.Replace(File.ReadAllText(f), string.Empty)).ToList();
+                .Select(f => f + "\n" + ParameterOwnerLine.Replace(BindingLines.Replace(File.ReadAllText(f), string.Empty), string.Empty)).ToList();
         }
 
         static void Same(List<string> before, List<string> now, string what)

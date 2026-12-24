@@ -247,7 +247,9 @@ namespace DotAsset.Tests
                 r = Run(RunOf(name), g.Args + apply, assets);
                 HeldSave.On = false;
             }
-            Assert.AreEqual(apply.Length == 0 ? 0 : 1, r.ExitCode, Lines(r));
+            // Unity 6000.7 does not write a file a resave would leave as it is, so nothing fails there.
+            bool nothingToSave = RunOf(name) == "ResaveAsset" && r.ExitCode == 0 && Lines(r).Contains("resaved 0 asset(s), 1 unchanged");
+            Assert.AreEqual(apply.Length == 0 || nothingToSave ? 0 : 1, r.ExitCode, Lines(r));
             Same(files, Files(), "a file changed");
             Same(memory, Memory(), "an object changed");
             Same(saved, NextSave(), "the next save changes");

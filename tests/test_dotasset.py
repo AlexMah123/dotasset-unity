@@ -556,6 +556,53 @@ class EditorControl(Base):
         with open(out) as f:
             self.assertEqual(f.read(), "DotAssetHost")
 
+    def host_argv(self, *flags):
+        """The command line --serve starts its Unity with. The fake one exits before its queue is up."""
+        record = os.path.join(self.tmp, "argv.json")
+        os.environ["FAKE_UNITY_RECORD"] = record
+        os.environ["FAKE_UNITY_MODE"] = "crash"
+        self.call("--serve", "--unity", self.fake_unity, "--startup-wait", "30", *flags)
+        return json.loads(read(record))
+
+    def test_serve_honours_graphics(self):
+        self.assertIn("-nographics", self.host_argv())
+        argv = self.host_argv("--graphics")
+        self.assertIn("-batchmode", argv)
+        self.assertNotIn("-nographics", argv)
+
+    def served(self, graphics, *argv):
+        """A call while a host that --serve started with or without --graphics has the project (None: an open editor)."""
+        queue = os.path.join(self.project, ops.QUEUE_RELATIVE)
+        editor = FakeEditor(self.project, lambda t: result(t["RunName"]))
+        real = ops.read_alive
+        if graphics is not None:
+            ops.record_launch(queue, os.getpid(), None, True, *([True] if graphics else []))
+        editor.start()
+        try:
+            with mock.patch.object(ops, "read_alive", lambda root: dict(real(root) or {}, Served=graphics is not None) if real(root) else None):
+                code, out = self.call(*argv)
+        finally:
+            editor.stop.set()
+            editor.join()
+        self.assertEqual(code, 0, out)
+        return [line for line in out.splitlines() if "--graphics" in line]
+
+    def test_graphics_that_does_nothing_is_said(self):
+        run = ("AuditMaterial", "--graphics")
+        host = self.served(False, *run)
+        self.assertEqual(len(host), 1, host)
+        self.assertIn("warning: --graphics does nothing here, the host (pid %d) has no graphics device" % os.getpid(), host[0])
+        editor = self.served(None, *run)
+        self.assertEqual(len(editor), 1, editor)
+        self.assertIn("warning: --graphics does nothing here, the open editor", editor[0])
+        self.assertEqual(self.served(False, "AuditMaterial"), [])
+        # The same for --serve --graphics while a host is up already.
+        self.assertEqual(self.served(False, "--serve", "--graphics"), host)
+
+    def test_a_host_with_graphics_gives_no_warning(self):
+        self.assertEqual(self.served(True, "AuditMaterial", "--graphics"), [])
+        self.assertEqual(self.served(True, "--serve", "--graphics"), [])
+
     def test_launch_reports_an_editor_that_exits_early(self):
         os.environ["FAKE_UNITY_MODE"] = "exit_early"
         code, out = self.call("--launch", "--unity", self.fake_unity, "--startup-wait", "30")

@@ -147,7 +147,7 @@ Names are matched at the end of the file name, case-insensitive.
 
 A stray keyword is often one the shader renamed, so M5 only reports by default: switching it off would lose the setting. The issue lists `Keywords` (the stray ones) and `Candidates`, the keywords the shader declares that the material has off (the engine's own left out). Those behind a `[Toggle]` property that is on come first. The values are read from a copy, so the audit leaves no material unsaved. Enable the right one with `EditMaterial` `EnableKeywords` and disable the old one with `DisableKeywords`.
 
-The report's `RenderPipeline` names the active pipeline the M3 check used. Headless runs have no graphics device (`-nographics`), so there M3 only catches Built-in shaders under a render pipeline; run with the editor open, or with `--graphics` while no `--serve` host is up, for the GPU support check. Converting Built-in materials to URP or HDRP is the render pipeline's converter's job; the report lists which materials need it.
+The report's `RenderPipeline` names the active pipeline the M3 check used. Headless runs have no graphics device (`-nographics`), so there M3 only catches Built-in shaders under a render pipeline; run with the editor open, or with `--graphics` (a `--serve` host needs it at its start), for the GPU support check. Converting Built-in materials to URP or HDRP is the render pipeline's converter's job; the report lists which materials need it.
 
 ## AuditMesh
 

@@ -1165,6 +1165,7 @@ def route(args, project, run, assets, extra):
             if alive.get("State") == "paused":
                 log("error: the editor's queue is paused (Window > DotAsset > Accept tasks)")
                 return EXIT_REFUSED
+            warn_graphics(args, queue_root, alive)
             code = run_queue(args, queue_root, run, assets, extra, alive)
             if code is not None:
                 return code
@@ -1172,6 +1173,17 @@ def route(args, project, run, assets, extra):
             log("error: --route editor, but no editor has this project open")
             return EXIT_REFUSED
     return run_batch(args, project, queue_root, run, assets, extra)
+
+
+def warn_graphics(args, queue_root, alive):
+    """Says so when --graphics cannot do anything, because the Unity that takes the run is already up without it."""
+    if not args.graphics:
+        return
+    pid = int(alive.get("Pid", 0))
+    if not alive.get("Served"):
+        log("warning: --graphics does nothing here, the open editor (pid %d) uses the graphics device it has" % pid)
+    elif not (launch_record(queue_root, pid) or {}).get("Graphics"):
+        log("warning: --graphics does nothing here, the host (pid %d) has no graphics device. --quit it, then start it with --serve --graphics" % pid)
 
 
 def status(project):
@@ -1421,8 +1433,11 @@ def launch_locked(args, project, queue_root, serve=False):
         if serve:
             os.makedirs(os.path.join(queue_root, "batch"), exist_ok=True)
             keep_scene_setup(project, queue_root)
-            cmd = [unity, "-batchmode", "-nographics", "-projectPath", project, "-executeMethod", "DotAsset.Cli.Serve",
-                   "-logFile", os.path.join(queue_root, "batch", "serve.unity.log")]
+            cmd = [unity, "-batchmode"]
+            if not args.graphics:
+                cmd.append("-nographics")
+            cmd += ["-projectPath", project, "-executeMethod", "DotAsset.Cli.Serve",
+                    "-logFile", os.path.join(queue_root, "batch", "serve.unity.log")]
         else:
             cmd = [unity, "-projectPath", project]
         keeper = FocusKeeper() if sys.platform == "win32" and not args.visible and not serve else None
@@ -1444,10 +1459,12 @@ def launch_locked(args, project, queue_root, serve=False):
             last_state = state
         if state == "ready":
             if proc is not None:
-                record_launch(queue_root, alive.get("Pid"), args.caller, serve)
+                record_launch(queue_root, alive.get("Pid"), args.caller, serve, serve and args.graphics)
             if keeper is not None:
                 settle(proc, keeper)
             log("the %s is ready (pid %s)" % (what, alive.get("Pid")))
+            if proc is None and serve:
+                warn_graphics(args, queue_root, alive)
             if proc is None and not_mine(queue_root, alive, args.caller):
                 log("it was open before this call, so --quit leaves it open (--not-mine closes it anyway)")
             return EXIT_SUCCESS
@@ -1472,13 +1489,13 @@ def launch_locked(args, project, queue_root, serve=False):
 LAUNCHED = "launched.json"
 
 
-def record_launch(queue_root, pid, caller, serve):
+def record_launch(queue_root, pid, caller, serve, graphics=False):
     """Who started the editor or host that serves the queue: --quit closes only that caller's. The pid ties the record
-    to that Unity, an editor opened later has another pid."""
+    to that Unity, an editor opened later has another pid. Graphics: a host started with --graphics, see warn_graphics."""
     path = os.path.join(queue_root, LAUNCHED)
     try:
         with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"Pid": pid, "Caller": caller, "Served": serve}, f)
+            json.dump(dict({"Pid": pid, "Caller": caller, "Served": serve}, **({"Graphics": True} if graphics else {})), f)
         os.replace(path + ".tmp", path)
     except OSError as e:
         log("warning: could not record the launch, --quit will need --not-mine: %s" % e)
@@ -1963,7 +1980,7 @@ def run_command_line(argv):
     p.add_argument("--route", choices=["auto", "editor", "batch"], default="auto")
     p.add_argument("--refresh", choices=["auto", "always", "never"], default="auto",
                    help="whether an open editor or --serve host first imports files other programs wrote (default auto: in an editor only when its Auto Refresh is on)")
-    p.add_argument("--graphics", action="store_true", help="headless route without -nographics")
+    p.add_argument("--graphics", action="store_true", help="headless run or --serve host with a graphics device (without -nographics)")
     p.add_argument("--quiet", action="store_true", help="print only warnings, errors and the summary")
     p.add_argument("--json", action="store_true", help="for runs: stdout holds one JSON document, the printed lines go to stderr")
     p.add_argument("--agent", action="store_true", help="compact output for AI agents: exit code, summary, first error, warnings, failed targets, outputs, plan")

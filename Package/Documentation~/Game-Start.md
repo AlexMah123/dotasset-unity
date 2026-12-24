@@ -491,11 +491,11 @@ python dotasset.py --quit
 
 ### Pictures of the game
 
-An agent sees the game through pictures, and a PlayMode test can take them at any moment of the game. Run it with Unity closed: `unity test --mode PlayMode`. A `--serve` host has no graphics device, a picture taken there is plain grey.
+An agent sees the game through pictures, and a PlayMode test can take them at any moment of the game. Run it with Unity closed: `unity test --mode PlayMode`. A `--serve` host started without `--graphics` has no graphics device, a picture taken there is plain grey.
 
 - Give the camera a `RenderTexture`: `RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = view })`. Then make it `RenderTexture.active`, read it with `Texture2D.ReadPixels` and write `EncodeToPNG()` to a file under `Builds/`, which Git ignores.
 - A canvas in the mode Screen Space - Overlay belongs to no camera. For the picture, set its `renderMode` to `ScreenSpaceCamera` and its `worldCamera` to the camera.
-- Start the test with `Assume.That(SystemInfo.graphicsDeviceType, Is.Not.EqualTo(GraphicsDeviceType.Null))`. In a host it then does not count as failed.
+- Start the test with `Assume.That(SystemInfo.graphicsDeviceType, Is.Not.EqualTo(GraphicsDeviceType.Null))`. In a host without `--graphics` it then does not count as failed.
 
 ## 11. Build for Windows (80 s, later builds 20 s)
 

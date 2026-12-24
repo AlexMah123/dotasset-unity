@@ -228,7 +228,6 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - `CreateAsset` and `EditMaterial` can report success for a material whose shader does not compile. Run `AuditMaterial` after a shader changed.
 - A TextMeshPro text that a spec adds has no font in its file. It shows the default font in the game. [Edit.md](Package/Documentation~/Edit.md#hierarchy-ops) says how to set one.
 - `--serve` on a project that does not compile stops without showing the errors, and names the wrong log. Any plain run shows them.
-- `--serve` ignores `--graphics` without a word. Its Unity has no graphics device.
 
 ## Compared with other tools
 

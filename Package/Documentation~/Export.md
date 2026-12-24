@@ -160,7 +160,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 | `Components[]` | `Type`, `Index` when the type repeats, `Script` for scripts, `Properties` as the delta from a fresh component; `"(Missing Script)"` with `Missing: true` for a missing script |
 | `PrefabInstance` | on an instance root: `Source`, `Overrides[]` (`Object`, `Component`, `Property`, `Value` or `Reference`), `AddedComponents[]`, `RemovedComponents[]` (`Object`, `Type`, `Index`), `AddedGameObjects[]`, `RemovedGameObjects[]` (`Parent`, `Name`, `Index`). `Missing: true` when the source prefab is gone, `Nested: true` on an instance inside another instance (its overrides live on the outer one) |
 
-Added GameObjects inside an instance export as nodes of their own after the instance root. A variant's root is an instance of its base, so a variant exports as `VariantOf` plus its overrides. `SceneExport` adds `BuildIndex`, `RootCount`, and `UnsavedChanges: true` when the scene is open in the editor with unsaved changes.
+Added GameObjects inside an instance export as nodes of their own after the instance root. A variant's root is an instance of its base, so a variant exports as `VariantOf`, with its overrides in the `PrefabInstance` of its root, `Hierarchy[0]`. `SceneExport` adds `BuildIndex`, `RootCount`, and `UnsavedChanges: true` when the scene is open in the editor with unsaved changes.
 
 The Properties of a component are what a `Set` op takes. An override's `Value` is Unity's raw string; write it back with `Set` and a typed value. An override of a reference has `Reference` instead, in the value format: `null` for none, `{"Missing": true}` when its target was deleted.
 
@@ -252,7 +252,7 @@ Names a property before a material exists: URP Lit's color is `_BaseColor`. Give
 }
 ```
 
-State `Path`s, transition `To`s and blend tree blocks are exactly what `EditAnimatorController` takes. Two things are export only: a transition's `ToStateMachine` (a transition into a sub-state machine), and a sub-state machine's `ExitTransitions`. `AddTransition` targets states and `Exit` only. A synced layer reports `SyncedLayer` instead of a state machine. A state with scripts lists them in `Behaviours`, one `{"Type": "FootstepSound"}` each, with `"Type": "(Missing Script)"` and `Missing: true` for a missing script.
+State `Path`s, transition `To`s and blend tree blocks are exactly what `EditAnimatorController` takes. Three things are export only: a transition's `ToStateMachine` (a transition into a sub-state machine), a sub-state machine's `ExitTransitions`, and `Behaviours`. `AddTransition` targets states and `Exit` only. A synced layer reports `SyncedLayer` instead of a state machine. A state with scripts lists them in `Behaviours`, one `{"Type": "FootstepSound"}` each, with `"Type": "(Missing Script)"` and `Missing: true` for a missing script. To add one, call `state.AddStateMachineBehaviour<T>()` in [a run of your own](Own-Runs.md).
 
 ## AnimationClipExport
 

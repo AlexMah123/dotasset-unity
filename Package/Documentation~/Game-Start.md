@@ -477,7 +477,7 @@ The dry run prints `plan: 4 changes in 1 target`, the second command `exit 0 Edi
 
 When Unity draws letters for the first time, it writes them into `Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset`. That file then shows in `git status`, and while Unity is up a run can warn `files written to disk were not imported`: `--quit` before the next run that needs new files. Nothing in the change is yours. If the file still shows after `--quit`, run `git checkout -- "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset"`.
 
-The file of the label names no font, and TextMeshPro takes its default one in the game. [Edit.md](Edit.md#hierarchy-ops) says how to set a font.
+The label has TextMeshPro's default font. [Edit.md](Edit.md#hierarchy-ops) says how to set another.
 
 **A bar or a panel** needs a sprite. Unity's own UI sprites are not files in `Assets`, name one like this in a `Set` op on an `Image`: `"m_Sprite": { "Asset": "Resources/unity_builtin_extra", "Sub": "UISprite", "Type": "Sprite" }`.
 

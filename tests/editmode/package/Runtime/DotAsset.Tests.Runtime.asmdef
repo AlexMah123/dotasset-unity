@@ -2,6 +2,18 @@
     "name": "DotAsset.Tests.Runtime",
     "rootNamespace": "DotAsset.Tests",
     "references": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.ugui",
+            "expression": "2.0.0-pre.1",
+            "define": "DOTASSET_REAL_TMP"
+        },
+        {
+            "name": "com.unity.textmeshpro",
+            "expression": "1.0.0",
+            "define": "DOTASSET_REAL_TMP"
+        }
+    ],
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS"

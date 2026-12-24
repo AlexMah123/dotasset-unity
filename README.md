@@ -226,7 +226,6 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - On a URP Lit material, Unity overwrites `_Color` with `_BaseColor`. `EditMaterial` and `CreateAsset` warn about it, in a dry run too. Set `_BaseColor`.
 - A run that saves an Animator controller drops a state's link to a script that is missing, as any save in Unity does. The run warns, in a dry run too, and `UndoRun` brings the link back.
 - On Unity 6000.7, `CreateAsset` and `EditMaterial` can still report success for a material whose shader does not compile, as long as nothing has drawn with that shader. Unity does not know the error before.
-- A TextMeshPro text that a spec adds has no font in its file. It shows the default font in the game. [Edit.md](Package/Documentation~/Edit.md#hierarchy-ops) says how to set one.
 
 ## Compared with other tools
 

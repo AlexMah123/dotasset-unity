@@ -945,6 +945,7 @@ namespace DotAsset
                 Fail(label, "Unity refused to add " + type.Name + " to '" + HierarchyPath.Of(go) + "' (DisallowMultipleComponent, a conflicting component, or a script that does not compile)");
                 return null;
             }
+            SetDefaultFont(c);
             if (properties != null && !WriteProperties(c, properties, null, label))
             {
                 return null;
@@ -1006,6 +1007,44 @@ namespace DotAsset
                 }
             }
             return false;
+        }
+
+        // A TextMeshPro text takes the default font of TMP Settings when it wakes. On an inactive object it does not wake
+        // here, and the file would name no font. Called before the spec's own properties are written, so a font there, or
+        // null, wins. By name, TextMeshPro is not in every project. Its settings are read from the asset:
+        // TMP_Settings.instance opens a window when the project has none.
+        void SetDefaultFont(Component added)
+        {
+            Type text = added.GetType();
+            while (text != null && text.FullName != "TMPro.TMP_Text")
+            {
+                text = text.BaseType;
+            }
+            if (text == null)
+            {
+                return;
+            }
+            var so = new SerializedObject(added);
+            SerializedProperty font = so.FindProperty("m_fontAsset");
+            Object settings = Resources.Load("TMP Settings");
+            if (settings == null || font == null || font.objectReferenceValue != null)
+            {
+                return;
+            }
+            SerializedProperty byDefault = new SerializedObject(settings).FindProperty("m_defaultFontAsset");
+            if (byDefault == null || byDefault.objectReferenceValue == null)
+            {
+                return;
+            }
+            font.objectReferenceValue = byDefault.objectReferenceValue;
+            if (useUndo)
+            {
+                so.ApplyModifiedProperties();
+            }
+            else
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         void Set(JToken op, string label)

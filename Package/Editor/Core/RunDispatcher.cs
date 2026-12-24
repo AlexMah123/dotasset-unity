@@ -101,6 +101,7 @@ namespace DotAsset
         public static RunResult Run(string runName, IList<string> assets, string extraArgs, bool inEditor, string warning = null)
         {
             var watch = Stopwatch.StartNew();
+            bool urpSaves = UrpSave.Pending;
             RunJournal.BeginRun();
             // Every run, an export too, so a crashed run's state is taken before anyone edits its files.
             RunJournal.RecoverInterrupted();
@@ -133,6 +134,11 @@ namespace DotAsset
             else
             {
                 code = Execute(ctx);
+                string urpWarning = UrpSave.AfterRun(urpSaves);
+                if (urpWarning != null)
+                {
+                    log.Warn(urpWarning);
+                }
             }
 
             result.ExitCode = (int)code;

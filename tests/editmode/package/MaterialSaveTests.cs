@@ -18,6 +18,15 @@ namespace DotAsset.Tests
         }
     }
 
+    // A shader package whose own editor code fails.
+    public sealed class FailingShaderGUI : ShaderGUI
+    {
+        public override void ValidateMaterial(Material material)
+        {
+            throw new System.InvalidOperationException("no such keyword");
+        }
+    }
+
     // F1: Unity validates a material at the first property read after an import or a save. EditMaterial read the one it
     // had just saved, what the validation changed was left unsaved, and --quit wrote it over a later outside change.
     public sealed class MaterialSaveTests : RunFixture
@@ -30,11 +39,11 @@ namespace DotAsset.Tests
             get { return AssetDatabase.LoadAssetAtPath<Material>(Mat); }
         }
 
-        static void Create()
+        static void Create(string editor = "CopyingShaderGUI")
         {
             string shader = Folder + "/Copying.shader";
             File.WriteAllText(Absolute(shader), "Shader \"Hidden/DotAssetCopying\" { Properties { _Base (\"Base\", Float) = 1 _Copy (\"Copy\", Float) = 1 "
-                + "_Other (\"Other\", Float) = 1 _Tex (\"Tex\", 2D) = \"white\" {} } SubShader { Pass { } } CustomEditor \"DotAsset.Tests.CopyingShaderGUI\" }");
+                + "_Other (\"Other\", Float) = 1 _Tex (\"Tex\", 2D) = \"white\" {} } SubShader { Pass { } } CustomEditor \"DotAsset.Tests." + editor + "\" }");
             AssetDatabase.ImportAsset(shader);
             var mat = new Material(AssetDatabase.LoadAssetAtPath<Shader>(shader));
             AssetDatabase.CreateAsset(mat, Mat);
@@ -105,6 +114,22 @@ namespace DotAsset.Tests
             RunResult r = Ok("EditMaterial", Spec("{'Targets': [{'AssetPath': '" + Mat + "', 'Properties': {'_Copy': 9, '_Other': 6}}]}") + apply);
             StringAssert.Contains(Mat + ": Unity replaced _Copy", Lines(r));
             Assert.AreEqual("1", InFile("_Copy"));
+            Clean("the run");
+        }
+
+        // The values are still right, so somebody else's broken editor code must not block every edit.
+        [TestCase("")]
+        [TestCase(" -apply")]
+        public void AValidationThatThrowsIsAWarning(string apply)
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            Create("FailingShaderGUI");
+            // Unity's own validation after the import. An error Unity logs during a target fails it, this one came before.
+            Loaded.GetFloat("_Other");
+            RunResult r = Ok("EditMaterial", Spec("{'Targets': [{'AssetPath': '" + Mat + "', 'Properties': {'_Other': 6}}]}") + apply);
+            StringAssert.Contains("W " + Mat + ": the editor of shader Hidden/DotAssetCopying failed to validate the material", Lines(r));
+            StringAssert.Contains("no such keyword", Lines(r));
+            Assert.AreEqual(apply.Length > 0 ? "6" : "1", InFile("_Other"));
             Clean("the run");
         }
 

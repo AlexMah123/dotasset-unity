@@ -44,7 +44,7 @@ namespace DotAsset
         // the render queue from the surface type. Unity does it on its own at the first property read after an import
         // or a save, too late: the dry run does not know it, or what it changes is left unsaved. So nothing may read a
         // property of the asset after its save, a reader takes a copy as MaterialExport does.
-        static bool Validate(Material mat, List<string> errors)
+        static void Validate(Material mat, string path, RunLog log)
         {
             Editor editor = null;
             try
@@ -55,12 +55,10 @@ namespace DotAsset
                 {
                     materialEditor.customShaderGUI.ValidateMaterial(mat);
                 }
-                return true;
             }
             catch (Exception e)
             {
-                errors.Add("the editor of shader " + mat.shader.name + " could not validate the material: " + e.Message);
-                return false;
+                log.Warn(path + ": the editor of shader " + mat.shader.name + " failed to validate the material: " + e.Message);
             }
             finally
             {
@@ -207,10 +205,7 @@ namespace DotAsset
                 {
                     asked[name] = Held(mat, name);
                 }
-                if (!Validate(mat, errors))
-                {
-                    return false;
-                }
+                Validate(mat, path, log);
                 foreach (var kv in asked)
                 {
                     object now = Held(mat, kv.Key);

@@ -1150,6 +1150,35 @@ class JsonOutput(Base):
         self.assertEqual(self.document(code, out)["Summary"], "AuditMaterial done")
         self.assertIn("route: editor", err)
 
+    def test_missing_output_is_the_same_failure_in_the_document(self):
+        # L-4: the process exited 1 while the document said ExitCode 0 and named no error.
+        nope = os.path.join(self.tmp, "nope.json")
+        editor = FakeEditor(self.project, lambda task: result(task["RunName"], outputs=[nope]))
+        editor.start()
+        try:
+            code, out, err = self.run_json("MaterialExport", "Assets/A.mat")
+        finally:
+            editor.stop.set()
+            editor.join()
+        self.assertEqual(code, 1, err)
+        report = self.document(code, out)
+        self.assertIn(nope, report["Error"])
+        self.assertEqual(report["Outputs"], [nope])
+        self.assertIn("missing output: " + nope, err)
+
+    def test_run_cut_off_is_the_same_code_in_the_document(self):
+        # The editor's result keeps 1 beside Outcome unknown, the process exits 4.
+        editor = FakeEditor(self.project, lambda task: dict(result(task["RunName"], code=1, error="the editor stopped"), Outcome="unknown"))
+        editor.start()
+        try:
+            code, out, err = self.run_json("EditMaterial", "--args", "-apply")
+        finally:
+            editor.stop.set()
+            editor.join()
+        self.assertEqual(code, 4, err)
+        report = self.document(code, out)
+        self.assertEqual((report["Outcome"], report["Error"]), ("unknown", "the editor stopped"))
+
     def test_no_project(self):
         self.early_end(2, "no Unity project found", "AuditMaterial", project=os.path.join(self.tmp, "nope"))
 

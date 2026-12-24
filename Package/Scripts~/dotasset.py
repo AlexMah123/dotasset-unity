@@ -685,6 +685,19 @@ def exit_code_of(result):
     return code
 
 
+def as_returned(result):
+    """The result with the exit code this call ends with, so the --json document and the process never disagree: a
+    missing output file turns success into failure, a run cut off partway is unknown."""
+    code = exit_code_of(result)
+    if code == result.get("ExitCode"):
+        return result
+    result = dict(result, ExitCode=code)
+    missing = [out for out in result.get("Outputs") or [] if not os.path.exists(out)]
+    if code == EXIT_FAILED and missing and not result.get("Error"):
+        result["Error"] = "the run ended without an error, but its output is not there: " + ", ".join(missing)
+    return result
+
+
 # ---------------------------------------------------------------- queue route
 
 def write_task(queue_root, task_id, run, assets, extra, timeout, caller=None, refresh="auto"):
@@ -733,6 +746,7 @@ def print_done(args, done_path):
     if result is None:
         log("error: unreadable result " + done_path)
         return EXIT_FAILED
+    result = as_returned(result)
     print_result(result, args.quiet)
     if args.json:
         emit_json(result)
@@ -1049,6 +1063,7 @@ def finish_batch(args, proc, run, extra, task_id, batch_dir, result_path, unity_
     except (OSError, ValueError) as e:
         log("error: unreadable result %s: %s" % (result_path, e))
         return EXIT_FAILED
+    result = as_returned(result)
     print_result(result, args.quiet)
     if args.json:
         emit_json(result)

@@ -189,7 +189,7 @@ A tool result is the run's `--agent` output as text: the `task:` line (editor or
 
 Every run prints its log, then `[dotasset] <summary>` and the path of its log file. Lines starting `error:` and `warning:` are the ones to read first.
 
-The result JSON (`--json`, `--result`, the Unity CLI route) holds `DotAssetVersion`, `FormatVersion`, `RunName`, `ExitCode`, `DryRun`, `Summary`, `Error`, `Warnings` and `Errors` (counts), `Seconds`, `LogFile`, `Outputs`, `FailedTargets` and `Lines` (the log). A dry run adds `Plan`, `PlanTruncated` and `PlanTotals`, and a run that stopped partway can add `Outcome` (`unknown`). A `--json` call that ends without a run result (no project, no Unity, the project held, scripts that do not compile, a bad argument, a timeout) prints `FormatVersion`, `ExitCode` and `Error`. One that gives up on a started task adds `Task`, `ResultPath` and, when a write is possible, `Outcome`.
+The result JSON (`--json`, `--result`, the Unity CLI route) holds `DotAssetVersion`, `FormatVersion`, `RunName`, `ExitCode`, `DryRun`, `Summary`, `Error`, `Warnings` and `Errors` (counts), `Seconds`, `LogFile`, `Outputs`, `FailedTargets` and `Lines` (the log). A dry run adds `Plan`, `PlanTruncated` and `PlanTotals`, and a run that stopped partway can add `Outcome` (`unknown`). With `--json`, `ExitCode` is always the code the call exits with. A `--json` call that ends without a run result (no project, no Unity, the project held, scripts that do not compile, a bad argument, a timeout) prints `FormatVersion`, `ExitCode` and `Error`. One that gives up on a started task adds `Task`, `ResultPath` and, when a write is possible, `Outcome`.
 
 | Exit code | Meaning |
 | --- | --- |

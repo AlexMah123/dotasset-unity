@@ -1,6 +1,6 @@
 # DotAsset compared with other tools
 
-Checked 2026-12-23 against DotAsset 0.16.2, by reading documentation, vendor pages and source code. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
+Free and official tools checked 2026-12-24 and paid tools 2026-12-23, against DotAsset 0.16.2, by reading documentation, vendor pages and source code. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
 
 ## What DotAsset adds
 
@@ -21,7 +21,7 @@ We found no other tool that combines all of these. "Not documented" below means 
 | :-- | :-- | :-- | :-- | :-- |
 | [Unity CLI](https://docs.unity.com/en-us/unity-cli/use-unity-cli) (documentation of 1.3.0) with [com.unity.pipeline](https://docs.unity3d.com/Packages/com.unity.pipeline@1.2/manual/index.html) 1.2.0. Official | Installing editors, builds, tests, general editor work | Yes: `unity run --command` | Destructive and overwriting commands ask for `confirm` and offer `dry-run`. `job batch` groups scene changes into one Undo step with rollback. Asset file writes are not in Unity's Undo | Editor commands need Unity 6 or newer. We found no command that swaps references or renames serialized fields across a project |
 | [Unity AI Assistant](https://docs.unity3d.com/Packages/com.unity.ai.assistant@2.23/manual/index.html) 2.23.0-pre.2. Official | Asking for changes inside the editor | Not documented | A Git checkpoint before each prompt. Going back also reverts every later change, yours included. Kept for one or two weeks | Not free: a paid plan and credits, with a trial for Personal ([pricing](https://unity.com/features/ai)) |
-| [IvanMurzak/Unity-MCP](https://github.com/IvanMurzak/Unity-MCP) 2.1.1 | Agent work through queries, in an open editor or one without a window | Yes: its CLI starts one | `rql-mutate` has `dry_run`, is all or nothing per statement and uses Unity's Undo. It saves all unsaved assets, not only its own | A delete checks only the open scenes and the open prefab for users |
+| [IvanMurzak/Unity-MCP](https://github.com/IvanMurzak/Unity-MCP) 2.2.0 | Agent work through queries, in an open editor or one without a window | Yes: its CLI starts one | `rql-mutate` has `dry_run`, is all or nothing per statement and uses Unity's Undo. It saves all unsaved assets, not only its own | A delete checks only the open scenes and the open prefab for users |
 | [CoplayDev/unity-mcp](https://github.com/CoplayDev/unity-mcp) 10.3.0 | Broad interactive work in an open editor | Only with `UNITY_MCP_ALLOW_BATCH` (seen in its source) | Some tools have `dry_run`. `batch_execute` does not roll back | No project-wide swap of references and no journal found |
 | [AnkleBreaker unity-mcp-plugin](https://github.com/AnkleBreaker-Studio/unity-mcp-plugin) 2.41.5 (its own licence asks for attribution) | Several agents and editors at once | Not documented | Named Undo groups for writes that support it, not for file changes | No project-wide swap of references found |
 | [unity-cli-loop](https://github.com/hatayama/unity-cli-loop) 3.43.0 | An agent's loop of compiling, testing, logs and screenshots | Yes: `uloop launch --batch` | Asset changes go through C# that you write. No dry run or undo for them documented | No ready asset migrations |
@@ -76,7 +76,7 @@ The features of Find Reference 2 are taken from its [vendor page](https://vietla
 ## When to use something else
 
 - Compiling, tests, builds, play mode, packages: the Unity CLI, an MCP server, unity-cli-loop or UniCli. DotAsset does none of these and works beside them.
-- Input Actions and Timeline tracks: the editor. DotAsset 0.16.2 cannot edit them.
+- Input Actions and Timeline tracks, which DotAsset 0.16.2 cannot edit: for Timeline the Unity CLI's `animation.timeline` commands or the Timeline extension of IvanMurzak/Unity-MCP, for Input Actions its InputSystem extension, or the editor.
 - Exploring references by eye: Maintainer 2, Find Reference 2, Asset Hunter PRO or Asset Usage Detector.
 - Validation rules that run while a team works: Odin Validator.
 - Renaming a C# method that buttons call: Rider.

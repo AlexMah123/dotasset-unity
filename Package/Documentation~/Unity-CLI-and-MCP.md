@@ -109,5 +109,3 @@ How to call it is in [AI-Guide.md](AI-Guide.md#through-the-unity-cli). Tested 20
 
 - Whether RQL queries save a scene's earlier unsaved edits.
 - The `tools/list` sizes of third-party MCP servers (CoplayDev/unity-mcp, IvanMurzak/Unity-MCP).
-
-These findings will be re-checked when the Production Pipeline launches and with the Unity 7 Preview.

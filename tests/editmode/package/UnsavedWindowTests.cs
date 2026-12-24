@@ -140,9 +140,14 @@ namespace DotAsset.Tests
             StringAssert.DoesNotContain("were not imported", lines);
         }
 
-        // Takes a task the way the queue does: the refresh on the first tick, the run on the next.
-        static string LinesAfterRefresh(Action refreshed)
+        // Takes a task the way the queue does: the refresh on the first tick, the run on the next. before is what another
+        // program did by then.
+        internal static string LinesAfterRefresh(Action refreshed, Action before = null)
         {
+            if (before != null)
+            {
+                before();
+            }
             LogAssert.ignoreFailingMessages = true;
             string root = DotAssetPaths.Combine(DotAssetPaths.ProjectRoot, TaskQueueProtocol.QueueRelative);
             foreach (string folder in new[] { TaskQueueProtocol.Pending, TaskQueueProtocol.Processing, TaskQueueProtocol.Done })

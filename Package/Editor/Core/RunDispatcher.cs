@@ -134,10 +134,16 @@ namespace DotAsset
             else
             {
                 code = Execute(ctx);
-                string urpWarning = UrpSave.AfterRun(urpSaves);
-                if (urpWarning != null)
+                if (ctx.Writes)
                 {
-                    log.Warn(urpWarning);
+                    DeletedGraphs.Watch();
+                }
+                foreach (string late in new[] { UrpSave.AfterRun(urpSaves), DeletedGraphs.Warning() })
+                {
+                    if (late != null)
+                    {
+                        log.Warn(late);
+                    }
                 }
             }
 

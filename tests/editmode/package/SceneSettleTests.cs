@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Reflection;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -90,6 +92,82 @@ namespace DotAsset.Tests
             Assert.IsTrue(scene.isDirty, "the person's edit was saved");
             CollectionAssert.Contains(done.Lines, "W " + Path + " was edited in the editor right after the run saved it. Those changes are left unsaved");
             Assert.AreEqual(1, done.Warnings);
+        }
+
+        // SA-5: a warning that comes after Run has reported is in the summary line and the saved log, not only the count.
+        [UnityTest]
+        public IEnumerator ALateWarningIsInTheSummaryAndTheLog()
+        {
+            string log = System.IO.Path.GetTempFileName();
+            SceneSession.SavedOpenScenes.Add(Path);
+            var before = new RunResult { Summary = "EditScene succeeded, 0 warning(s), 0 error(s), 0.1s", LogFile = log };
+            before.Lines.Add("I " + before.Summary);
+            RunResult done = null;
+            Assert.IsTrue(SceneSettle.Begin(before, r => done = r));
+            Undo.IncrementCurrentGroup();
+            var go = new GameObject("Edit");
+            SceneManager.MoveGameObjectToScene(go, scene);
+            Undo.RegisterCreatedObjectUndo(go, "Edit");
+            EditorSceneManager.MarkSceneDirty(scene);
+            yield return WaitWhileBusy();
+            string saved = System.IO.File.ReadAllText(log);
+            System.IO.File.Delete(log);
+            Assert.AreEqual("EditScene succeeded, 1 warning(s), 0 error(s), 0.1s", done.Summary);
+            CollectionAssert.Contains(done.Lines, "I " + done.Summary);
+            StringAssert.Contains("W " + Path, saved);
+            StringAssert.Contains(done.Summary, saved);
+        }
+
+        [Test]
+        public void TheSweepPutsItsWarningsIntoTheSummaryAndTheLog()
+        {
+            string queue = DotAssetPaths.Combine(DotAssetPaths.ProjectRoot, TaskQueueProtocol.QueueRelative);
+            string processing = DotAssetPaths.Combine(queue, TaskQueueProtocol.Processing);
+            string done = DotAssetPaths.Combine(queue, TaskQueueProtocol.Done);
+            System.IO.Directory.CreateDirectory(processing);
+            System.IO.Directory.CreateDirectory(done);
+            string settledId = System.Guid.NewGuid().ToString("N");
+            string cutId = System.Guid.NewGuid().ToString("N");
+            string log = System.IO.Path.GetTempFileName();
+            string journal = DotAssetPaths.Combine(RunJournal.Root, "test-" + cutId);
+            var result = new RunResult { RunName = "EditScene", Summary = "EditScene succeeded, 0 warning(s), 0 error(s), 0.1s", LogFile = log };
+            result.Lines.Add("I " + result.Summary);
+            string cutLog = null;
+            try
+            {
+                Json.WriteFile(processing + "/" + settledId + ".json", new JObject { ["RunName"] = "EditScene" });
+                Json.WriteFile(processing + "/" + settledId + ".settling", result.ToJson());
+                Json.WriteFile(processing + "/" + cutId + ".json", new JObject { ["RunName"] = "EditScene", ["ExtraArgs"] = "-apply" });
+                System.IO.Directory.CreateDirectory(journal);
+                Json.WriteFile(journal + "/journal.json", new JObject { ["Id"] = "test-" + cutId, ["Interrupted"] = true, ["Task"] = cutId });
+
+                typeof(TaskQueue).GetMethod("SweepStaleProcessing", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
+
+                JObject settled = JObject.Parse(System.IO.File.ReadAllText(done + "/" + settledId + ".json"));
+                Assert.AreEqual("EditScene succeeded, 1 warning(s), 0 error(s), 0.1s", (string)settled["Summary"]);
+                string saved = System.IO.File.ReadAllText(log);
+                StringAssert.Contains("W Unity reloaded", saved);
+                StringAssert.Contains((string)settled["Summary"], saved);
+
+                JObject cut = JObject.Parse(System.IO.File.ReadAllText(done + "/" + cutId + ".json"));
+                cutLog = (string)cut["LogFile"];
+                Assert.IsNotNull(cutLog, "no log for the cut run");
+                StringAssert.Contains("its journal test-" + cutId, System.IO.File.ReadAllText(cutLog));
+            }
+            finally
+            {
+                System.IO.File.Delete(log);
+                if (cutLog != null)
+                {
+                    System.IO.File.Delete(cutLog);
+                }
+                System.IO.File.Delete(done + "/" + settledId + ".json");
+                System.IO.File.Delete(done + "/" + cutId + ".json");
+                if (System.IO.Directory.Exists(journal))
+                {
+                    System.IO.Directory.Delete(journal, true);
+                }
+            }
         }
     }
 }

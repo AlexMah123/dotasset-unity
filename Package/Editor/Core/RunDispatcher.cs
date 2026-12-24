@@ -464,13 +464,52 @@ namespace DotAsset
             return nl < 0 ? message : message.Substring(0, nl).TrimEnd('\r');
         }
 
-        static string WriteLogFile(string runName, RunResult result)
+        // Lines that came after Run had reported, from SceneSettle and the queue's sweep. Their warnings go into the
+        // count and the summary line, and the log file is saved again with them before that line.
+        internal static void AddLate(List<string> lines, IList<string> late, ref string summary, ref int warnings, string logFile)
+        {
+            if (late.Count == 0)
+            {
+                return;
+            }
+            int at = lines.LastIndexOf("I " + summary);
+            lines.InsertRange(at < 0 ? lines.Count : at, late);
+            int more = late.Count(l => l.StartsWith("W ", StringComparison.Ordinal));
+            if (more > 0 && summary != null)
+            {
+                string old = summary;
+                summary = summary.Replace(", " + warnings + " warning(s), ", ", " + (warnings + more) + " warning(s), ");
+                at = lines.LastIndexOf("I " + old);
+                if (at >= 0)
+                {
+                    lines[at] = "I " + summary;
+                }
+            }
+            warnings += more;
+            if (logFile != null)
+            {
+                try
+                {
+                    SaveLog(logFile, lines);
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
+        static void SaveLog(string path, List<string> lines)
+        {
+            File.WriteAllText(path, string.Join("\n", lines) + "\n", new UTF8Encoding(false));
+        }
+
+        internal static string WriteLogFile(string runName, RunResult result)
         {
             try
             {
                 Directory.CreateDirectory(DotAssetPaths.LogRoot);
                 string path = DotAssetPaths.Combine(DotAssetPaths.LogRoot, DotAssetPaths.Timestamp() + "_" + Sanitize(runName ?? "none") + "_" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".log");
-                File.WriteAllText(path, string.Join("\n", result.Lines) + "\n", new UTF8Encoding(false));
+                SaveLog(path, result.Lines);
                 var old = DotAssetPaths.NewestFirst(new DirectoryInfo(DotAssetPaths.LogRoot).GetFiles("*.log")).Skip(KeepLogs).ToList();
                 foreach (var f in old)
                 {

@@ -622,8 +622,14 @@ namespace DotAsset
                     var lines = Json.Get(settled, "Lines") as JArray;
                     if (lines != null)
                     {
-                        lines.Add("W Unity reloaded before the run settled. Check the scenes it saved for unsaved changes");
-                        settled["Warnings"] = Json.LooseInt(settled, "Warnings", 0) + 1;
+                        List<string> all = lines.Select(l => (string)l).ToList();
+                        string summary = Json.Str(settled, "Summary");
+                        int warnings = Json.LooseInt(settled, "Warnings", 0);
+                        RunDispatcher.AddLate(all, new[] { "W Unity reloaded before the run settled. Check the scenes it saved for unsaved changes" },
+                            ref summary, ref warnings, Json.Str(settled, "LogFile"));
+                        settled["Lines"] = new JArray(all.Cast<object>().ToArray());
+                        settled["Summary"] = summary;
+                        settled["Warnings"] = warnings;
                     }
                     try
                     {
@@ -655,6 +661,7 @@ namespace DotAsset
                     result.Lines.Add("W its journal " + journal + " was recovered. Undo with: UndoRun --args \"-run=" + journal
                         + " -apply\", not -run=last, which may name a later run");
                     result.Warnings++;
+                    result.LogFile = RunDispatcher.WriteLogFile(runName, result);
                 }
                 WriteDone(donePath, result);
                 TryDelete(file);

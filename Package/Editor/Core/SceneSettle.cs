@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
@@ -91,15 +92,11 @@ namespace DotAsset
             {
                 return;
             }
-            foreach (string path in settling.SavedAgain)
-            {
-                settling.Result.Lines.Add("I saved " + path + " again after Unity updated it");
-            }
-            foreach (string path in leftDirty)
-            {
-                settling.Result.Lines.Add("W " + path + " was edited in the editor right after the run saved it. Those changes are left unsaved");
-                settling.Result.Warnings++;
-            }
+            var late = settling.SavedAgain.Select(path => "I saved " + path + " again after Unity updated it")
+                .Concat(leftDirty.Select(path => "W " + path + " was edited in the editor right after the run saved it. Those changes are left unsaved"))
+                .ToList();
+            RunResult result = settling.Result;
+            RunDispatcher.AddLate(result.Lines, late, ref result.Summary, ref result.Warnings, result.LogFile);
             EditorApplication.update -= Tick;
             current = null;
             settling.Done(settling.Result);

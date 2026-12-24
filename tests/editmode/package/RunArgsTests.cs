@@ -95,7 +95,8 @@ namespace DotAsset.Tests
             Assert.AreEqual(new[] { "maxarray", "maxstring" }, RunArgs.Parse("-maxarray=-1 -maxstring -maxsize=20").BadIntegers());
             Assert.AreEqual(new string[0], RunArgs.Parse("-maxarray=0 -maxstring=5").BadIntegers());
             Assert.AreEqual(new[] { "maxstring" }, RunArgs.Parse("-maxstring=").BadIntegers());
-            Assert.AreEqual(7, RunArgs.Parse("-n=x").GetInt("n", 7));
+            Assert.Throws<BadArgumentException>(() => RunArgs.Parse("-n=x").GetInt("n", 7));
+            Assert.AreEqual(7, RunArgs.Parse("-n").GetInt("n", 7));
             Assert.AreEqual(1.5f, RunArgs.Parse("-f=1.5").GetFloat("f", 0f));
         }
 

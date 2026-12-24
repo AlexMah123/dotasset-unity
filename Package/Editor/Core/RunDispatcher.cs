@@ -314,6 +314,12 @@ namespace DotAsset
             {
                 code = cmd.Execute(ctx);
             }
+            catch (BadArgumentException e)
+            {
+                ctx.Log.Error(e.Message);
+                // Refused promises that nothing was written.
+                code = journal != null && journal.Count > 0 ? ExitCode.Failed : ExitCode.Refused;
+            }
             catch (Exception e)
             {
                 ctx.Log.Error("unhandled " + e.GetType().Name + ": " + e.Message);

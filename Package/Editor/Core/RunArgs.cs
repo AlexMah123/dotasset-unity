@@ -5,6 +5,14 @@ using System.Text;
 
 namespace DotAsset
 {
+    // A number argument given as something else. The dispatcher ends the run with it.
+    sealed class BadArgumentException : Exception
+    {
+        public BadArgumentException(string message) : base(message)
+        {
+        }
+    }
+
     // Extra arguments of a run, in commandlet style:
     //   -apply                     flag
     //   -spec=C:/temp/edit.json    value
@@ -186,22 +194,30 @@ namespace DotAsset
         {
             int result;
             string value = Get(key);
-            if (value != null && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
+            if (value == null)
+            {
+                return fallback;
+            }
+            if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
             {
                 return result;
             }
-            return fallback;
+            throw new BadArgumentException("-" + key + "=" + value + " is not a whole number");
         }
 
         public float GetFloat(string key, float fallback)
         {
             float result;
             string value = Get(key);
-            if (value != null && float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+            if (value == null)
+            {
+                return fallback;
+            }
+            if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
             {
                 return result;
             }
-            return fallback;
+            throw new BadArgumentException("-" + key + "=" + value + " is not a number, write it like 1.5");
         }
 
         // Comma-separated list, entries trimmed, empties dropped.

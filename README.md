@@ -229,7 +229,6 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - A TextMeshPro text that a spec adds has no font in its file. It shows the default font in the game. [Edit.md](Package/Documentation~/Edit.md#hierarchy-ops) says how to set one.
 - `--serve` on a project that does not compile stops without showing the errors, and names the wrong log. Any plain run shows them.
 - `--serve` ignores `--graphics` without a word. Its Unity has no graphics device.
-- With the editor closed, a run started by a program without a console can fail with `cannot start Unity: [WinError 6]`. Give it an empty stdin, see [Pitfalls](Package/Documentation~/AI-Guide.md#pitfalls).
 
 ## Compared with other tools
 

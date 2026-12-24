@@ -7,6 +7,7 @@ Run: python -m unittest discover -s tests -v
 """
 
 import argparse
+import ast
 import base64
 import importlib.util
 import glob
@@ -21,7 +22,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from io import StringIO
 from unittest import mock
 
@@ -1272,6 +1273,57 @@ class JsonOutput(Base):
         code, out = self.call("AuditMaterial", "--unity", self.fake_unity)
         self.assertIn("[dotasset] route: batchmode", out)
         self.assertIn("AuditMaterial fake", out)
+
+
+class ChildStdin(Base):
+    """Every program the wrapper starts gets an empty stdin. Without one it inherits the wrapper's own, which is invalid
+    when a program without a console started the wrapper, and the MCP client's messages with --mcp."""
+
+    @contextmanager
+    def no_console(self):
+        # What a program without a console hands down: a stdin handle that names nothing.
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetStdHandle.restype = wintypes.HANDLE
+        kernel32.SetStdHandle.argtypes = [wintypes.DWORD, wintypes.HANDLE]
+        stdin = 0xFFFFFFF6  # STD_INPUT_HANDLE
+        saved = kernel32.GetStdHandle(stdin)
+        kernel32.SetStdHandle(stdin, 0x7FFFFFF0)
+        try:
+            yield
+        finally:
+            kernel32.SetStdHandle(stdin, saved)
+
+    @unittest.skipIf(sys.platform != "win32", "standard handles are Windows only")
+    def test_a_headless_run_starts_without_a_console(self):
+        with self.no_console():
+            code, out = self.call("PrefabExport", "Assets/A.prefab", "--unity", self.fake_unity)
+        self.assertEqual(code, 0, out)
+
+    @unittest.skipIf(sys.platform != "win32", "standard handles are Windows only")
+    def test_a_unity_that_hangs_is_stopped_without_a_console(self):
+        # taskkill could not start either, and its error was dropped: Unity went on with the project.
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL)
+        try:
+            with self.no_console(), mock.patch.object(proc, "wait", lambda timeout: None):
+                ops.kill_tree(proc)
+            deadline = time.time() + 5
+            while proc.poll() is None and time.time() < deadline:
+                time.sleep(0.05)
+            self.assertIsNotNone(proc.poll(), "still running")
+        finally:
+            proc.kill()
+            proc.wait()
+
+    def test_every_start_names_its_stdin(self):
+        for path in (ops.__file__, os.path.join(ROOT, "tests", "editmode", "run_editmode.py")):
+            starts = [node for node in ast.walk(ast.parse(read(path))) if isinstance(node, ast.Call)
+                      and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                      and node.func.value.id == "subprocess" and node.func.attr in ("Popen", "run", "call", "check_call", "check_output")]
+            self.assertTrue(starts, path)
+            for node in starts:
+                self.assertIn("stdin", [k.arg for k in node.keywords], "%s line %d" % (os.path.basename(path), node.lineno))
 
 
 class BatchRoute(Base):

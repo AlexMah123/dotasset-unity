@@ -92,7 +92,7 @@ def main(argv=None):
     target = install(project)
     started = time.time()
     try:
-        proc = subprocess.Popen(command(unity, project, results, unity_log, args.filter), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **dotasset.hidden_console())
+        proc = subprocess.Popen(command(unity, project, results, unity_log, args.filter), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **dotasset.hidden_console())
         try:
             code = proc.wait(timeout=args.timeout)
         except subprocess.TimeoutExpired:

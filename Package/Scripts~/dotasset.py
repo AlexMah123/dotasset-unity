@@ -358,7 +358,7 @@ def process_name(pid):
         except OSError:
             return ""
     try:
-        out = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True, timeout=5)
+        out = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
         return os.path.basename(out.stdout.strip())
     except (OSError, subprocess.SubprocessError):
         return ""
@@ -894,7 +894,7 @@ def explain_unity_log(path):
 def kill_tree(proc):
     try:
         if sys.platform == "win32":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, **hidden_console())
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL, capture_output=True, **hidden_console())
         else:
             proc.kill()
     except OSError:
@@ -1003,7 +1003,8 @@ def run_batch_unity(args, project, queue_root, run, assets, extra, saved_scenes=
     log("route: batchmode (%s)" % unity)
     started = time.time()
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **hidden_console())
+        # stdin too: a wrapper started without a console has none to inherit, and with --mcp its own is the client's.
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **hidden_console())
     except OSError as e:
         log("error: cannot start Unity: %s" % e)
         return EXIT_FAILED
@@ -1263,7 +1264,7 @@ def start_on_own_desktop(cmd):
 def start_detached(cmd, visible=True, hidden=False):
     """Starts the editor so it outlives this script and the terminal that ran it. Not visible: it starts minimized,
     FocusKeeper gives the focus back. Hidden: for the batchmode host, whose windows Unity 6 activates even when minimized."""
-    kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
+    kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
     if sys.platform == "win32":
         # A hidden console of its own, not none: a program without one gives every console program it starts a window.
         kwargs["creationflags"] = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
@@ -1279,7 +1280,7 @@ def start_detached(cmd, visible=True, hidden=False):
             kwargs["startupinfo"] = info
     else:
         kwargs["start_new_session"] = True
-    return subprocess.Popen(cmd, **kwargs)
+    return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, **kwargs)
 
 
 class FocusKeeper:

@@ -142,5 +142,28 @@ namespace DotAsset.Tests
             Assert.IsTrue(JToken.DeepEquals(new JArray(new JObject { ["Type"] = "(Missing Script)", ["Missing"] = true },
                 new JObject { ["Type"] = "RunTestBehaviour" }), lost), states.ToString());
         }
+
+        // FL-8: both variants read the same. Index counts in the source prefab, as a spec for it does.
+        [TestCase(0)]
+        [TestCase(1)]
+        public void ARemovedComponentSaysWhichTwin(int which)
+        {
+            SaveTwins();
+            JToken instance = InstanceAfter(go => Object.DestroyImmediate(go.GetComponents<BoxCollider>()[which]));
+            JToken removed = instance["RemovedComponents"].Single();
+            Assert.AreEqual("BoxCollider", (string)removed["Type"]);
+            Assert.AreEqual(which == 0 ? null : (int?)which, (int?)removed["Index"], removed.ToString());
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        public void ARemovedGameObjectSaysWhichTwin(int which)
+        {
+            SaveTwins();
+            JToken instance = InstanceAfter(go => Object.DestroyImmediate(go.transform.GetChild(which * 2).gameObject));
+            JToken removed = instance["RemovedGameObjects"].Single();
+            Assert.AreEqual("Old", (string)removed["Name"]);
+            Assert.AreEqual(which == 0 ? null : (int?)which, (int?)removed["Index"], removed.ToString());
+        }
     }
 }

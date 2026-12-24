@@ -251,11 +251,13 @@ namespace DotAsset
             var removedComponents = new JArray();
             foreach (var removed in PrefabUtility.GetRemovedComponents(root))
             {
-                removedComponents.Add(new JObject
+                var entry = new JObject
                 {
                     ["Object"] = removed.containingInstanceGameObject != null ? HierarchyPath.Of(removed.containingInstanceGameObject) : null,
                     ["Type"] = removed.assetComponent != null ? TypeResolver.DisplayName(removed.assetComponent.GetType()) : null,
-                });
+                };
+                AddIndex(entry, HierarchyPath.IndexAmongSameType(removed.assetComponent));
+                removedComponents.Add(entry);
             }
             if (removedComponents.Count > 0)
             {
@@ -265,11 +267,13 @@ namespace DotAsset
             var removedObjects = new JArray();
             foreach (var removed in PrefabUtility.GetRemovedGameObjects(root))
             {
-                removedObjects.Add(new JObject
+                var entry = new JObject
                 {
                     ["Parent"] = removed.parentOfRemovedGameObjectInInstance != null ? HierarchyPath.Of(removed.parentOfRemovedGameObjectInInstance) : null,
                     ["Name"] = removed.assetGameObject != null ? removed.assetGameObject.name : null,
-                });
+                };
+                AddIndex(entry, IndexAmongSameName(removed.assetGameObject));
+                removedObjects.Add(entry);
             }
             if (removedObjects.Count > 0)
             {
@@ -282,6 +286,24 @@ namespace DotAsset
                 info["AddedGameObjects"] = new JArray(addedObjects);
             }
             return info;
+        }
+
+        static void AddIndex(JObject entry, int index)
+        {
+            if (index > 0)
+            {
+                entry["Index"] = index;
+            }
+        }
+
+        // The i of "Name[i]" in a path of the source prefab.
+        static int IndexAmongSameName(GameObject go)
+        {
+            if (go == null || go.transform.parent == null)
+            {
+                return 0;
+            }
+            return go.transform.parent.Cast<Transform>().TakeWhile(t => t != go.transform).Count(t => t.name == go.name);
         }
 
         // The overrides that point at a deleted object. A PropertyModification says null for them as for no reference,

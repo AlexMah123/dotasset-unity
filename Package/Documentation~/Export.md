@@ -158,11 +158,13 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 | `Path` | GameObject path, see Paths |
 | `Active`, `Tag`, `Layer`, `Static` | only when not the default (inactive, a tag, a layer other than Default, any static flag), all with `-full` |
 | `Components[]` | `Type`, `Index` when the type repeats, `Script` for scripts, `Properties` as the delta from a fresh component; `"(Missing Script)"` with `Missing: true` for a missing script |
-| `PrefabInstance` | on an instance root: `Source`, `Overrides[]` (`Object`, `Component`, `Property`, `Value` or `Reference`), `AddedComponents[]`, `RemovedComponents[]`, `AddedGameObjects[]`, `RemovedGameObjects[]`. `Missing: true` when the source prefab is gone, `Nested: true` on an instance inside another instance (its overrides live on the outer one) |
+| `PrefabInstance` | on an instance root: `Source`, `Overrides[]` (`Object`, `Component`, `Property`, `Value` or `Reference`), `AddedComponents[]`, `RemovedComponents[]` (`Object`, `Type`, `Index`), `AddedGameObjects[]`, `RemovedGameObjects[]` (`Parent`, `Name`, `Index`). `Missing: true` when the source prefab is gone, `Nested: true` on an instance inside another instance (its overrides live on the outer one) |
 
 Added GameObjects inside an instance export as nodes of their own after the instance root. A variant's root is an instance of its base, so a variant exports as `VariantOf` plus its overrides. `SceneExport` adds `BuildIndex`, `RootCount`, and `UnsavedChanges: true` when the scene is open in the editor with unsaved changes.
 
 The Properties of a component are what a `Set` op takes. An override's `Value` is Unity's raw string; write it back with `Set` and a typed value. An override of a reference has `Reference` instead, in the value format: `null` for none, `{"Missing": true}` when its target was deleted.
+
+`Index` of a removed component or GameObject counts twins in the source prefab, from 0, and is left out for the first: components of the same `Type` on the object, children of the same `Name` under the parent. So `"Name": "Bolt", "Index": 1` is `Bolt[1]` in a path of the source prefab.
 
 ## AssetExport
 

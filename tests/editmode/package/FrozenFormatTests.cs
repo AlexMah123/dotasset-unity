@@ -91,7 +91,8 @@ namespace DotAsset.Tests
         {
             // Unity logs about the deleted prefab. Set here, the setting made in SetUp does not reach the test body.
             UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
-            var twin = new GameObject("Twin", typeof(BoxCollider), typeof(BoxCollider), typeof(AudioSource), typeof(RunTestOld));
+            var twin = new GameObject("Twin", typeof(BoxCollider), typeof(BoxCollider), typeof(BoxCollider), typeof(AudioSource), typeof(RunTestOld));
+            Child(twin, "Gone");
             Child(twin, "Gone");
             Child(twin, "Mesh", typeof(MeshFilter), typeof(MeshRenderer)).GetComponent<MeshRenderer>().sharedMaterials = new[] { null, Load<Material>(Red), null };
             string gonePath = Folder + "/Gone.mat";
@@ -111,7 +112,9 @@ namespace DotAsset.Tests
             PrefabUtility.RecordPrefabInstancePropertyModifications(instance.GetComponent<AudioSource>());
             instance.AddComponent<Rigidbody>();
             Object.DestroyImmediate(instance.GetComponent<AudioSource>());
-            Object.DestroyImmediate(instance.transform.Find("Gone").gameObject);
+            Object.DestroyImmediate(instance.GetComponents<BoxCollider>()[2]);
+            Object.DestroyImmediate(instance.transform.GetChild(1).gameObject);
+            Object.DestroyImmediate(instance.transform.GetChild(0).gameObject);
             Child(instance, "Added");
             Instance(lostPath, host);
             string path = SavePrefab(host);

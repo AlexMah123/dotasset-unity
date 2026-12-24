@@ -71,6 +71,29 @@ namespace DotAsset.Tests
             StringAssert.Contains("m_CustomRenderQueue: 2460", Text(Red));
         }
 
+        // SA-4: it said "wrote" and kept a journal, which UndoRun -run=last then took for the run to undo.
+        [TestCase("'RenderQueue': 2450, 'DoubleSidedGI': true, 'EnableKeywords': ['_DOTASSET_TEST']")]
+        [TestCase("'Properties': {'_Color': [0.1, 0.2, 0.3, 1], '_MainTex': null}")]
+        [TestCase("'Shader': 'Standard', 'Parent': null, 'RemoveStaleProperties': true")]
+        public void EditMaterialSaysWhenNothingChanges(string change)
+        {
+            string spec = Spec("{'Targets': [{'AssetPath': '" + Red + "', " + change + "}]}");
+            Ok("EditMaterial", spec + " -apply");
+            string before = Text(Red);
+            foreach (string apply in new[] { string.Empty, " -apply" })
+            {
+                RunResult r = Ok("EditMaterial", spec + apply);
+                string lines = string.Join("\n", r.Lines.ToArray());
+                StringAssert.Contains("I " + Red + ": the values are already there" + (apply.Length > 0 ? ", not saved" : "\n"), lines);
+                StringAssert.DoesNotContain("write " + Red, lines);
+                StringAssert.DoesNotContain("wrote " + Red, lines);
+                Assert.IsFalse(r.Outputs.Any(o => o.EndsWith("journal.json")), "kept a journal\n" + lines);
+                Assert.AreEqual(0, r.Plan.Count, lines);
+                Assert.AreEqual(before, Text(Red));
+                Assert.IsFalse(EditorUtility.IsDirty(AssetDatabase.LoadAssetAtPath<Material>(Red)), "left unsaved");
+            }
+        }
+
         [Test]
         public void EditMaterialSetsQueueAndKeywords()
         {

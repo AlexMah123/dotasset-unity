@@ -64,8 +64,8 @@ namespace DotAsset
                     ctx.FailTarget(path, "the material at that path is imported from a model, extract it or remap it with EditImporter first");
                     continue;
                 }
-                // What the dry run plans from: the serialized material tells whether anything differs, the values what.
-                string saved = ctx.DryRun ? EditorJsonUtility.ToJson(mat) : null;
+                // The serialized material tells whether anything differs, the values tell the dry run what.
+                string saved = EditorJsonUtility.ToJson(mat);
                 JObject before = ctx.DryRun ? Values(mat) : null;
                 ctx.BeginTarget();
                 var errors = new List<string>();
@@ -77,14 +77,17 @@ namespace DotAsset
                         ctx.FailTarget(path, errors.Count > 0 ? errors[0] : ctx.TargetError);
                         continue;
                     }
+                    if (EditorJsonUtility.ToJson(mat) == saved)
+                    {
+                        // No journal either: UndoRun -run=last would take this run and give back nothing.
+                        ctx.Log.Info(path + ": the values are already there" + (ctx.DryRun ? string.Empty : ", not saved"));
+                        continue;
+                    }
                     if (ctx.DryRun)
                     {
                         ctx.Log.Info("would write " + path);
-                        if (EditorJsonUtility.ToJson(mat) != saved)
-                        {
-                            ctx.PlanFile("write", path, null);
-                            ctx.PlanChanges(path, Diff(mat.name, before, Values(mat)));
-                        }
+                        ctx.PlanFile("write", path, null);
+                        ctx.PlanChanges(path, Diff(mat.name, before, Values(mat)));
                         continue;
                     }
                     Dictionary<string, object> asked = MaterialWriter.Written(mat, target);

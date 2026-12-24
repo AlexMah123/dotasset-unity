@@ -340,7 +340,8 @@ namespace DotAsset
         }
 
         // dotasset.py --quit. Refused while a scene, Prefab Mode or an editor window has unsaved changes, unless forced:
-        // EditorApplication.Exit drops the first two without asking, and waits in a dialog for a window.
+        // EditorApplication.Exit drops the first two without asking, and waits in a dialog for a window. It saves unsaved
+        // assets, so one whose file was changed on disk refuses too, and a forced quit keeps the file.
         // Every caller waiting gets the same answer: the editor closes when one of them forces it or nothing is unsaved.
         static void HandleQuitRequest()
         {
@@ -360,6 +361,7 @@ namespace DotAsset
             if (force)
             {
                 UnsavedWindows.Discard();
+                HostRefresh.DropUnsavedOverChanged();
             }
             string refusal = force ? null : UnsavedWork("quit", true);
             bool answered = false;
@@ -393,8 +395,8 @@ namespace DotAsset
             EditorApplication.Exit((int)ExitCode.Success);
         }
 
-        // Only a quit closes the editor windows, another scene leaves them as they are.
-        internal static string UnsavedWork(string action, bool windows = false)
+        // Only a quit closes the editor windows and saves assets, another scene leaves them as they are.
+        internal static string UnsavedWork(string action, bool quit = false)
         {
             var dirty = new List<string>();
             for (int i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
@@ -410,15 +412,22 @@ namespace DotAsset
             {
                 dirty.Add(stage.assetPath + " in Prefab Mode");
             }
-            if (windows)
+            if (quit)
             {
                 dirty.AddRange(UnsavedWindows.Names());
             }
-            if (dirty.Count == 0)
+            var reasons = new List<string>();
+            if (dirty.Count > 0)
             {
-                return null;
+                reasons.Add("unsaved changes in " + string.Join(", ", dirty) + ". Save them first, or " + action + " with --force to discard them");
             }
-            return "unsaved changes in " + string.Join(", ", dirty) + ". Save them first, or " + action + " with --force to discard them";
+            List<string> changed = quit ? HostRefresh.UnsavedOverChanged() : new List<string>();
+            if (changed.Count > 0)
+            {
+                reasons.Add("unsaved changes in files that were changed on disk, which closing would write over: " + string.Join(", ", changed)
+                    + ". Quit with --force to keep the files on disk");
+            }
+            return reasons.Count == 0 ? null : string.Join(". ", reasons);
         }
 
         // True once the task's ExpiresUnix (seconds since 1970, UTC) has passed. The wrapper sets it to its own timeout

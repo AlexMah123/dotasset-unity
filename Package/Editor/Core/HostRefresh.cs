@@ -167,7 +167,11 @@ namespace DotAsset
         // Files of the project that hold unsaved changes in memory: main and sub-assets, import settings, project settings.
         internal static List<string> DirtyFiles()
         {
-            var files = new SortedSet<string>(StringComparer.Ordinal);
+            return DirtyObjects().Select(o => o.Value).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList();
+        }
+
+        static IEnumerable<KeyValuePair<Object, string>> DirtyObjects()
+        {
             foreach (Object o in Resources.FindObjectsOfTypeAll<Object>())
             {
                 if (EditorUtility.IsDirty(o) && EditorUtility.IsPersistent(o))
@@ -176,11 +180,27 @@ namespace DotAsset
                     if (path.StartsWith("ProjectSettings/", StringComparison.Ordinal)
                         || ((path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal)) && CanBeSaved(o, path)))
                     {
-                        files.Add(path);
+                        yield return new KeyValuePair<Object, string>(o, path);
                     }
                 }
             }
-            return files.ToList();
+        }
+
+        // The files Unity would write over as it closes: unsaved changes in memory, and changed on disk since.
+        internal static List<string> UnsavedOverChanged()
+        {
+            return DirtyFiles().Where(p => Compare(p) == Held.Changed).ToList();
+        }
+
+        // Before a forced quit. Unity saves what is marked dirty, without the mark the file on disk stays. Nothing is
+        // imported: that could rebuild other assets, and drop the unsaved changes in them that are still to be saved.
+        internal static void DropUnsavedOverChanged()
+        {
+            var changed = new HashSet<string>(UnsavedOverChanged());
+            foreach (KeyValuePair<Object, string> found in DirtyObjects().Where(o => changed.Contains(o.Value)).ToList())
+            {
+                EditorUtility.ClearDirty(found.Key);
+            }
         }
 
         // URP's shader graphs stay marked dirty after their import, and TextMeshPro marks the texture of a .ttf when it

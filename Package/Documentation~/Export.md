@@ -64,7 +64,7 @@ Every export starts with:
 | Field | Meaning |
 | --- | --- |
 | `ExporterVersion` | DotAsset version |
-| `FormatVersion` | The JSON format, 2. Goes up only on a breaking change, see [AI-Guide.md](AI-Guide.md#stability) |
+| `FormatVersion` | The JSON format, 3. Goes up only on a breaking change, see [AI-Guide.md](AI-Guide.md#stability) |
 | `ExportType` | The run name |
 | `UnityVersion`, `ExportedUtc` | |
 | `AssetPath`, `Guid` | |
@@ -120,7 +120,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 ```json
 {
   "ExporterVersion": "0.15.1",
-  "FormatVersion": 2,
+  "FormatVersion": 3,
   "ExportType": "PrefabExport",
   "AssetPath": "Assets/Prefabs/Player.prefab",
   "PrefabAssetType": "Regular",
@@ -162,7 +162,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 
 Added GameObjects inside an instance export as nodes of their own after the instance root. A variant's root is an instance of its base, so a variant exports as `VariantOf` plus its overrides. `SceneExport` adds `BuildIndex`, `RootCount`, and `UnsavedChanges: true` when the scene is open in the editor with unsaved changes.
 
-The Properties of a component are what a `Set` op takes. Override values are Unity's raw strings; write them back with `Set` and a typed value.
+The Properties of a component are what a `Set` op takes. An override's `Value` is Unity's raw string; write it back with `Set` and a typed value. An override of a reference has `Reference` instead, in the value format: `null` for none, `{"Missing": true}` when its target was deleted.
 
 ## AssetExport
 

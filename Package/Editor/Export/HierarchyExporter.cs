@@ -183,6 +183,7 @@ namespace DotAsset
 
             var overrides = new JArray();
             PropertyModification[] mods = PrefabUtility.GetPropertyModifications(root) ?? new PropertyModification[0];
+            HashSet<KeyValuePair<Object, string>> missing = MissingReferences(root, mods);
             foreach (PropertyModification mod in mods)
             {
                 if (mod == null || mod.target == null)
@@ -214,6 +215,14 @@ namespace DotAsset
                 if (mod.objectReference != null)
                 {
                     entry["Reference"] = ObjectRefs.Write(mod.objectReference, opt.Scope);
+                }
+                else if (string.IsNullOrEmpty(mod.value) && missing.Contains(new KeyValuePair<Object, string>(mod.target, mod.propertyPath)))
+                {
+                    entry["Reference"] = new JObject { ["Missing"] = true };
+                }
+                else if (string.IsNullOrEmpty(mod.value) && IsReference(instanceObject != null ? instanceObject : mod.target, mod.propertyPath))
+                {
+                    entry["Reference"] = JValue.CreateNull();
                 }
                 else
                 {
@@ -273,6 +282,42 @@ namespace DotAsset
                 info["AddedGameObjects"] = new JArray(addedObjects);
             }
             return info;
+        }
+
+        // The overrides that point at a deleted object. A PropertyModification says null for them as for no reference,
+        // only the serialized prefab instance still knows.
+        static HashSet<KeyValuePair<Object, string>> MissingReferences(GameObject root, PropertyModification[] mods)
+        {
+            var missing = new HashSet<KeyValuePair<Object, string>>();
+            Object handle = PrefabUtility.GetPrefabInstanceHandle(root);
+            if (handle == null || !mods.Any(m => m != null && m.objectReference == null && string.IsNullOrEmpty(m.value)))
+            {
+                return missing;
+            }
+            using (var so = new SerializedObject(handle))
+            {
+                SerializedProperty list = so.FindProperty("m_Modification.m_Modifications");
+                for (int i = 0; list != null && i < list.arraySize; i++)
+                {
+                    SerializedProperty mod = list.GetArrayElementAtIndex(i);
+                    if (ObjectRefs.IsMissing(mod.FindPropertyRelative("objectReference")))
+                    {
+                        missing.Add(new KeyValuePair<Object, string>(
+                            mod.FindPropertyRelative("target").objectReferenceValue, mod.FindPropertyRelative("propertyPath").stringValue));
+                    }
+                }
+            }
+            return missing;
+        }
+
+        // Asked of the object in the instance, the source may lack a list element that the instance added.
+        static bool IsReference(Object o, string propertyPath)
+        {
+            using (var so = new SerializedObject(o))
+            {
+                SerializedProperty prop = so.FindProperty(propertyPath);
+                return prop != null && prop.propertyType == SerializedPropertyType.ObjectReference;
+            }
         }
     }
 }

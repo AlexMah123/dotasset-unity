@@ -93,7 +93,9 @@ namespace DotAsset.Tests
             UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
             var twin = new GameObject("Twin", typeof(BoxCollider), typeof(BoxCollider), typeof(AudioSource), typeof(RunTestOld));
             Child(twin, "Gone");
-            Child(twin, "Mesh", typeof(MeshFilter), typeof(MeshRenderer));
+            Child(twin, "Mesh", typeof(MeshFilter), typeof(MeshRenderer)).GetComponent<MeshRenderer>().sharedMaterials = new[] { null, Load<Material>(Red), null };
+            string gonePath = Folder + "/Gone.mat";
+            AssetDatabase.CreateAsset(new Material(Load<Material>(Red)), gonePath);
             string twinPath = SavePrefab(twin);
             string lostPath = SavePrefab(new GameObject("Lost"));
 
@@ -104,7 +106,7 @@ namespace DotAsset.Tests
             host.SetActive(false);
             GameObject instance = Instance(twinPath, host);
             instance.GetComponents<BoxCollider>()[1].isTrigger = true;
-            instance.transform.Find("Mesh").GetComponent<MeshRenderer>().sharedMaterials = new[] { Load<Material>(Red) };
+            instance.transform.Find("Mesh").GetComponent<MeshRenderer>().sharedMaterials = new[] { Load<Material>(Red), null, Load<Material>(gonePath) };
             instance.GetComponent<AudioSource>().volume = 0.5f;
             PrefabUtility.RecordPrefabInstancePropertyModifications(instance.GetComponent<AudioSource>());
             instance.AddComponent<Rigidbody>();
@@ -114,6 +116,7 @@ namespace DotAsset.Tests
             Instance(lostPath, host);
             string path = SavePrefab(host);
             AssetDatabase.DeleteAsset(lostPath);
+            AssetDatabase.DeleteAsset(gonePath);
             return path;
         }
 

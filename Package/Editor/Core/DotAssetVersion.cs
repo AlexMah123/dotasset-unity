@@ -8,6 +8,6 @@ namespace DotAsset
 
         // The shape of every run result, export and audit report. Raised only on a breaking change to them, a key
         // removed or renamed or its type or meaning changed, never for a new key. Documentation~/AI-Guide.md "Stability".
-        public const int Format = 2;
+        public const int Format = 3;
     }
 }

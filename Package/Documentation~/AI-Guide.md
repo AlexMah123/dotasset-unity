@@ -213,7 +213,7 @@ Audit reports land in `Library/DotAsset/Audit/`, with `-report=` to choose the p
 
 What a script can rely on from 0.12.0 on:
 
-- Every run result (`--json`, `--result`, the Unity CLI route), export and audit report carries `"FormatVersion": 2`. It goes up only on a breaking change to that JSON: a key removed or renamed, or a value whose type or meaning changes. Check it, not `ExporterVersion` or `DotAssetVersion`, which name the release.
+- Every run result (`--json`, `--result`, the Unity CLI route), export and audit report carries `"FormatVersion": 3`. It goes up only on a breaking change to that JSON: a key removed or renamed, or a value whose type or meaning changes. Check it, not `ExporterVersion` or `DotAssetVersion`, which name the release.
 - New keys can appear in any release without it. Skip keys you do not know.
 - A key, run name, argument, spec key or exit code is never removed or renamed at once. It is marked deprecated in Version.md and kept for one more minor release, an input with a `warning:` line naming what replaces it, then removed in a release marked breaking.
 - Until 1.0.0 a breaking change comes in a minor release, from 1.0.0 in a major one.

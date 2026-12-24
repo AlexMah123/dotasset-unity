@@ -39,7 +39,7 @@ namespace DotAsset.Tests
         {
             JObject red = Export("MaterialExport", Red, "-full");
             CollectionAssert.AreEqual(ExportHeader, Keys(red).Take(ExportHeader.Length).ToArray(), red.ToString());
-            Assert.AreEqual(2, (int?)red["FormatVersion"]);
+            Assert.AreEqual(3, (int?)red["FormatVersion"]);
         }
 
         [Test]
@@ -47,7 +47,7 @@ namespace DotAsset.Tests
         {
             JObject report = Report("AuditMaterial", AnyIssues, "", Folder);
             CollectionAssert.AreEqual(ReportHeader, Keys(report).Take(ReportHeader.Length).ToArray(), report.ToString());
-            Assert.AreEqual(2, (int?)report["FormatVersion"]);
+            Assert.AreEqual(3, (int?)report["FormatVersion"]);
         }
 
         [Test]
@@ -56,7 +56,7 @@ namespace DotAsset.Tests
             JObject written = Ok("MaterialExport", "", Red).ToJson();
             Assert.IsFalse((bool)written["DryRun"]);
             CollectionAssert.AreEquivalent(ResultKeys, Keys(written), written.ToString());
-            Assert.AreEqual(2, (int?)written["FormatVersion"]);
+            Assert.AreEqual(3, (int?)written["FormatVersion"]);
 
             JObject dry = Ok("DeleteAsset", "-scandir=" + Folder, Door).ToJson();
             Assert.IsTrue((bool)dry["DryRun"]);

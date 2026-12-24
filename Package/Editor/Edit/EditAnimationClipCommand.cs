@@ -398,7 +398,8 @@ namespace DotAsset
             public Keyframe Frame;
             public AnimationUtility.TangentMode In;
             public AnimationUtility.TangentMode Out;
-            public bool Broken;
+            // Null leaves the flag as Unity sets it with the modes: broken.
+            public bool? Broken;
 
             public static KeySpec From(AnimationCurve curve, int index)
             {
@@ -687,17 +688,18 @@ namespace DotAsset
                 }
                 var spec = new KeySpec { Frame = new Keyframe(time, value) };
                 AnimationUtility.TangentMode mode;
-                bool given;
-                if (!Mode(key, "InMode", out mode, out given))
+                bool namesIn;
+                if (!Mode(key, "InMode", out mode, out namesIn))
                 {
                     return null;
                 }
-                spec.In = given ? mode : Json.Has(key, "InTangent") ? AnimationUtility.TangentMode.Free : AnimationUtility.TangentMode.ClampedAuto;
-                if (!Mode(key, "OutMode", out mode, out given))
+                spec.In = namesIn ? mode : Json.Has(key, "InTangent") ? AnimationUtility.TangentMode.Free : AnimationUtility.TangentMode.ClampedAuto;
+                bool namesOut;
+                if (!Mode(key, "OutMode", out mode, out namesOut))
                 {
                     return null;
                 }
-                spec.Out = given ? mode : Json.Has(key, "OutTangent") ? AnimationUtility.TangentMode.Free : AnimationUtility.TangentMode.ClampedAuto;
+                spec.Out = namesOut ? mode : Json.Has(key, "OutTangent") ? AnimationUtility.TangentMode.Free : AnimationUtility.TangentMode.ClampedAuto;
                 float tangent;
                 if (Json.Has(key, "InTangent"))
                 {
@@ -715,7 +717,15 @@ namespace DotAsset
                     }
                     spec.Frame.outTangent = tangent;
                 }
-                spec.Broken = Json.Bool(key, "Broken", false);
+                if (Json.Has(key, "Broken"))
+                {
+                    spec.Broken = Json.Bool(key, "Broken", false);
+                }
+                else if (namesIn && namesOut && Json.Has(key, "InTangent") && Json.Has(key, "OutTangent"))
+                {
+                    // The export names Broken only when it is true.
+                    spec.Broken = false;
+                }
                 string weighted = Json.Str(key, "WeightedMode");
                 if (weighted != null)
                 {
@@ -759,9 +769,13 @@ namespace DotAsset
                 }
                 for (int i = 0; i < keys.Count; i++)
                 {
-                    AnimationUtility.SetKeyBroken(curve, i, keys[i].Broken);
                     AnimationUtility.SetKeyLeftTangentMode(curve, i, keys[i].In);
                     AnimationUtility.SetKeyRightTangentMode(curve, i, keys[i].Out);
+                    // Setting a mode marks the key broken, so the flag comes after.
+                    if (keys[i].Broken.HasValue)
+                    {
+                        AnimationUtility.SetKeyBroken(curve, i, keys[i].Broken.Value);
+                    }
                 }
                 return curve;
             }

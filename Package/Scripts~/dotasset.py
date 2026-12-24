@@ -1004,7 +1004,8 @@ def run_batch_unity(args, project, queue_root, run, assets, extra, saved_scenes=
     started = time.time()
     try:
         # stdin too: a wrapper started without a console has none to inherit, and with --mcp its own is the client's.
-        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **hidden_console())
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                env=silent_environment(), **hidden_console())
     except OSError as e:
         log("error: cannot start Unity: %s" % e)
         return EXIT_FAILED
@@ -1201,6 +1202,15 @@ def status(project):
     return EXIT_SUCCESS
 
 
+def silent_environment():
+    """The environment for a Unity nobody sees: the package mutes the game's sound in it (DOTASSET_SILENT=1). What the
+    user set stays, 0 plays sound."""
+    env = dict(os.environ)
+    if os.environ.get("DOTASSET_SILENT") is None:
+        env["DOTASSET_SILENT"] = "1"
+    return env
+
+
 def hidden_console():
     """Popen arguments that keep batchmode Unity's console hidden. Unity 6 opens a console window in batchmode when
     started without one, and that window takes the focus from whatever the user is typing in. Windows only."""
@@ -1231,10 +1241,10 @@ class DesktopProcess:
         return self.returncode
 
 
-def start_on_own_desktop(cmd):
+def start_on_own_desktop(cmd, env=None):
     """Starts cmd detached on a desktop of its own, where no window it opens can take the focus: the Unity 6.6
     batchmode host opens one and activates it whatever the start flags say. A DesktopProcess, or None when Windows
-    refuses, then the caller starts it the usual way. Windows only."""
+    refuses, then the caller starts it the usual way. Without env it gets the wrapper's. Windows only."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -1265,7 +1275,12 @@ def start_on_own_desktop(cmd):
     line = ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd))
     # CREATE_NO_WINDOW, not DETACHED_PROCESS: the terminal of a console program the host starts opens on the user's desktop.
     flags = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
-    if not kernel32.CreateProcessW(None, line, None, None, False, flags, None, None, ctypes.byref(info), ctypes.byref(process)):
+    block = None
+    if env is not None:
+        # name=value, each ended by a null and the block by one more, which the buffer adds.
+        block = ctypes.create_unicode_buffer("".join("%s=%s\0" % (k, env[k]) for k in sorted(env, key=str.upper)))
+        flags |= 0x00000400  # CREATE_UNICODE_ENVIRONMENT
+    if not kernel32.CreateProcessW(None, line, None, None, False, flags, block, None, ctypes.byref(info), ctypes.byref(process)):
         log("could not start the host on its own desktop (Windows error %d), it starts on yours and its window may take the focus" % ctypes.get_last_error())
         user32.CloseDesktop(wintypes.HANDLE(desktop))
         return None
@@ -1275,13 +1290,16 @@ def start_on_own_desktop(cmd):
 
 def start_detached(cmd, visible=True, hidden=False):
     """Starts the editor so it outlives this script and the terminal that ran it. Not visible: it starts minimized,
-    FocusKeeper gives the focus back. Hidden: for the batchmode host, whose windows Unity 6 activates even when minimized."""
+    FocusKeeper gives the focus back. Hidden: for the batchmode host, whose windows Unity 6 activates even when minimized.
+    Both are silent."""
     kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
+    if hidden or not visible:
+        kwargs["env"] = silent_environment()
     if sys.platform == "win32":
         # A hidden console of its own, not none: a program without one gives every console program it starts a window.
         kwargs["creationflags"] = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         if hidden:
-            proc = start_on_own_desktop(cmd)
+            proc = start_on_own_desktop(cmd, kwargs["env"])
             if proc is not None:
                 return proc
             kwargs.update(hidden_console())

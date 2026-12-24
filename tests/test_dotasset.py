@@ -166,6 +166,9 @@ record = os.environ.get("FAKE_UNITY_RECORD")
 if record:
     with open(record, "w") as f:
         json.dump(argv, f)
+if os.environ.get("FAKE_UNITY_SILENT"):
+    with open(os.environ["FAKE_UNITY_SILENT"], "w") as f:
+        f.write(str(os.environ.get("DOTASSET_SILENT")))
 mode = os.environ.get("FAKE_UNITY_MODE", "ok")
 log = val("-logFile")
 seen = os.environ.get("FAKE_UNITY_RUNNING")
@@ -1407,6 +1410,54 @@ class ChildStdin(Base):
             self.assertTrue(starts, path)
             for node in starts:
                 self.assertIn("stdin", [k.arg for k in node.keywords], "%s line %d" % (os.path.basename(path), node.lineno))
+
+
+class Silence(Base):
+    """DOTASSET_SILENT=1 reaches every Unity that starts without a visible window. The package mutes by it."""
+
+    def setUp(self):
+        Base.setUp(self)
+        patch = mock.patch.dict(os.environ)
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop("DOTASSET_SILENT", None)
+
+    def seen(self, visible, hidden):
+        """What a program started by start_detached finds in the variable, and in one of the user's own."""
+        out = os.path.join(self.tmp, "silent.json")
+        os.environ["DOTASSET_TEST_NAME"] = "gr\u00fc\u00df = 1"
+        child = ("import json, os, sys; json.dump([os.environ.get('DOTASSET_SILENT'), os.environ.get('DOTASSET_TEST_NAME')], open(sys.argv[1] + '.tmp', 'w')); "
+                 "os.replace(sys.argv[1] + '.tmp', sys.argv[1])")
+        proc = ops.start_detached([sys.executable, "-c", child, out], visible, hidden)
+        deadline = time.time() + 30
+        while proc.poll() is None and time.time() < deadline:
+            time.sleep(0.05)
+        silent, name = json.loads(read(out))
+        self.assertEqual(name, os.environ["DOTASSET_TEST_NAME"], "the rest of the environment")
+        return silent
+
+    def test_a_unity_without_a_window_is_silent(self):
+        self.assertEqual(self.seen(False, True), "1", "--serve")
+        self.assertEqual(self.seen(False, False), "1", "--launch")
+        with mock.patch.object(ops, "start_on_own_desktop", lambda *a, **k: None):
+            self.assertEqual(self.seen(False, True), "1", "--serve when Windows refuses a desktop")
+        self.assertIsNone(self.seen(True, False), "--launch --visible")
+        self.assertNotIn("DOTASSET_SILENT", os.environ, "a visible launch after it would be muted")
+
+    def test_what_the_user_set_stays(self):
+        for value in ("0", "1", "no"):
+            os.environ["DOTASSET_SILENT"] = value
+            for visible, hidden in ((False, True), (False, False), (True, False)):
+                self.assertEqual(self.seen(visible, hidden), value)
+
+    def test_a_headless_run_is_silent(self):
+        record = os.path.join(self.tmp, "silent.txt")
+        os.environ["FAKE_UNITY_SILENT"] = record
+        for value, expected in ((None, "1"), ("0", "0")):
+            if value is not None:
+                os.environ["DOTASSET_SILENT"] = value
+            self.assertEqual(self.call("PrefabExport", "Assets/A.prefab", "--unity", self.fake_unity)[0], 0)
+            self.assertEqual(read(record), expected)
 
 
 class BatchRoute(Base):

@@ -186,6 +186,7 @@
     "DOTASSET_CALLER": "wrapper",
     "DOTASSET_NO_QUEUE": "scripting define",
     "DOTASSET_PROJECT": "wrapper",
+    "DOTASSET_SILENT": "wrapper",
     "DOTASSET_UNITY": "wrapper"
   },
   "exit-codes": {

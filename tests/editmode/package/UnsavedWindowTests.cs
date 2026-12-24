@@ -1,0 +1,144 @@
+using System;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace DotAsset.Tests
+{
+    // An editor window with unsaved changes makes Unity ask in a modal dialog when it closes, where nobody may be.
+    public sealed class UnsavedWindowTests
+    {
+        const string Named = "Quest Editor (DotAsset.Tests.UnsavedWindowTests+QuestWindow)";
+        QuestWindow window;
+
+        class QuestWindow : EditorWindow
+        {
+            public Action OnDiscard;
+
+            public void Edit()
+            {
+                hasUnsavedChanges = true;
+            }
+
+            public override void DiscardChanges()
+            {
+                if (OnDiscard != null)
+                {
+                    OnDiscard();
+                    return;
+                }
+                base.DiscardChanges();
+            }
+        }
+
+        [SetUp]
+        public void OpenWindow()
+        {
+            window = ScriptableObject.CreateInstance<QuestWindow>();
+            window.titleContent = new GUIContent("Quest Editor");
+        }
+
+        [TearDown]
+        public void DestroyWindow()
+        {
+            if (window != null)
+            {
+                Object.DestroyImmediate(window);
+            }
+        }
+
+        [Test]
+        public void QuitNamesTheWindow()
+        {
+            StringAssert.DoesNotContain("Quest Editor", TaskQueue.UnsavedWork("quit", true) ?? string.Empty);
+            window.Edit();
+            string refusal = TaskQueue.UnsavedWork("quit", true);
+            StringAssert.Contains(Named, refusal ?? "nothing is unsaved");
+            StringAssert.Contains("quit with --force", refusal);
+        }
+
+        // What --quit --force does first. Unity asks for every window whose flag is still set.
+        [TestCase("discards")]
+        [TestCase("throws")]
+        [TestCase("keeps")]
+        [TestCase("closes")]
+        public void ForceLeavesNoWindowToAskFor(string how)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            window.Edit();
+            if (how == "throws")
+            {
+                window.OnDiscard = () => { throw new InvalidOperationException("no graph loaded"); };
+            }
+            else if (how == "keeps")
+            {
+                window.OnDiscard = () => { };
+            }
+            else if (how == "closes")
+            {
+                window.OnDiscard = () => Object.DestroyImmediate(window);
+            }
+            UnsavedWindows.Discard();
+            CollectionAssert.IsEmpty(UnsavedWindows.Names());
+        }
+
+        // Another scene leaves the windows as they are.
+        [Test]
+        public void OpeningASceneDoesNotAskForTheWindow()
+        {
+            window.Edit();
+            StringAssert.DoesNotContain("Quest Editor", TaskQueue.UnsavedWork("open the scene") ?? string.Empty);
+        }
+
+        [Test]
+        public void TheRunSaysWhenTheRefreshResetTheWindow()
+        {
+            window.Edit();
+            StringAssert.Contains(Named + " had unsaved changes", LinesAfterRefresh(() => window.DiscardChanges()));
+        }
+
+        // A graph left open with changes neither stops the refresh nor adds a warning to every run.
+        [Test]
+        public void AWindowThatKeepsItsChangesIsNoWarning()
+        {
+            window.Edit();
+            string lines = LinesAfterRefresh(() => { });
+            StringAssert.DoesNotContain("Quest Editor", lines);
+            StringAssert.DoesNotContain("were not imported", lines);
+        }
+
+        // Takes a task the way the queue does: the refresh on the first tick, the run on the next.
+        static string LinesAfterRefresh(Action refreshed)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            string root = DotAssetPaths.Combine(DotAssetPaths.ProjectRoot, TaskQueueProtocol.QueueRelative);
+            foreach (string folder in new[] { TaskQueueProtocol.Pending, TaskQueueProtocol.Processing, TaskQueueProtocol.Done })
+            {
+                Directory.CreateDirectory(root + "/" + folder);
+            }
+            string id = Guid.NewGuid().ToString("N");
+            string pending = root + "/" + TaskQueueProtocol.Pending + "/" + id + ".json";
+            string done = root + "/" + TaskQueueProtocol.Done + "/" + id + ".json";
+            File.WriteAllText(pending, new JObject { ["Id"] = id, ["RunName"] = "CommandCatalogExport", ["Refresh"] = "always" }.ToString());
+            try
+            {
+                TaskQueue.Take(pending, true);
+                Assert.IsTrue(File.Exists(pending), "the task ran without a refresh");
+                refreshed();
+                TaskQueue.Take(pending, true);
+                Assert.IsTrue(File.Exists(done), "the task was not taken");
+                return string.Join("\n", JObject.Parse(File.ReadAllText(done))["Lines"].Select(l => (string)l).ToArray());
+            }
+            finally
+            {
+                File.Delete(pending);
+                File.Delete(done);
+            }
+        }
+    }
+}

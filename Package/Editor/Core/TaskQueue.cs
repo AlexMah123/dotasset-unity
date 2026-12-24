@@ -328,8 +328,8 @@ namespace DotAsset
             }
         }
 
-        // dotasset.py --quit. Refused while a scene or Prefab Mode has unsaved changes, unless forced, because
-        // EditorApplication.Exit closes without asking.
+        // dotasset.py --quit. Refused while a scene, Prefab Mode or an editor window has unsaved changes, unless forced:
+        // EditorApplication.Exit drops the first two without asking, and waits in a dialog for a window.
         // Every caller waiting gets the same answer: the editor closes when one of them forces it or nothing is unsaved.
         static void HandleQuitRequest()
         {
@@ -346,7 +346,11 @@ namespace DotAsset
                 force |= Json.TryReadFile(requestPath, out request, out error) && Json.LooseBool(request, "Force", false);
                 TryDelete(requestPath);
             }
-            string refusal = force ? null : UnsavedWork("quit");
+            if (force)
+            {
+                UnsavedWindows.Discard();
+            }
+            string refusal = force ? null : UnsavedWork("quit", true);
             bool answered = false;
             foreach (string requestPath in requests)
             {
@@ -378,7 +382,8 @@ namespace DotAsset
             EditorApplication.Exit((int)ExitCode.Success);
         }
 
-        static string UnsavedWork(string action)
+        // Only a quit closes the editor windows, another scene leaves them as they are.
+        internal static string UnsavedWork(string action, bool windows = false)
         {
             var dirty = new List<string>();
             for (int i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
@@ -393,6 +398,10 @@ namespace DotAsset
             if (stage != null && stage.scene.isDirty)
             {
                 dirty.Add(stage.assetPath + " in Prefab Mode");
+            }
+            if (windows)
+            {
+                dirty.AddRange(UnsavedWindows.Names());
             }
             if (dirty.Count == 0)
             {
@@ -515,7 +524,7 @@ namespace DotAsset
             try
             {
                 result = RunDispatcher.Run(runName, assets, extra, !Application.isBatchMode,
-                    notRefreshed == null ? null : "files written to disk were not imported before this run: " + notRefreshed);
+                    notRefreshed == null ? UnsavedWindows.LostInRefresh() : "files written to disk were not imported before this run: " + notRefreshed);
             }
             catch (Exception e)
             {

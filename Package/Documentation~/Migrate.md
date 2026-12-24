@@ -210,7 +210,7 @@ python dotasset.py RebindAnimation --args '-property=speed -toproperty=moveSpeed
 | `-to` | the new path |
 | `-property` | the old property name, as the curve saves it (`speed`, `m_Color`, `material._Color`) |
 | `-toproperty` | the new property name |
-| `-type=<types>` | needed with `-property`: the component whose property was renamed, by class name or full name. A list for several (`MeshRenderer,SkinnedMeshRenderer`) |
+| `-type=<types>` | needed with `-property`: the component whose property was renamed, by class name or full name. A list for several (`MeshRenderer,SkinnedMeshRenderer`). A name no type has gives a warning |
 | `-scandir=<dirs>` | default `Assets`. An AssetList of clip files or folders replaces the scan |
 
 Curves on `-from` and everything beneath it move: `Body/Arm` -> `Body/ArmL` also rewrites `Body/Arm/Hand`. A property rename takes its parts along: `m_Color` -> `m_Tint` also rewrites `m_Color.r`, but not `m_ColorTemperature`, and only on the components `-type` names, so a SpriteRenderer's `m_Color` stays when `-type=Light`. Both pairs in one run do both. Float and object reference curves (sprite swaps) both change, keys and tangents unchanged. A clip that already animates the same property at the new path or name fails its target instead of overwriting it.

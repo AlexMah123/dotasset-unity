@@ -55,6 +55,12 @@ namespace DotAsset
             return null;
         }
 
+        // A curve finds its type by one of these two names, see rebind.
+        static bool Exists(string type)
+        {
+            return TypeCache.GetTypesDerivedFrom<UnityEngine.Object>().Any(t => t.Name == type || t.FullName == type);
+        }
+
         static string Key(EditorCurveBinding b)
         {
             return b.path + "|" + (b.type != null ? b.type.FullName : "") + "|" + b.propertyName;
@@ -316,6 +322,10 @@ namespace DotAsset
             if (changedFiles == 0 && ctx.FailedTargets.Count == 0)
             {
                 ctx.Log.Warn("no clip under the scanned folders animates " + what);
+            }
+            foreach (string type in types.Where(t => !Exists(t)))
+            {
+                ctx.Log.Warn("-type: no type is named '" + type + "', check the spelling, upper and lower case included");
             }
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }

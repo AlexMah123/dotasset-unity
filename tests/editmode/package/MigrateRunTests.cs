@@ -301,6 +301,25 @@ namespace DotAsset.Tests
             StringAssert.Contains("attribute: m_Tint.r", Text(glow), "Glow.anim was not saved");
         }
 
+        // Only the run's general "no clip animates" was printed, or nothing when another type of the list matched.
+        [TestCase("Ligth", false)]
+        [TestCase("Light,SkinedMeshRenderer", true)]
+        public void RebindAnimationNamesATypeThatDoesNotExist(string types, bool changes)
+        {
+            string glow = Folder + "/Glow.anim";
+            AssetDatabase.CreateAsset(ClipWith("Glow", EditorCurveBinding.FloatCurve("Body", typeof(Light), "m_Color.r")), glow);
+            string args = "-property=m_Color -toproperty=m_Tint -scandir=" + Folder + " -type=";
+            RunResult r = Ok("RebindAnimation", args + types);
+            string lines = string.Join("\n", r.Lines.ToArray());
+            StringAssert.Contains("-type: no type is named '" + types.Split(',').Last() + "'", lines);
+            StringAssert.DoesNotContain("named 'Light'", lines);
+            Assert.AreEqual(changes, Planned(r, "Target", glow), lines);
+            foreach (string known in new[] { "Light", "UnityEngine.Light", "RunTestBehaviour", "UnityEngine.GameObject" })
+            {
+                StringAssert.DoesNotContain("no type is named", string.Join("\n", Ok("RebindAnimation", args + known).Lines.ToArray()));
+            }
+        }
+
         [Test]
         public void RebindAnimationReachesClipsInsideControllersAndTimelines()
         {

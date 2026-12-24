@@ -449,5 +449,26 @@ namespace DotAsset.Tests
             Assert.IsFalse(HasIssue(report, "U1", Red), "Crate uses Red.mat");
             Assert.AreEqual("DeleteAsset", (string)report["FixRun"]);
         }
+
+        // Loading every picture of a 2D game to see that its one sprite is there would take long.
+        [Test]
+        public void AuditMissingReferenceLoadsNoPictureForItsOneSprite()
+        {
+            string png = Folder + "/Coin.png";
+            WritePng(png);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(png);
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.SaveAndReimport();
+            var holder = new GameObject("Coin");
+            holder.AddComponent<SpriteRenderer>().sprite = AssetDatabase.LoadAssetAtPath<Sprite>(png);
+            PrefabUtility.SaveAsPrefabAsset(holder, Folder + "/Coin.prefab");
+            Object.DestroyImmediate(holder);
+            StringAssert.Contains("fileID: 21300000, guid: " + AssetDatabase.AssetPathToGUID(png), Text(Folder + "/Coin.prefab"));
+            EditorUtility.UnloadUnusedAssetsImmediate();
+            Assert.IsFalse(AssetDatabase.IsMainAssetAtPathLoaded(png), "loaded before the audit");
+            Report("AuditMissingReference", 0, "-scandir=" + Folder);
+            Assert.IsFalse(AssetDatabase.IsMainAssetAtPathLoaded(png), "the audit loaded the picture");
+        }
     }
 }

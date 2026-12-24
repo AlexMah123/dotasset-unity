@@ -339,6 +339,12 @@ namespace DotAsset
             {
                 return true;
             }
+            // The one sprite of a picture, its import settings tell.
+            var picture = id == 21300000 ? AssetImporter.GetAtPath(path) as TextureImporter : null;
+            if (picture != null && picture.textureType == TextureImporterType.Sprite && picture.spriteImportMode == SpriteImportMode.Single)
+            {
+                return true;
+            }
             HashSet<long> ids;
             if (!parts.TryGetValue(guid, out ids))
             {

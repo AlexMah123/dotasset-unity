@@ -6,6 +6,17 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.
 
+### 0.16.1
+
+Faults found while 0.16.0 was built, fixed before 1.0.0 freezes names and formats. Nothing new to call. Each fix came with a test that failed on the code before it.
+
+- Fixed: in a URP project, a run that creates a material no longer makes URP save the whole project, your unsaved asset changes with it. When URP still has to save, the run warns and names up to five of the files
+- Fixed: `EditAnimationClip` keeps an unbroken key unbroken. A key with tangent modes came back with `"Broken": true` after it was exported and written back, and so did every key that `SetKeys` and `RemoveKeys` left alone. `"Broken": false` beside a mode is no longer ignored
+- Fixed: a run that saves an Animator controller warns, in the dry run too, when the save drops a link to a behaviour whose script is missing, and names the states. Unity drops it whenever it saves such a file. `EditAnimatorController`, `EditAsset`, `EditAnimationClip`, `RebindAnimation`, `ResaveAsset` and `RemapReference` did it without a word. `UndoRun` brings the link back
+- Fixed: with `--json`, `ExitCode` is always the code the call exits with. When an output file was missing the call exited 1 and the document said 0, when a run was cut off partway 4 and 1. A missing output file is named in `Error`
+- Fixed: `--quit` names an Input Actions window with unsaved changes (exit 2) instead of waiting behind its dialog, `--force` discards them
+- Fixed: `AuditMaterial` leaves no material marked as unsaved. Rule M5 could, for a shader with an editor of its own
+
 ### 0.16.0 (breaking)
 
 The last breaking release planned before 1.0.0 freezes names and formats. A change another program made to a file is kept, values come back from an export as they were, and what an export or an exit code could leave open is now said. Each fix came with a test that failed on the code before it. `FormatVersion` is 3.

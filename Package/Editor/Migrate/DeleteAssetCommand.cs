@@ -166,7 +166,7 @@ namespace DotAsset
                     ctx.PlanFile("delete", path, inside.Count > 1 ? inside.Count + " assets" : null);
                     continue;
                 }
-                if (!ctx.Keep(path, path))
+                if (!ctx.Keep(path, path, RunJournal.UnityWrite.None))
                 {
                     continue;
                 }

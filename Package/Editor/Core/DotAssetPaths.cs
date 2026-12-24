@@ -297,6 +297,49 @@ namespace DotAsset
             }
         }
 
+        // Another program holds a file Unity is about to replace or move.
+        internal sealed class HeldException : IOException
+        {
+            public HeldException(string path, string action, Exception e)
+                : base("Unity could not " + action + " " + path + ", another program holds it: " + e.Message)
+            {
+            }
+        }
+
+        // Runs use on a project file, which throws while another program holds it, with the waits of RetryWhileHeld.
+        // Unity keeps some files it loaded open itself, those it lets go when asked.
+        internal static void WhenFree(string path, string action, Action use)
+        {
+            bool released = false;
+            try
+            {
+                RetryWhileHeld(() =>
+                {
+                    try
+                    {
+                        use();
+                    }
+                    catch (IOException) when (!released)
+                    {
+                        released = true;
+                        UnityEditor.AssetDatabase.ReleaseCachedFileHandles();
+                        use();
+                    }
+                }, null, RunJournal.WaitFor(path));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                throw new HeldException(path, action, e);
+            }
+        }
+
+        // Works only while nobody else has the file open, not even a reader that shares everything: Unity replaces a
+        // file by a move, and that fails next to any of them.
+        internal static FileStream OpenAlone(string path)
+        {
+            return new FileStream(Absolute(path), FileMode.Open, FileAccess.Read, FileShare.None);
+        }
+
         static bool IsReadOnly(string path)
         {
             return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;

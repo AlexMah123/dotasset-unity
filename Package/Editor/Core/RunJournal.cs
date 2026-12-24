@@ -238,12 +238,68 @@ namespace DotAsset
         // follows never happens: SaveAssetIfDirty does not pass through JournalHook on every Unity version, this call does.
         // It throws too when the journal cannot copy the file, or for a folder anything in it. The journal then holds
         // nothing new for path, and the caller must not write it.
+        // In an open editor it throws as well when another program holds the file: Unity's save would stop the run with
+        // a dialog, "Moving file failed", until someone answers it.
         public static void Keep(string path)
+        {
+            Keep(path, UnityWrite.Save);
+        }
+
+        // What Unity does to the file next, as far as a file held by another program brings up the dialog. None: a
+        // delete and our own text writes fail by themselves.
+        internal enum UnityWrite
+        {
+            None,
+            Save,
+            Move,
+        }
+
+        internal static void Keep(string path, UnityWrite write)
         {
             ThrowIfRefused(path);
             if (Current != null)
             {
-                Current.Add(path, false);
+                Current.Add(path, false, SceneSession.Headless ? UnityWrite.None : write);
+            }
+        }
+
+        // Throws when Unity could not save the file at path now. A file that is as it was at the last check of this run
+        // is not opened again.
+        internal static void ThrowIfHeld(string path)
+        {
+            if (Current == null)
+            {
+                DotAssetPaths.WhenFree(path, "save", () => DotAssetPaths.OpenAlone(path).Dispose());
+                return;
+            }
+            Current.OnceFree(path, "save", () => DotAssetPaths.OpenAlone(path).Dispose());
+        }
+
+        // The size and write time of each file found free, by path.
+        readonly Dictionary<string, string> free = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        void OnceFree(string path, string action, Action use)
+        {
+            var info = new FileInfo(DotAssetPaths.Absolute(path));
+            string state = info.Length + " " + info.LastWriteTimeUtc.Ticks;
+            string earlier;
+            if (free.TryGetValue(path, out earlier) && earlier == state)
+            {
+                return;
+            }
+            DotAssetPaths.WhenFree(path, action, use);
+            free[path] = state;
+        }
+
+        // Unity moves the .meta with a file or folder, which a reader that shares deletes does not stop. Moving it to
+        // its own name asks just that. The name comes from the disk, another case would rename it.
+        void ThrowIfMetaStays(string path)
+        {
+            string abs = DotAssetPaths.Absolute(path + ".meta");
+            string real = Directory.GetFiles(Path.GetDirectoryName(abs), Path.GetFileName(abs)).FirstOrDefault();
+            if (real != null)
+            {
+                OnceFree(path + ".meta", "move", () => File.Move(real, real));
             }
         }
 
@@ -331,7 +387,7 @@ namespace DotAsset
             return SettingsFile.Is(e.Path) && (!e.Existed || e.Folder || e.HadMeta || e.MetaOnly || SettingsFile.Live(e.Path) == null) ? ForeignPath : null;
         }
 
-        void Add(string path, bool metaOnly)
+        void Add(string path, bool metaOnly, UnityWrite write = UnityWrite.None)
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -356,16 +412,26 @@ namespace DotAsset
             if (path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
             {
                 path = path.Substring(0, path.Length - 5);
+                write = UnityWrite.None;
             }
             if (UnderRoots(path) && DotAssetPaths.Unsafe(path) == null)
             {
+                if (write == UnityWrite.Save && !MetaOnlySaves && File.Exists(DotAssetPaths.Absolute(path)))
+                {
+                    ThrowIfHeld(path);
+                }
+                else if (write == UnityWrite.Move)
+                {
+                    ThrowIfMetaStays(path);
+                }
                 KeepSceneList();
             }
-            Commit(path, staged => Stage(path, metaOnly, staged));
+            Commit(path, staged => Stage(path, metaOnly, staged, write == UnityWrite.Move));
         }
 
         // Makes the copies for path and adds its entries to staged, a folder before what is in it. Changes nothing else.
-        void Stage(string path, bool metaOnly, List<Entry> staged)
+        // move: Unity moves path next, and a folder only while no file in it is open.
+        void Stage(string path, bool metaOnly, List<Entry> staged, bool move = false, bool inMoved = false)
         {
             // Refused, not skipped: a write the journal cannot keep must not happen. Runs check this while planning.
             string unsafePath = DotAssetPaths.Unsafe(path);
@@ -397,13 +463,13 @@ namespace DotAsset
                 entry.Existed = true;
                 entry.Folder = true;
                 entry.Backup = (++backups).ToString();
-                entry.HadMeta = CopyMeta(abs, entry.Backup);
+                entry.HadMeta = CopyMeta(abs, entry.Backup, inMoved);
                 // A folder about to be moved or deleted takes everything in it along.
                 foreach (string child in Directory.GetFileSystemEntries(abs).OrderBy(c => c, StringComparer.Ordinal))
                 {
                     if (!child.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
                     {
-                        Stage(path + "/" + System.IO.Path.GetFileName(child), false, staged);
+                        Stage(path + "/" + System.IO.Path.GetFileName(child), false, staged, move, move);
                     }
                 }
                 return;
@@ -415,9 +481,9 @@ namespace DotAsset
                 entry.MetaOnly = metaOnly;
                 if (!metaOnly)
                 {
-                    CopyIn(abs, entry.Backup);
+                    CopyIn(abs, entry.Backup, inMoved);
                 }
-                entry.HadMeta = CopyMeta(abs, entry.Backup);
+                entry.HadMeta = CopyMeta(abs, entry.Backup, inMoved);
                 UndoCheck.AddReferences(path, metaOnly, referencedBefore);
             }
         }
@@ -449,7 +515,7 @@ namespace DotAsset
                     // The run sees an empty journal and never closes or discards it.
                     Discard();
                 }
-                if (e is IOException || e is UnauthorizedAccessException)
+                if (!(e is DotAssetPaths.HeldException) && (e is IOException || e is UnauthorizedAccessException))
                 {
                     throw new IOException((path == BuildSceneList ? "the Build Settings scene list" : path)
                         + " could not be copied into the journal (" + e.Message + "), nothing of it was written", e);
@@ -676,19 +742,37 @@ namespace DotAsset
             return finalized;
         }
 
-        void CopyIn(string abs, string name)
+        // alone: only while no other program has the file open, seen by the open the copy needs anyway. A folder can hold
+        // thousands of files.
+        void CopyIn(string abs, string name, bool alone = false)
         {
             Directory.CreateDirectory(Dir);
+            if (alone)
+            {
+                string copy = DotAssetPaths.Combine(Dir, name);
+                FileStream from = null;
+                string path = DotAssetPaths.ToProjectRelative(abs);
+                DotAssetPaths.WhenFree(path, "move", () => from = DotAssetPaths.OpenAlone(path));
+                using (from)
+                using (var to = new FileStream(copy, FileMode.Create, FileAccess.Write))
+                {
+                    from.CopyTo(to);
+                }
+                // As File.Copy leaves them, a folder's state is told by its write times.
+                File.SetLastWriteTimeUtc(copy, File.GetLastWriteTimeUtc(abs));
+                File.SetAttributes(copy, File.GetAttributes(abs));
+                return;
+            }
             DotAssetPaths.RetryWhileHeld(() => File.Copy(abs, DotAssetPaths.Combine(Dir, name), true), null, heldWait);
         }
 
-        bool CopyMeta(string abs, string name)
+        bool CopyMeta(string abs, string name, bool alone = false)
         {
             if (!File.Exists(abs + ".meta"))
             {
                 return false;
             }
-            CopyIn(abs + ".meta", name + ".meta");
+            CopyIn(abs + ".meta", name + ".meta", alone);
             return true;
         }
 
@@ -1468,7 +1552,7 @@ namespace DotAsset
         }
 
         // False, with the reason logged as Unity logs an exception, when the journal cannot keep path.
-        static bool Kept(string path, bool metaOnly = false)
+        static bool Kept(string path, bool metaOnly = false, RunJournal.UnityWrite write = RunJournal.UnityWrite.Save)
         {
             try
             {
@@ -1478,7 +1562,7 @@ namespace DotAsset
                 }
                 else
                 {
-                    RunJournal.Keep(path);
+                    RunJournal.Keep(path, write);
                 }
                 return true;
             }
@@ -1505,7 +1589,7 @@ namespace DotAsset
             {
                 return AssetMoveResult.FailedMove;
             }
-            return Kept(from) && Kept(to) ? AssetMoveResult.DidNotMove : AssetMoveResult.FailedMove;
+            return Kept(from, false, RunJournal.UnityWrite.Move) && Kept(to) ? AssetMoveResult.DidNotMove : AssetMoveResult.FailedMove;
         }
 
         static AssetDeleteResult OnWillDeleteAsset(string path, RemoveAssetOptions options)
@@ -1514,7 +1598,7 @@ namespace DotAsset
             {
                 return AssetDeleteResult.FailedDelete;
             }
-            return Kept(path) ? AssetDeleteResult.DidNotDelete : AssetDeleteResult.FailedDelete;
+            return Kept(path, false, RunJournal.UnityWrite.None) ? AssetDeleteResult.DidNotDelete : AssetDeleteResult.FailedDelete;
         }
     }
 }

@@ -1973,14 +1973,15 @@ class PackageFiles(unittest.TestCase):
     # Writes to the project go through RunJournal.Keep and DotAssetPaths.ReplaceText. A new call site must be added
     # here with its reason, so no unjournaled write slips in unnoticed (R5-2).
     FILE_WRITES = {
-        "Core/RunJournal.cs": (25, "the journal: backups, restores, its own records and sizes"),
+        "Core/RunJournal.cs": (28, "the journal: backups, restores, its own records and sizes, and a move of a .meta to its own "
+                                   "name, which tells whether Unity could move it"),
         "Core/TaskQueue.cs": (14, "queue tasks, results and the heartbeat under Library/DotAsset"),
         "Core/AssetScan.cs": (1, "no write, it opens each file to see whether it can be read"),
         "Core/AssetUsers.cs": (1, "no write, it asks where a local package's file is on disk"),
         "Core/TextLinks.cs": (1, "no write, it asks where a local package's file is on disk"),
-        "Core/EditSessions.cs": (1, "no write, it opens the scene file to see whether another program holds it"),
         "Core/SceneCopy.cs": (2, "deletes the copy under Temp/ it had Unity save the open scene to, and reads both"),
-        "Core/DotAssetPaths.cs": (6, "ReplaceText (temp file then replace) and pruning old exports and reports"),
+        "Core/DotAssetPaths.cs": (7, "ReplaceText (temp file then replace), pruning old exports and reports, and it opens a "
+                                      "file to see whether another program holds it"),
         "Audit/AuditReport.cs": (3, "the report and its own fix spec, -report checked by PathRefusal"),
         "Core/Cli.cs": (2, "the -resultFile of a command-line run"),
         "Import/CreateAssetCommand.cs": (2, "a temp spec for the AnimatorController ops, deleted after"),

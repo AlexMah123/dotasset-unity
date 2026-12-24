@@ -70,7 +70,7 @@ namespace DotAsset
                 }
                 try
                 {
-                    if (!ctx.Keep(path, path))
+                    if (!ctx.Keep(path, path, RunJournal.UnityWrite.None))
                     {
                         continue;
                     }

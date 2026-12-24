@@ -250,6 +250,7 @@ What a script can rely on from 0.12.0 on:
 | `URP will save the whole project ...` (warning) | The run imported a material without URP's version stamp and did not save it, so URP writes every unsaved change in the project next, the user's too. The warning names up to five of those files. Tell the user. A run that saves its materials, `CreateAsset` for one, calls that save off |
 | `the scene is open in the --serve host` (`RenameField`, `RemapScript`, `RenameSerializeReferenceType`) | Nothing was written. Open another scene with `--open-scene`, or `--quit` the host, then run it again |
 | `<asset> has unsaved changes in the editor and was changed on disk` (exit 2) | Ask the user to save the asset (keeps theirs) or to use Reimport on it (takes the file). In a `--serve` host nobody can: `--quit --force` takes the file |
+| `Unity could not save <file>, another program holds it` (`move` for a move) | Nothing of that target was written. The run already waited about 2 s, for a virus scanner or a sync client for example. Close the program that has the file open and run it again |
 | `type '<name>' not found` | A cause other than a wrong name is added to the error: the first compile error, or the script Unity has not imported |
 | `Unity changed <property> ... after the write` | `OnValidate` or a range check replaced the value, nothing was saved. Write a value the object keeps |
 | `RemapScript`, `RenameField` or the fast pass of `AuditMissingReference` reports nothing | They read YAML: set Project Settings > Editor > Asset Serialization Mode to Force Text |

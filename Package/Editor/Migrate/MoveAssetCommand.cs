@@ -133,7 +133,7 @@ namespace DotAsset
                     continue;
                 }
                 ctx.BeginTarget();
-                if (!ctx.Keep(label, from) || !ctx.Keep(label, to))
+                if (!ctx.Keep(label, from, RunJournal.UnityWrite.Move) || !ctx.Keep(label, to))
                 {
                     CreateAssetCommand.RemoveCreatedFolders(ctx);
                     continue;

@@ -234,13 +234,12 @@ namespace DotAsset
             error = null;
             try
             {
-                DotAssetPaths.RetryWhileHeld(() => new FileStream(DotAssetPaths.Absolute(Scene.path), FileMode.Open, FileAccess.Read, FileShare.None).Dispose(),
-                    null, RunJournal.WaitFor(Scene.path));
+                RunJournal.ThrowIfHeld(Scene.path);
                 return true;
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            catch (IOException e)
             {
-                error = "Unity could not save " + Scene.path + ", another program holds it: " + e.Message;
+                error = e.Message;
                 return false;
             }
         }

@@ -181,6 +181,18 @@ namespace DotAsset
             return false;
         }
 
+        // Keep for a write that is not Unity's save of the file: a move, a delete, a text rewrite.
+        internal bool Keep(string target, string path, RunJournal.UnityWrite write)
+        {
+            string error;
+            if (TryKeep(path, out error, false, write))
+            {
+                return true;
+            }
+            FailTarget(target, error);
+            return false;
+        }
+
         // Keep for a settings file under ProjectSettings/, which SettingsFile.Apply writes.
         internal bool KeepSettings(string target, string path)
         {
@@ -198,7 +210,7 @@ namespace DotAsset
 
         // The same as Keep for a caller that fails the target itself. Only the journal's copy failure is caught, a refused
         // write stays an exception.
-        internal static bool TryKeep(string path, out string error, bool metaOnly = false)
+        internal static bool TryKeep(string path, out string error, bool metaOnly = false, RunJournal.UnityWrite write = RunJournal.UnityWrite.Save)
         {
             error = null;
             try
@@ -209,7 +221,7 @@ namespace DotAsset
                 }
                 else
                 {
-                    RunJournal.Keep(path);
+                    RunJournal.Keep(path, write);
                 }
                 return true;
             }

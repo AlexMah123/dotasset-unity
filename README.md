@@ -209,6 +209,7 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - On a URP Lit material, Unity overwrites `_Color` with `_BaseColor`. `EditMaterial` and `CreateAsset` warn about it, in a dry run too. Set `_BaseColor`.
 - `EditAnimatorController` drops a state's link to a script that is missing, as any save in Unity does. `UndoRun` brings it back.
 - A clip key with a tangent mode, exported and written back with `EditAnimationClip`, is marked `Broken`. Its values stay.
+- In a URP project, a new material makes Unity save the whole project, your unsaved asset changes too. This happens for a material made by hand and for one from `CreateAsset`.
 
 ## Compared with other tools
 

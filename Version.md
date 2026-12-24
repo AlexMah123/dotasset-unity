@@ -16,6 +16,7 @@ Faults found while 0.16.1 was built, fixed before 1.0.0 freezes names and format
 - Fixed: `DeleteAsset`, `MoveAsset` and the runs that write an asset no longer refuse a file with "has unsaved changes in the editor" when Unity only marked what it imported from it, such as a new Shader Graph in a URP project or a font TextMeshPro drew with
 - Fixed: a `--quit` or `--open-scene` whose caller was killed is dropped. An editor started later took it, and closed
 - Fixed: `--quit` names the older Input Actions window (Input System 1.16 and before) when it has unsaved changes (exit 2) instead of waiting behind its dialog, `--force` discards them
+- Tests: 188 unit tests, 995 EditMode tests
 
 ### 0.16.1
 

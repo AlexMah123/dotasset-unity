@@ -15,9 +15,9 @@ namespace DotAsset
     //   pending/<id>.json      the wrapper writes a task {Id, RunName, Assets[], ExtraArgs, ExpiresUnix, Caller, Refresh}
     //   processing/<id>.json   the editor claims a task by moving it here
     //   done/<id>.json         the editor writes the RunResult here, the wrapper reads and deletes it
-    //   quit.<id>.json              the wrapper asks the editor to close {Id, Force}, taken once no task is pending
+    //   quit.<id>.json              the wrapper asks the editor to close {Id, Force, ExpiresUnix}, taken once no task is pending
     //   quit.<id>.result.json       the editor's answer {Quit, Error}, written before it exits
-    //   openscene.<id>.json         the wrapper asks the editor to open scenes {Id, Scenes[], Force}
+    //   openscene.<id>.json         the wrapper asks the editor to open scenes {Id, Scenes[], Force, ExpiresUnix}
     //   openscene.<id>.result.json  the editor's answer {Opened, Previous[], PreviousActive, Error}
     // Each caller picks its own <id>, so two callers never take each other's answer.
     // Scripts~/dotasset.py holds the same constants. Change both together.
@@ -225,8 +225,9 @@ namespace DotAsset
             }
         }
 
-        // The <kind>.<id>.json requests waiting in the queue folder, oldest first.
-        static List<string> Requests(string kind)
+        // The <kind>.<id>.json requests waiting in the queue folder, oldest first. One that nobody waits for any more is
+        // deleted instead.
+        internal static List<string> Requests(string kind)
         {
             if (!Directory.Exists(QueueRoot))
             {
@@ -236,7 +237,27 @@ namespace DotAsset
                 .Select(DotAssetPaths.Normalize)
                 .Where(f => f.EndsWith(TaskQueueProtocol.RequestSuffix, StringComparison.Ordinal)
                     && !f.EndsWith(TaskQueueProtocol.ResultSuffix, StringComparison.Ordinal))
-                .OrderBy(f => File.GetLastWriteTimeUtc(f)).ThenBy(f => f, StringComparer.Ordinal).ToList();
+                .OrderBy(f => File.GetLastWriteTimeUtc(f)).ThenBy(f => f, StringComparer.Ordinal)
+                .Where(f => !DropLeftOver(f)).ToList();
+        }
+
+        // A wrapper killed while it waited leaves its request behind. One written before this Unity started was meant
+        // for an editor that is gone, one past its ExpiresUnix has no caller left. Neither gets an answer.
+        static bool DropLeftOver(string requestPath)
+        {
+            JObject request;
+            string unread;
+            DateTime started = DateTime.UtcNow.AddSeconds(-EditorApplication.timeSinceStartup);
+            string why = File.GetLastWriteTimeUtc(requestPath) < started ? "it was sent before this editor started"
+                : Json.TryReadFile(requestPath, out request, out unread) && IsExpired(request, NowUnix()) ? "it expired, its caller had stopped waiting"
+                : null;
+            if (why == null)
+            {
+                return false;
+            }
+            UnityEngine.Debug.Log("[DotAsset] dropped " + Path.GetFileName(requestPath) + ": " + why);
+            TryDelete(requestPath);
+            return true;
         }
 
         static string ResultOf(string requestPath)
@@ -430,8 +451,8 @@ namespace DotAsset
             return reasons.Count == 0 ? null : string.Join(". ", reasons);
         }
 
-        // True once the task's ExpiresUnix (seconds since 1970, UTC) has passed. The wrapper sets it to its own timeout
-        // plus a margin. A task without it, from an older wrapper, never expires.
+        // True once the ExpiresUnix (seconds since 1970, UTC) of a task or request has passed. The wrapper sets it to its
+        // own timeout plus a margin. One without it, from an older wrapper, never expires.
         public static bool IsExpired(JObject task, double nowUnix)
         {
             JToken expires = Json.Get(task, "ExpiresUnix");

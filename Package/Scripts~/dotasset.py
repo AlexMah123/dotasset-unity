@@ -73,7 +73,7 @@ STALE_HEARTBEAT_SEC = 120.0
 # Reads 0.05 s apart of a heartbeat that is missing while Unity holds the project, see live_editor.
 ALIVE_REREADS = 10
 
-# Added to --timeout for a queued task's ExpiresUnix.
+# Added to --timeout for the ExpiresUnix of a queued task or request.
 TASK_EXPIRY_MARGIN_SEC = 120
 
 EXIT_SUCCESS = 0
@@ -1546,38 +1546,42 @@ def request_paths(queue_root, kind, request_id):
     return stem + REQUEST_SUFFIX, stem + RESULT_SUFFIX
 
 
-def send_request(queue_root, kind, body):
-    """Writes a request for the editor under a new id, whole or not at all. Returns the request and answer paths."""
+def send_request(queue_root, kind, body, timeout):
+    """Writes a request for the editor under a new id, whole or not at all. Returns the request and answer paths.
+    It expires like a task (write_task), or one left by a killed wrapper would close the next editor."""
     request_id = uuid.uuid4().hex
     request, answer = request_paths(queue_root, kind, request_id)
     with open(request + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(dict({"Id": request_id}, **body), f)
+        json.dump(dict({"Id": request_id, "ExpiresUnix": time.time() + timeout + TASK_EXPIRY_MARGIN_SEC}, **body), f)
     os.replace(request + ".tmp", request)
     return request, answer
 
 
 def await_answer(request, answer, pid, deadline, gone=None):
     """Waits until deadline for the editor's answer to a request, then removes it. An editor that exits without
-    answering gives gone. No answer gives None and withdraws the request, so the editor does not act on it later."""
+    answering gives gone, no answer gives None. However the wait ends, a request the editor did not take is withdrawn,
+    so neither it nor an editor started later acts on it."""
     result = None
-    while time.time() < deadline and result is None:
-        if os.path.exists(answer):
-            try:
-                with open(answer, encoding="utf-8") as f:
-                    result = json.load(f)
-            except (OSError, ValueError):
-                time.sleep(0.1)
-                continue
-        elif not is_unity_process(pid):
-            result = gone
-            break
-        else:
-            time.sleep(0.25)
-    if result is None:
+    try:
+        while time.time() < deadline and result is None:
+            if os.path.exists(answer):
+                try:
+                    with open(answer, encoding="utf-8") as f:
+                        result = json.load(f)
+                except (OSError, ValueError):
+                    time.sleep(0.1)
+                    continue
+            elif not is_unity_process(pid):
+                result = gone
+                break
+            else:
+                time.sleep(0.25)
+    finally:
         try:
             os.remove(request)
         except FileNotFoundError:
             pass
+    if result is None:
         return None
     try:
         os.remove(answer)
@@ -1601,18 +1605,13 @@ def open_scene(args, project):
     if alive.get("State") == "paused":
         log("error: the editor's queue is paused (Window > DotAsset > Accept tasks), it cannot take the request")
         return EXIT_REFUSED
-    request, answer = send_request(queue_root, OPEN_SCENE_REQUEST, {"Scenes": scenes, "Force": bool(args.force)})
+    request, answer = send_request(queue_root, OPEN_SCENE_REQUEST, {"Scenes": scenes, "Force": bool(args.force)}, args.timeout)
     log("asked the editor to open %s%s" % (", ".join(scenes), ", discarding unsaved changes" if args.force else ""))
     result = await_answer(request, answer, int(alive.get("Pid", 0)), time.time() + args.timeout, gone={"Gone": True})
     if result is None:
         log("error: the editor did not answer within %ds. Request withdrawn" % args.timeout)
         return EXIT_FAILED
     if result.get("Gone"):
-        # Withdrawn, so an editor started on the project later does not act on it.
-        try:
-            os.remove(request)
-        except FileNotFoundError:
-            pass
         log("error: the editor exited without answering. Request withdrawn")
         return EXIT_FAILED
     if args.json:
@@ -1644,7 +1643,7 @@ def quit_editor(args, project):
     if refusal:
         log("error: %s. Pass --not-mine to close it anyway" % refusal)
         return EXIT_REFUSED
-    request, answer = send_request(queue_root, QUIT_REQUEST, {"Force": bool(args.force)})
+    request, answer = send_request(queue_root, QUIT_REQUEST, {"Force": bool(args.force)}, args.timeout)
     log("asked the editor (pid %d) to close%s" % (pid, ", discarding unsaved changes" if args.force else ""))
 
     deadline = time.time() + args.timeout

@@ -57,6 +57,8 @@ def without_id(request, path):
     request = dict(request)
     if os.path.basename(path).split(".")[1] != request.pop("Id", None):
         request["IdMismatch"] = True
+    # Changes with the clock, test_a_request_expires_after_its_timeout checks it.
+    request.pop("ExpiresUnix", None)
     return request
 
 
@@ -748,6 +750,44 @@ class EditorControl(Base):
         self.assertEqual(code, 0, out)
         self.assertIn("the editor closed, the project is free", out)
         self.assertFalse(os.path.exists(os.path.join(self.project, ops.QUEUE_RELATIVE, "launched.json")))
+        self.assertEqual(self.requests_left(ops.QUIT_REQUEST), [], "the next editor would close on it")
+
+    def test_a_request_expires_after_its_timeout(self):
+        # L-11: a killed wrapper leaves its request behind.
+        queue = os.path.join(self.project, ops.QUEUE_RELATIVE)
+        os.makedirs(queue, exist_ok=True)
+        for mode, kind in ((["--quit"], ops.QUIT_REQUEST), (["--open-scene", "Assets/A.unity"], ops.OPEN_SCENE_REQUEST)):
+            editor = FakeEditor(self.project, lambda t: result(t["RunName"]), claim=False)
+            self.launched_by(None)
+            editor.start()
+            start = time.time()
+            try:
+                with mock.patch.object(ops, "await_answer", side_effect=KeyboardInterrupt):
+                    try:
+                        self.call(*(mode + ["--timeout", "30"]))
+                    except KeyboardInterrupt:
+                        pass
+            finally:
+                editor.stop.set()
+                editor.join()
+            left = self.requests_left(kind)
+            self.assertEqual(len(left), 1, kind)
+            with open(os.path.join(queue, left[0]), encoding="utf-8") as f:
+                expires = json.load(f).get("ExpiresUnix")
+            self.assertIsNotNone(expires, kind)
+            self.assertGreaterEqual(expires, start + 30 + ops.TASK_EXPIRY_MARGIN_SEC)
+            self.assertLessEqual(expires, time.time() + 30 + ops.TASK_EXPIRY_MARGIN_SEC)
+
+    def test_an_interrupted_wait_withdraws_the_request(self):
+        queue = os.path.join(self.project, ops.QUEUE_RELATIVE)
+        os.makedirs(queue, exist_ok=True)
+        request, answer = ops.request_paths(queue, ops.QUIT_REQUEST, "a" * 32)
+        with open(request, "w") as f:
+            f.write("{}")
+        with mock.patch.object(ops, "is_unity_process", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                ops.await_answer(request, answer, 1, time.time() + 5)
+        self.assertEqual(self.requests_left(ops.QUIT_REQUEST), [])
 
     def test_force_needs_quit(self):
         code, out = self.call("PrefabExport", "Assets/A.prefab", "--force")

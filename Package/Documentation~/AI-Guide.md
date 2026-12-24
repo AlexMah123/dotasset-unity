@@ -115,7 +115,7 @@ A `--serve` host and the Unity CLI do not stop there: they go on, and only a run
 
 While the scripts do not compile, Unity keeps the last good build. Every run then warns `the scripts do not compile, this run used the last good build: <first error> (and N more)`: fix that error first, a new type or field is not there yet. An error `no asset at <path>, the file is on disk but Unity has not imported it` is no wrong path: rerun `dotasset.py` with `--refresh always`, or run `unity recompile` before `unity command dotasset run`.
 
-Ctrl+C withdraws a task the editor has not taken, and stops a headless Unity.
+Ctrl+C withdraws a task or request the editor has not taken, and stops a headless Unity. A call that is killed cannot withdraw: what it left expires two minutes after its `--timeout`, and an editor that starts later drops a `--quit` or `--open-scene` request sent before it started.
 
 Export. Entry assets are a comma-separated `AssetList`; folders expand to the matching assets beneath them.
 

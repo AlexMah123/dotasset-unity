@@ -1403,7 +1403,8 @@ class ChildStdin(Base):
             proc.wait()
 
     def test_every_start_names_its_stdin(self):
-        for path in (ops.__file__, os.path.join(ROOT, "tests", "editmode", "run_editmode.py")):
+        for path in (ops.__file__, os.path.join(ROOT, "tests", "editmode", "run_editmode.py"),
+                     os.path.join(ROOT, "tools", "compile_check.py"), os.path.join(ROOT, "tools", "on_project.py")):
             starts = [node for node in ast.walk(ast.parse(read(path))) if isinstance(node, ast.Call)
                       and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
                       and node.func.value.id == "subprocess" and node.func.attr in ("Popen", "run", "call", "check_call", "check_output")]
@@ -2715,7 +2716,7 @@ class OnProject(unittest.TestCase):
         held = iter([False])  # free when the turn starts, held from then on
         call, quits = subprocess.call, []
 
-        def run(command):
+        def run(command, stdin=None):
             if "--quit" not in command:
                 return call(command)
             quits.append(command[1:])

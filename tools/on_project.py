@@ -156,7 +156,7 @@ def release(project):
     """False when Unity still has the project: the lock stays, the manifest under an open editor too."""
     if dotasset.project_locked(project):
         log("Unity still has the project, asking it to quit")
-        subprocess.call([sys.executable, WRAPPER, "--project", project, "--quit"])
+        subprocess.call([sys.executable, WRAPPER, "--project", project, "--quit"], stdin=subprocess.DEVNULL)
         if dotasset.project_locked(project):
             log("Unity did not let go, the lock stays. Close it, then run --restore --project %s" % project)
             return False
@@ -191,7 +191,7 @@ def main(argv=None):
         return 0
     code = 1
     try:
-        code = subprocess.call(command)
+        code = subprocess.call(command, stdin=subprocess.DEVNULL)
     except OSError as e:
         log("error: cannot run %s: %s" % (command[0], e))
     finally:

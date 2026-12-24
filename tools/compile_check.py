@@ -53,7 +53,7 @@ OPTIONAL = [("DotAsset.Editor.UnityCli", os.path.join(EDITOR, "UnityCli"))]
 def main_checkout(repo):
     """The folder of the main checkout that repo is a worktree of, repo itself for the main checkout or without git."""
     try:
-        r = subprocess.run(["git", "-C", repo, "rev-parse", "--git-common-dir"], capture_output=True, text=True,
+        r = subprocess.run(["git", "-C", repo, "rev-parse", "--git-common-dir"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
                            encoding="utf-8", errors="replace")
     except OSError:
         return repo
@@ -181,7 +181,7 @@ def build(project, argv, assembly, files, profile, out, editor_dll):
             command.append("@" + rsp)
         else:
             command.append(a)
-    r = subprocess.run(command, cwd=project, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(command, cwd=project, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     problems, warnings = [], []
     editor = os.path.normcase(os.path.normpath(EDITOR))
     for line in (r.stdout + r.stderr).splitlines():

@@ -41,6 +41,7 @@ Fixed:
 - Fixed: errors name the missing key, the wrong entry of a gradient, or the time two curve keys share
 - Fixed: a message about unsaved changes says what to do in a `--serve` host, which has no menu
 - Fixed: every "nothing at <path>" says so when the file is on disk and only waits for its import
+- Tests: 184 unit tests, 932 EditMode tests
 
 ### 0.15.1
 

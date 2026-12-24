@@ -68,7 +68,7 @@ Entries run in order, so a later entry can use what an earlier one created. Each
 | `PrefabVariant` | `Base` (prefab or model), `Ops`. The variant's root is named after the file |
 | `AnimatorController` | `Ops` ([controller ops](Edit.md#editanimatorcontroller)) |
 | `AnimationClip` | `FrameRate`, `Legacy` (`true` for the legacy Animation component), `Settings` and `Ops` ([clip ops](Edit.md#editanimationclip)). The path ends in `.anim`. The clip is filled before it is written, so a failed op leaves no file |
-| `Scene` | `Setup`: `Empty` (default) or `Default` (camera and light), in any case, anything else fails the entry, `Ops` (hierarchy ops, `Parent` omitted means a scene root), `AddToBuild` (appends it to the Build Settings scene list, `UndoRun` takes it out again) |
+| `Scene` | `Setup`: `Empty` (default) or `Default` (camera and light), in any case, anything else fails the entry, `Ops` (hierarchy ops, `Parent` omitted means a scene root), `AddToBuild` (appends it to the Build Settings scene list, `UndoRun` takes it out again). In an open editor that shows only an Untitled scene without unsaved changes, that scene makes room for the run and an Untitled scene comes back after it. With unsaved changes, or next to other scenes, the entry fails, open a saved scene with `--open-scene` first |
 
 With an unsaved Untitled scene open, as right after `--launch`, a `Scene` entry fails. Open a saved scene first, `dotasset.py --open-scene <scene>`, which needs `--force` if the Untitled one has changes, and `--force` discards them.
 

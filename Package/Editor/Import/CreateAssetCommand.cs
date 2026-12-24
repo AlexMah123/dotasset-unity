@@ -770,7 +770,15 @@ namespace DotAsset
             {
                 return false;
             }
-            NewSceneMode mode = Application.isBatchMode ? NewSceneMode.Single : NewSceneMode.Additive;
+            Scene untitled;
+            if (!SceneSession.MayReplaceUntitled(out untitled, out error))
+            {
+                return false;
+            }
+            bool replaces = untitled.IsValid();
+            // An Untitled scene somebody emptied comes back empty.
+            NewSceneSetup before = replaces && untitled.rootCount == 0 ? NewSceneSetup.EmptyScene : NewSceneSetup.DefaultGameObjects;
+            NewSceneMode mode = SceneSession.Headless || replaces ? NewSceneMode.Single : NewSceneMode.Additive;
             Scene previousActive = SceneManager.GetActiveScene();
             Scene scene;
             try
@@ -779,7 +787,7 @@ namespace DotAsset
             }
             catch (Exception e)
             {
-                error = "Unity could not create a scene next to the open ones (" + e.Message + "). If the editor shows an Untitled scene, save it first";
+                error = "Unity could not create a scene next to the open ones (" + e.Message + "). " + SceneSession.OpenASavedScene;
                 return false;
             }
             try
@@ -826,7 +834,14 @@ namespace DotAsset
                 {
                     SceneManager.SetActiveScene(previousActive);
                 }
-                SceneSession.CloseAfterRun(scene);
+                if (replaces)
+                {
+                    EditorSceneManager.NewScene(before, NewSceneMode.Single);
+                }
+                else
+                {
+                    SceneSession.CloseAfterRun(scene);
+                }
             }
         }
     }

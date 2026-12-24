@@ -269,6 +269,46 @@ namespace DotAsset
             return true;
         }
 
+        // A test sets it to take the paths of an open editor.
+        internal static bool? HeadlessInTest;
+
+        internal static bool Headless
+        {
+            get { return HeadlessInTest ?? Application.isBatchMode; }
+        }
+
+        internal const string OpenASavedScene = "Open a saved scene with --open-scene <scene>, then run it again";
+
+        // In an open editor Unity makes no new scene next to an Untitled one, a freshly started editor may show just that.
+        // True with untitled not valid when there is none, or valid when it is alone and holds no unsaved changes: the
+        // new scene may take its place. False with the way out otherwise.
+        internal static bool MayReplaceUntitled(out Scene untitled, out string error)
+        {
+            untitled = default(Scene);
+            error = null;
+            for (int i = 0; i < SceneManager.sceneCount && !Headless; i++)
+            {
+                if (string.IsNullOrEmpty(SceneManager.GetSceneAt(i).path))
+                {
+                    untitled = SceneManager.GetSceneAt(i);
+                }
+            }
+            if (!untitled.IsValid())
+            {
+                return true;
+            }
+            if (untitled.isDirty)
+            {
+                error = "Unity makes no new scene next to an Untitled one, and the one in the editor has unsaved changes. Save it, or drop the changes by opening a saved scene: --open-scene <scene> --force";
+            }
+            else if (SceneManager.sceneCount > 1 || PrefabStageUtility.GetCurrentPrefabStage() != null)
+            {
+                error = "Unity makes no new scene next to an Untitled one, and the one in the editor is open together with "
+                    + (SceneManager.sceneCount > 1 ? "other scenes" : "Prefab Mode") + ". " + OpenASavedScene;
+            }
+            return error == null;
+        }
+
         // Headless there is nobody's layout to keep, the scene replaces the untitled one.
         // In the editor it opens next to the user's scenes and closes again afterwards.
         public static Scene OpenForRun(string path, out string error)
@@ -277,7 +317,7 @@ namespace DotAsset
             Scene scene;
             try
             {
-                scene = EditorSceneManager.OpenScene(path, Application.isBatchMode ? OpenSceneMode.Single : OpenSceneMode.Additive);
+                scene = EditorSceneManager.OpenScene(path, Headless ? OpenSceneMode.Single : OpenSceneMode.Additive);
             }
             catch (Exception e)
             {
@@ -286,7 +326,7 @@ namespace DotAsset
             }
             if (!scene.IsValid())
             {
-                error = "Unity could not open " + path + (Application.isBatchMode ? string.Empty : ". If the editor shows an Untitled scene, save it first, Unity cannot open a scene next to it");
+                error = "Unity could not open " + path + (Headless ? string.Empty : ". " + OpenASavedScene);
             }
             return scene;
         }
@@ -298,7 +338,7 @@ namespace DotAsset
             {
                 return;
             }
-            if (Application.isBatchMode)
+            if (Headless)
             {
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             }

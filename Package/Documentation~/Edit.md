@@ -106,6 +106,8 @@ Shared by `EditPrefab`, `EditScene` and `CreateAsset`. `Path` and `Parent` are [
 | `UnpackPrefab` | `Path`, `Completely` (default false) | unpacks an outermost instance root |
 | `RemoveMissingScripts` | `Path` (default every root), `Recursive` (default true) | |
 
+`Properties` also takes the names Unity 2022.3 gave some fields Unity 6 renamed: `m_audioClip` of an AudioSource writes `m_Resource`, `m_LinearDrag` and `m_AngularDrag` of a Rigidbody2D write `m_LinearDamping` and `m_AngularDamping`. The plan shows the new name.
+
 `Type` and `Component` take a short type name (`Rigidbody`), a full name (`UnityEngine.Rigidbody`), a base type when only one component fits (`Collider`), or a script path (`Assets/Scripts/Gun.cs`).
 
 ### Duplicate and placement

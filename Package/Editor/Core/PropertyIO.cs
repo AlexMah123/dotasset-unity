@@ -72,9 +72,33 @@ namespace DotAsset
             return Bracket.Replace(path, ".Array.data[$1]");
         }
 
-        public static SerializedProperty Find(SerializedObject so, string key, WriteContext wc)
+        // Fields of built-in components Unity 6 gave another name: component, old, new. An audio source still lists the old
+        // one and empties it again after a write.
+        static readonly string[][] Renamed =
         {
-            string path = NormalizePath(key);
+            new[] { "AudioSource", "m_audioClip", "m_Resource" },
+            new[] { "Rigidbody2D", "m_LinearDrag", "m_LinearDamping" },
+            new[] { "Rigidbody2D", "m_AngularDrag", "m_AngularDamping" },
+        };
+
+        // The name of today for an old one, so a spec written for Unity 2022.3 works. An export lists both names of an
+        // audio source, the old one empty: beside the new name in one block the old one stays what it is.
+        static string NameNow(SerializedObject so, string name, JObject block)
+        {
+            string type = so.targetObject == null ? null : so.targetObject.GetType().Name;
+            string[] renamed = Renamed.FirstOrDefault(r => r[0] == type && r[1] == name);
+            if (renamed == null || so.FindProperty(renamed[2]) == null
+                || (block != null && block.Properties().Any(p => p.Name == renamed[2] || "m_" + p.Name == renamed[2])))
+            {
+                return name;
+            }
+            return renamed[2];
+        }
+
+        // block is the "Properties" the key stands in, null for a key of its own.
+        public static SerializedProperty Find(SerializedObject so, string key, WriteContext wc, JObject block = null)
+        {
+            string path = NameNow(so, NormalizePath(key), block);
             string head = path.IndexOf('.') < 0 ? path : path.Substring(0, path.IndexOf('.'));
             string prefixed = head.Length > 0 && !head.StartsWith("m_", StringComparison.Ordinal)
                 ? "m_" + char.ToUpperInvariant(head[0]) + head.Substring(1)
@@ -101,7 +125,7 @@ namespace DotAsset
                     wc.Fail(null, "'" + key + "' would be " + prefixed + ", which is bookkeeping Unity maintains itself and is not written");
                     return null;
                 }
-                string alt = prefixed + rest;
+                string alt = NameNow(so, prefixed + rest, block);
                 prop = so.FindProperty(alt);
                 if (prop != null)
                 {
@@ -170,7 +194,7 @@ namespace DotAsset
             {
                 foreach (var kv in properties)
                 {
-                    SerializedProperty prop = Find(so, kv.Key, wc);
+                    SerializedProperty prop = Find(so, kv.Key, wc, properties);
                     if (prop == null)
                     {
                         break;

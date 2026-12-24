@@ -435,6 +435,25 @@ namespace DotAsset.Tests
             Assert.AreNotEqual(after["walk_0"].Split(' ')[0], after["walk_1"].Split(' ')[0]);
         }
 
+        // As in the export, many JSON readers round it as a number.
+        [Test]
+        public void ThePlanPrintsALargeIdAsText()
+        {
+            string sheet = NewSheet("Walk", 64, 32);
+            Ok("EditImporter", Sprites(sheet, WalkGrid) + " -apply");
+            var so = new SerializedObject(AssetImporter.GetAtPath(sheet));
+            foreach (string sprite in new[] { "walk_0", "walk_1" })
+            {
+                Element(so, sprite).FindPropertyRelative("m_InternalID").longValue = 3397986706979762117;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            AssetImporter.GetAtPath(sheet).SaveAndReimport();
+
+            JObject change = Ok("EditImporter", Sprites(sheet, WalkGrid)).Plan.Single(p => ((string)p["Property"] ?? string.Empty).EndsWith(".m_InternalID"));
+            Assert.AreEqual(JTokenType.String, change["Before"].Type, change.ToString());
+            Assert.AreEqual("3397986706979762117", (string)change["Before"]);
+        }
+
         const string WalkGrid = "{'Grid': {'CellSize': [32, 32], 'Offset': [0, 0], 'Padding': [0, 0]}, 'Name': 'walk_{0}', 'Pivot': [0.5, 0]}";
         const string User = Folder + "/User.prefab";
         const string Item = Folder + "/Item.asset";

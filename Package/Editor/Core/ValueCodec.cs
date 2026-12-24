@@ -71,6 +71,12 @@ namespace DotAsset
         // 2^53. JavaScript and other readers hold a JSON number as a double, which rounds whole numbers past it.
         const long MaxExact = 9007199254740992;
 
+        // A whole number as every export and plan prints it.
+        internal static JValue Whole(long value)
+        {
+            return value > MaxExact || value < -MaxExact ? new JValue(value.ToString(CultureInfo.InvariantCulture)) : new JValue(value);
+        }
+
         // ------------------------------------------------------------------ read
 
         public static JToken Read(SerializedProperty prop, ReadOptions opt, int depth = 0)
@@ -86,8 +92,7 @@ namespace DotAsset
                     {
                         return prop.ulongValue > MaxExact ? new JValue(prop.ulongValue.ToString(CultureInfo.InvariantCulture)) : new JValue(prop.ulongValue);
                     }
-                    long whole = prop.longValue;
-                    return whole > MaxExact || whole < -MaxExact ? new JValue(whole.ToString(CultureInfo.InvariantCulture)) : new JValue(whole);
+                    return Whole(prop.longValue);
                 case SerializedPropertyType.Boolean:
                     return new JValue(prop.boolValue);
                 case SerializedPropertyType.Float:

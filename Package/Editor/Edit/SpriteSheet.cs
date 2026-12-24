@@ -415,7 +415,7 @@ namespace DotAsset
             }
             if (shared)
             {
-                found.Add(Change(property + ".m_InternalID", source.Id, value));
+                found.Add(Change(property + ".m_InternalID", ValueCodec.Whole(source.Id), ValueCodec.Whole(value)));
             }
             id.longValue = value;
             if (string.IsNullOrEmpty(spriteId.stringValue))

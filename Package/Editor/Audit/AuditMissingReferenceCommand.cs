@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -14,15 +15,17 @@ namespace DotAsset
     //   R1  a GUID that no asset in the project has (the asset was deleted, or its .meta lost)
     //   R2  a script GUID that no script has, or an empty script reference on an object Unity cannot load: a Missing
     //       Script component or ScriptableObject
-    //   R3  a reference that loads as nothing (-deep, loads every asset): catches deleted sub-objects inside
-    //       existing assets, which the text pass cannot see, and repeats R1 hits
+    //   R3  a reference that loads as nothing: a deleted or renamed sub-object inside an existing asset. Without
+    //       -deep only parts of imported files (a mesh in a model, a sprite) are looked up. -deep loads every
+    //       asset, which also finds parts of YAML assets, and repeats R1 hits
     //   R4  a prefab instance whose source prefab is missing (-deep)
     //   R5  [SerializeReference] data whose type no compiled class has, read as null until RenameSerializeReferenceType
     //       repoints it. Hits outside scenes are confirmed by Unity, which also honours [MovedFrom]
     //   R6  a curve of an animation clip whose path no object that plays the clip has (-deep), see ClipPaths
     //   R7  a UnityEvent call whose target has no such method, see EventCalls
-    // The text pass reads YAML (Force Text) and loads, or opens, only the files where R2, R5 or R7 needs Unity to
-    // confirm what the text says. The -deep pass loads each asset.
+    // The text pass reads YAML (Force Text) and loads, or opens, only the files where R2, R3, R5 or R7 needs Unity
+    // to confirm what the text says, and each imported file that others name a part of. The -deep pass loads each
+    // asset.
     // Fix spec: R2 entries grouped by GUID, for RemapScript or RemoveMissingScripts.
     // Usage: dotasset.py AuditMissingReference [Assets/Prefabs,...] --args "-scandir=Assets -deep"
     // Documentation~/Audit.md
@@ -61,6 +64,8 @@ namespace DotAsset
             var scanned = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
             // Per run: in the editor the class outlives the run, and assets come and go between runs.
             guidExists.Clear();
+            parts.Clear();
+            var lostParts = new List<string>();
 
             if (AssetScan.IsForceText())
             {
@@ -70,7 +75,7 @@ namespace DotAsset
                     {
                         ctx.Progress(i, files.Count, files[i]);
                     }
-                    TextPass(ctx, files[i], report, missingScripts, missingTypes, emptyScripts, scanned);
+                    TextPass(ctx, files[i], report, missingScripts, missingTypes, emptyScripts, scanned, lostParts);
                 }
             }
             else
@@ -86,6 +91,19 @@ namespace DotAsset
                     DeepPass(ctx, files[i], report);
                 }
                 new ClipPaths(ctx, report).Check(files);
+            }
+            // -deep has loaded every file but the scenes.
+            bool deep = ctx.Args.Has("deep");
+            foreach (string file in lostParts)
+            {
+                if (file.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
+                {
+                    ComponentAudit.WithScene(ctx, file, roots => CheckReferences(SceneObjects(roots), file, report));
+                }
+                else if (!deep)
+                {
+                    CheckReferences(Load(file), file, report);
+                }
             }
 
             if (missingTypes.Count > 0)
@@ -149,7 +167,7 @@ namespace DotAsset
         }
 
         static void TextPass(RunContext ctx, string path, AuditReport report, Dictionary<string, List<string>> missingScripts, Dictionary<string, List<string>> missingTypes,
-            List<string> emptyScripts, HashSet<string> scanned)
+            List<string> emptyScripts, HashSet<string> scanned, List<string> lostParts)
         {
             string text;
             try
@@ -179,6 +197,11 @@ namespace DotAsset
                 }
                 if (GuidExists(guid))
                 {
+                    // Type 3 is an imported file, or a prefab or a script.
+                    if (m.Groups[3].Value == "3" && !lostParts.Contains(path) && !PartExists(guid, m.Groups[1].Value))
+                    {
+                        lostParts.Add(path);
+                    }
                     continue;
                 }
                 int lineStart = text.LastIndexOf('\n', m.Index) + 1;
@@ -293,28 +316,96 @@ namespace DotAsset
             return exists;
         }
 
+        // The local IDs of an imported file, per run.
+        static readonly Dictionary<string, HashSet<long>> parts = new Dictionary<string, HashSet<long>>();
+
+        // Whether the imported file with this GUID holds an object with this local ID. A YAML file is not looked
+        // into, its parts are what -deep checks: a prefab variant's IDs are not in its text.
+        static bool PartExists(string guid, string fileId)
+        {
+            long id;
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            if (!long.TryParse(fileId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out id)
+                // The handle of a model or prefab, and scripts, which R2 checks.
+                || id == 100100000 || AssetScan.HasExtension(path, AssetScan.YamlExtensions)
+                || AssetScan.HasExtension(path, ".cs", ".dll"))
+            {
+                return true;
+            }
+            // The main object of the plain kinds, without loading the file.
+            Type main = AssetDatabase.GetMainAssetTypeAtPath(path);
+            if ((id == 2800000 && main == typeof(Texture2D)) || (id == 8300000 && main == typeof(AudioClip))
+                || (id == 4900000 && main == typeof(TextAsset)) || (id == 12800000 && main == typeof(Font)))
+            {
+                return true;
+            }
+            HashSet<long> ids;
+            if (!parts.TryGetValue(guid, out ids))
+            {
+                ids = new HashSet<long>();
+                foreach (Object o in Load(path))
+                {
+                    string owner;
+                    long local;
+                    if (o != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(o, out owner, out local))
+                    {
+                        ids.Add(local);
+                    }
+                }
+                parts[guid] = ids;
+            }
+            return ids.Contains(id);
+        }
+
+        static Object[] Load(string path)
+        {
+            using (RunDispatcher.MuteEngineLog())
+            {
+                return AssetDatabase.LoadAllAssetsAtPath(path);
+            }
+        }
+
+        static IEnumerable<Object> SceneObjects(GameObject[] roots)
+        {
+            foreach (GameObject root in roots)
+            {
+                foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                {
+                    yield return t.gameObject;
+                    foreach (Component c in t.gameObject.GetComponents<Component>())
+                    {
+                        yield return c;
+                    }
+                }
+            }
+        }
+
         static void DeepPass(RunContext ctx, string path, AuditReport report)
         {
             if (path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))
             {
-                // Scenes need opening, the text pass covers their GUIDs. A deep scene pass is SceneExport plus a grep for "Missing".
+                // Scenes need opening, the text pass covers their GUIDs and the parts of imported files they name.
                 return;
             }
-            Object[] objects;
-            using (RunDispatcher.MuteEngineLog())
+            Object[] objects = Load(path);
+            foreach (Object o in objects)
             {
-                objects = AssetDatabase.LoadAllAssetsAtPath(path);
+                var go = o as GameObject;
+                if (go != null && PrefabUtility.IsAnyPrefabInstanceRoot(go) && PrefabUtility.IsPrefabAssetMissing(go))
+                {
+                    report.Add("R4", "Error", path, HierarchyPath.Of(go) + " is an instance of a prefab that no longer exists");
+                }
             }
+            CheckReferences(objects, path, report);
+        }
+
+        static void CheckReferences(IEnumerable<Object> objects, string path, AuditReport report)
+        {
             foreach (Object o in objects)
             {
                 if (o == null)
                 {
                     continue;
-                }
-                var go = o as GameObject;
-                if (go != null && PrefabUtility.IsAnyPrefabInstanceRoot(go) && PrefabUtility.IsPrefabAssetMissing(go))
-                {
-                    report.Add("R4", "Error", path, HierarchyPath.Of(go) + " is an instance of a prefab that no longer exists");
                 }
                 var so = new SerializedObject(o);
                 SerializedProperty it = so.GetIterator();

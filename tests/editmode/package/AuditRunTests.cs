@@ -12,6 +12,48 @@ namespace DotAsset.Tests
     // R2 and R5 of AuditMissingReference are in MigrateRunTests, next to the runs that fix them.
     public sealed class AuditRunTests : RunFixture
     {
+        // A mesh renamed in the model: the file is still there, the part a prefab and a scene use is not.
+        [Test]
+        public void AuditMissingReferenceFindsARenamedPartOfAModelWithoutDeep()
+        {
+            // A model in text with one mesh, the smallest there is.
+            const string collada = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<COLLADA xmlns=""http://www.collada.org/2005/11/COLLADASchema"" version=""1.4.1"">
+<asset><unit name=""meter"" meter=""1""/><up_axis>Y_UP</up_axis></asset>
+<library_geometries><geometry id=""g"" name=""Old""><mesh>
+<source id=""p""><float_array id=""pa"" count=""9"">0 0 0 1 0 0 0 1 0</float_array><technique_common><accessor source=""#pa"" count=""3"" stride=""3""><param name=""X"" type=""float""/><param name=""Y"" type=""float""/><param name=""Z"" type=""float""/></accessor></technique_common></source>
+<vertices id=""v""><input semantic=""POSITION"" source=""#p""/></vertices>
+<triangles count=""1""><input semantic=""VERTEX"" source=""#v"" offset=""0""/><p>0 1 2</p></triangles></mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id=""S"" name=""S""><node id=""Root"" name=""Root""><node id=""Old"" name=""Old""><instance_geometry url=""#g""/></node></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url=""#S""/></scene>
+</COLLADA>
+";
+            string model = Folder + "/Part.dae";
+            File.WriteAllText(DotAssetPaths.Absolute(model), collada);
+            AssetDatabase.ImportAsset(model);
+            string prefab = Folder + "/Part.prefab";
+            string scene = Folder + "/Part.unity";
+            Ok("CreateAsset", Spec(@"{'Assets': [{'Kind': 'Prefab', 'Path': '" + prefab + @"', 'Components': ['MeshFilter'],
+                'Ops': [{'Op': 'Set', 'Path': 'Part', 'Component': 'MeshFilter', 'Properties': {'m_Mesh': {'Asset': '" + model + @"', 'Type': 'Mesh'}}}]},
+                {'Kind': 'Scene', 'Path': '" + scene + @"', 'Ops': [{'Op': 'AddGameObject', 'Name': 'Part', 'Components': ['MeshFilter']},
+                {'Op': 'Set', 'Path': 'Part', 'Component': 'MeshFilter', 'Properties': {'m_Mesh': {'Asset': '" + model + @"', 'Type': 'Mesh'}}}]}]}"));
+            // The model as an instance, which names parts of the file too.
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(model));
+            PrefabUtility.SaveAsPrefabAsset(instance, Folder + "/Instance.prefab");
+            Object.DestroyImmediate(instance);
+            Report("AuditMissingReference", 0, "", Folder);
+
+            File.WriteAllText(DotAssetPaths.Absolute(model), collada.Replace("Old", "New"));
+            AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceUpdate);
+            JObject report = Report("AuditMissingReference", 3, "", Folder);
+            Assert.IsTrue(HasIssue(report, "R3", prefab), report.ToString());
+            Assert.IsTrue(HasIssue(report, "R3", scene), report.ToString());
+            // -deep does not open scenes, the check of parts still covers them and reports each hit once.
+            report = Report("AuditMissingReference", 3, "-deep", Folder);
+            Assert.AreEqual(1, report["Issues"].Count(i => (string)i["Rule"] == "R3" && (string)i["Asset"] == prefab), report.ToString());
+            Assert.IsTrue(HasIssue(report, "R3", scene), report.ToString());
+        }
+
         [Test]
         public void AuditMaterialWithDropKeywordsFindsAStrayKeywordAndItsFixRemovesIt()
         {

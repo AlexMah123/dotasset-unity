@@ -427,7 +427,11 @@ namespace DotAsset
                     // The copy of a [SerializeReference] neighbour is the same instance, start the new entry empty.
                     slot.managedReferenceValue = null;
                 }
-                if (value != null && !ValueCodec.Write(array.GetArrayElementAtIndex(at), value, wc))
+                bool fresh = wc.Fresh;
+                wc.Fresh = true;
+                bool ok = value == null || ValueCodec.Write(array.GetArrayElementAtIndex(at), value, wc);
+                wc.Fresh = fresh;
+                if (!ok)
                 {
                     return;
                 }

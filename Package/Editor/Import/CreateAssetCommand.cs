@@ -448,7 +448,7 @@ namespace DotAsset
         // is destroyed when it did not become an asset.
         static bool WriteAndSave(RunContext ctx, Object instance, JObject properties, JArray arrayOps, string path, out string error)
         {
-            var wc = new WriteContext();
+            var wc = new WriteContext { Fresh = true };
             if ((properties != null || arrayOps != null) && !PropertyIO.Write(instance, properties, arrayOps, wc))
             {
                 Object.DestroyImmediate(instance);

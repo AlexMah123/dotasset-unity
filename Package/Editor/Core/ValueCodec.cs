@@ -41,6 +41,9 @@ namespace DotAsset
         public RefScope Scope = RefScope.None;
         // Record undo for scene edits so a failed or dry run can be reverted, and an applied one undone by hand.
         public bool UseUndo;
+        // Set while a value goes into something just made: a new asset, list element or [SerializeReference] instance.
+        // What it holds before the write is a class's own value or a copy of the neighbor, a key left out does not keep it.
+        internal bool Fresh;
         public readonly List<string> Errors = new List<string>();
         // When set, a successful write adds {"Property", "Before", "After"} for each value it changed.
         public List<JObject> Changes;
@@ -475,6 +478,7 @@ namespace DotAsset
         public static bool Write(SerializedProperty prop, JToken value, WriteContext wc)
         {
             int before = wc.Errors.Count;
+            bool fresh = wc.Fresh;
             try
             {
                 WriteInner(prop, value, wc);
@@ -482,6 +486,10 @@ namespace DotAsset
             catch (Exception e)
             {
                 wc.Fail(prop, e.Message);
+            }
+            finally
+            {
+                wc.Fresh = fresh;
             }
             return wc.Errors.Count == before;
         }
@@ -684,7 +692,7 @@ namespace DotAsset
                     AnimationCurve curve;
                     string error;
                     bool oldNames;
-                    if (!TryCurve(value, prop.animationCurveValue, out curve, out oldNames, out error))
+                    if (!TryCurve(value, wc.Fresh ? null : prop.animationCurveValue, out curve, out oldNames, out error))
                     {
                         wc.Fail(prop, error);
                         return;
@@ -717,7 +725,7 @@ namespace DotAsset
                 {
                     Gradient g;
                     string error;
-                    if (!TryGradient(value, prop.gradientValue, out g, out error))
+                    if (!TryGradient(value, wc.Fresh ? null : prop.gradientValue, out g, out error))
                     {
                         wc.Fail(prop, error);
                         return;
@@ -968,6 +976,7 @@ namespace DotAsset
                     return;
                 }
                 int oldSize = prop.arraySize;
+                bool fresh = wc.Fresh;
                 prop.arraySize = array.Count;
                 for (int i = 0; i < array.Count; i++)
                 {
@@ -977,6 +986,7 @@ namespace DotAsset
                         // A grown [SerializeReference] array repeats the last reference. A new slot must not share it.
                         element.managedReferenceValue = null;
                     }
+                    wc.Fresh = fresh || i >= oldSize;
                     if (!Write(element, array[i], wc))
                     {
                         return;
@@ -1064,6 +1074,7 @@ namespace DotAsset
                     ? Activator.CreateInstance(t)
                     : System.Runtime.Serialization.FormatterServices.GetUninitializedObject(t);
                 prop.managedReferenceValue = instance;
+                wc.Fresh = true;
                 // The new instance's fields only show up as child properties after a round trip through the object.
                 // This applies the instance early. Callers hold the target in a session, a snapshot or an undo group,
                 // so a later failure still leaves nothing changed.
@@ -1331,7 +1342,7 @@ namespace DotAsset
             return TryCurve(value, null, out curve, out oldNames, out error);
         }
 
-        // current is the curve the value replaces, null without one. oldNames tells that a key used In or Out.
+        // current is the curve the value replaces, null without one. Its wrap modes stay when left out. oldNames tells that a key used In or Out.
         static bool TryCurve(JToken value, AnimationCurve current, out AnimationCurve curve, out bool oldNames, out string error)
         {
             curve = null;
@@ -1341,10 +1352,18 @@ namespace DotAsset
             {
                 return false;
             }
-            var keys = Json.Get(value, "Keys") as JArray;
-            if (keys == null)
+            const string form = "{\"Time\", \"Value\", \"InTangent\", \"OutTangent\"}";
+            if (!(value is JObject))
             {
-                error = "expects {\"Keys\": [{\"Time\", \"Value\", \"InTangent\", \"OutTangent\"}]}, got " + Show(value);
+                error = "expects {\"Keys\": [" + form + "]}, got " + Show(value);
+                return false;
+            }
+            WrapMode pre = current != null ? current.preWrapMode : WrapMode.ClampForever;
+            WrapMode post = current != null ? current.postWrapMode : WrapMode.ClampForever;
+            var keys = Json.Get(value, "Keys") as JArray;
+            if (!OptionalEnum(value, "PreWrap", ref pre, out error) || !OptionalEnum(value, "PostWrap", ref post, out error)
+                || !Required(value, out error, "Keys") || !IsList(keys, value, "Keys", form, out error))
+            {
                 return false;
             }
             var frames = new List<CurveKey>();
@@ -1410,29 +1429,27 @@ namespace DotAsset
                 key.Frame = frame;
                 frames.Add(key);
             }
-            WrapMode pre = WrapMode.ClampForever, post = WrapMode.ClampForever;
-            if (!OptionalEnum(value, "PreWrap", ref pre, out error) || !OptionalEnum(value, "PostWrap", ref post, out error))
-            {
-                return false;
-            }
             // In the order the curve holds them, the tangent modes go by index.
             frames = frames.OrderBy(k => k.Frame.time).ToList();
+            for (int i = 1; i < frames.Count; i++)
+            {
+                // Unity drops one of the two, or throws when their modes are set, depending on its version.
+                if (frames[i].Frame.time == frames[i - 1].Frame.time)
+                {
+                    error = "two keys at Time " + Json.F(frames[i].Frame.time).ToString(CultureInfo.InvariantCulture);
+                    return false;
+                }
+            }
             var built = new AnimationCurve(frames.Select(k => k.Frame).ToArray());
             if (built.length != frames.Count)
             {
-                error = "Unity kept " + built.length + " of " + frames.Count + " curve keys, two have the same Time";
+                error = "Unity kept " + built.length + " of " + frames.Count + " curve keys";
                 return false;
             }
             SetModes(built, frames, current);
+            built.preWrapMode = pre;
+            built.postWrapMode = post;
             curve = built;
-            if (Json.Get(value, "PreWrap") != null)
-            {
-                curve.preWrapMode = pre;
-            }
-            if (Json.Get(value, "PostWrap") != null)
-            {
-                curve.postWrapMode = post;
-            }
             return true;
         }
 
@@ -1518,6 +1535,20 @@ namespace DotAsset
             return false;
         }
 
+        // Names every key of the value that is not there.
+        static bool Required(JToken owner, out string error, params string[] keys)
+        {
+            string[] missing = keys.Where(k => !Json.Has(owner, k)).ToArray();
+            error = missing.Length == 0 ? null : string.Join(" and ", missing) + (missing.Length == 1 ? " is required" : " are required");
+            return error == null;
+        }
+
+        static bool IsList(JArray list, JToken owner, string key, string form, out string error)
+        {
+            error = list != null ? null : key + " is a list of " + form + ", got " + Show(Json.Get(owner, key));
+            return error == null;
+        }
+
         // A key that may be left out, but when given must name a member of T.
         static bool OptionalEnum<T>(JToken owner, string key, ref T value, out string error) where T : struct
         {
@@ -1537,21 +1568,29 @@ namespace DotAsset
             return false;
         }
 
-        // current is the gradient the value replaces. A ColorSpace left out keeps its own.
+        // current is the gradient the value replaces. Its Mode and ColorSpace stay when left out.
         static bool TryGradient(JToken value, Gradient current, out Gradient gradient, out string error)
         {
             gradient = null;
-            error = null;
             error = Json.UnknownKeys(value, "Mode", "ColorSpace", "Colors", "Alphas");
             if (error != null)
             {
                 return false;
             }
-            var colors = Json.Get(value, "Colors") as JArray;
-            var alphas = Json.Get(value, "Alphas") as JArray;
-            if (colors == null || alphas == null)
+            const string color = "[t, r, g, b]";
+            const string alpha = "[t, a]";
+            if (!(value is JObject))
             {
                 error = "expects {\"Colors\": [[t, r, g, b]], \"Alphas\": [[t, a]]}, got " + Show(value);
+                return false;
+            }
+            GradientMode mode = current != null ? current.mode : GradientMode.Blend;
+            ColorSpace space = current != null ? current.colorSpace : ColorSpace.Uninitialized;
+            var colors = Json.Get(value, "Colors") as JArray;
+            var alphas = Json.Get(value, "Alphas") as JArray;
+            if (!OptionalEnum(value, "Mode", ref mode, out error) || !OptionalEnum(value, "ColorSpace", ref space, out error)
+                || !Required(value, out error, "Colors", "Alphas") || !IsList(colors, value, "Colors", color, out error) || !IsList(alphas, value, "Alphas", alpha, out error))
+            {
                 return false;
             }
             var ck = new List<GradientColorKey>();
@@ -1560,7 +1599,7 @@ namespace DotAsset
                 float[] f;
                 if (!Floats(c, 4, out f))
                 {
-                    error = "a gradient color key is [t, r, g, b], got " + Show(c);
+                    error = "Colors[" + ck.Count + "] is " + color + ", got " + Show(c);
                     return false;
                 }
                 ck.Add(new GradientColorKey(new Color(f[1], f[2], f[3]), f[0]));
@@ -1571,23 +1610,13 @@ namespace DotAsset
                 float[] f;
                 if (!Floats(a, 2, out f))
                 {
-                    error = "a gradient alpha key is [t, a], got " + Show(a);
+                    error = "Alphas[" + ak.Count + "] is " + alpha + ", got " + Show(a);
                     return false;
                 }
                 ak.Add(new GradientAlphaKey(f[1], f[0]));
             }
-            GradientMode mode = GradientMode.Blend;
-            ColorSpace space = current != null ? current.colorSpace : ColorSpace.Uninitialized;
-            if (!OptionalEnum(value, "Mode", ref mode, out error) || !OptionalEnum(value, "ColorSpace", ref space, out error))
-            {
-                return false;
-            }
-            gradient = new Gradient { colorSpace = space };
+            gradient = new Gradient { mode = mode, colorSpace = space };
             gradient.SetKeys(ck.ToArray(), ak.ToArray());
-            if (Json.Get(value, "Mode") != null)
-            {
-                gradient.mode = mode;
-            }
             return true;
         }
     }

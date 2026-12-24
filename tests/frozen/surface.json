@@ -450,8 +450,6 @@
     "Path": true,
     "Platforms": true,
     "Position": true,
-    "PostWrap": true,
-    "PreWrap": true,
     "Prefab": true,
     "Properties": true,
     "Property": true,

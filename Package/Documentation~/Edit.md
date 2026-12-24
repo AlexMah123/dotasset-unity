@@ -246,7 +246,7 @@ They apply before `Properties` and `ArrayOps`, and a key on the wrong file refus
 
 | Key | File | Meaning |
 | --- | --- | --- |
-| `AddTags`, `RemoveTags` | `TagManager.asset` | names. A tag already there, or already gone, changes nothing. A name in both ends up added. Unity's own tags cannot be removed |
+| `AddTags`, `RemoveTags` | `TagManager.asset` | names. A tag already there, or already gone, changes nothing (a warning names one that is gone). A name in both ends up added. Unity's own tags cannot be removed |
 | `Layers` | `TagManager.asset` | `{"8": "Ground"}`, `""` clears. Layers 0, 1, 2, 4 and 5 are Unity's and refused. A name on two layers fails |
 | `SortingLayers` | `TagManager.asset` | the whole list, back to front, with `Default` in it. A name that stays keeps its id. A layer left out is warned about: renderers on it lose it |
 | `Collisions` | `DynamicsManager.asset` (3D), `Physics2DSettings.asset` (2D) | `[{"A": "Enemy", "B": 8, "Collide": false}]`, a layer name or 0-31. Pairs not named stay. Names set by an earlier target of the same spec count |
@@ -280,8 +280,8 @@ After `Properties` and `RevertProperties` the shader's own validation runs, as i
 | `Shader` | shader name (`Universal Render Pipeline/Lit`) or shader asset path |
 | `Parent` | a material path makes this a variant of it, `null` detaches |
 | `Properties` | shader property names. Colors `[r,g,b,a]` or `"#hex"`, vectors `[x,y,z,w]`, floats and ranges numbers, ints integers, textures a reference or `{Texture, Scale, Offset}` (each optional) |
-| `RevertProperties` | variant only: property names whose override is dropped |
-| `EnableKeywords`, `DisableKeywords` | keyword names. Disabling also removes undeclared keywords from the saved lists |
+| `RevertProperties` | variant only: property names whose override is dropped. A name neither the shader nor the material's file knows fails the target |
+| `EnableKeywords`, `DisableKeywords` | keyword names. Disabling also removes undeclared keywords from the saved lists. One the shader does not declare is enabled with a warning, one that neither the shader nor the material knows is a warning when disabled |
 | `RenderQueue` | -1 for the shader's queue, up to 5000. Shaders whose editor sets the queue from the surface type (Standard, URP Lit) put it back the next time Unity validates the material, which any later property change does, here or in the Inspector |
 | `EnableInstancing`, `DoubleSidedGI` | bool |
 | `GlobalIlluminationFlags` | `None`, `RealtimeEmissive`, `BakedEmissive`, `EmissiveIsBlack`, `AnyEmissive` |

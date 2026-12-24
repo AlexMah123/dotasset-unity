@@ -25,6 +25,9 @@ namespace DotAsset
             "EnableInstancing", "DoubleSidedGI", "GlobalIlluminationFlags", "RemoveStaleProperties",
         };
 
+        static readonly string[] KeywordLists = { "m_InvalidKeywords", "m_ValidKeywords" };
+        static readonly string[] SavedGroups = { "m_SavedProperties.m_TexEnvs", "m_SavedProperties.m_Floats", "m_SavedProperties.m_Colors", "m_SavedProperties.m_Ints" };
+
         // path names the material in a warning, a new one has no asset path yet.
         public static bool Apply(Material mat, JToken block, List<string> errors, RunLog log, string path = null)
         {
@@ -171,8 +174,7 @@ namespace DotAsset
                     int index = s.FindPropertyIndex(kv.Key);
                     if (index < 0)
                     {
-                        var names = Enumerable.Range(0, s.GetPropertyCount()).Select(s.GetPropertyName).ToList();
-                        errors.Add("Properties: shader " + s.name + " has no property '" + kv.Key + "'. Properties: " + string.Join(", ", names));
+                        errors.Add("Properties: shader " + s.name + " has no property '" + kv.Key + "'. Properties: " + string.Join(", ", PropertyNames(s).ToArray()));
                         return false;
                     }
                     string error = SetProperty(mat, kv.Key, s.GetPropertyType(index), kv.Value);
@@ -193,8 +195,15 @@ namespace DotAsset
                     errors.Add("RevertProperties: the material is not a variant");
                     return false;
                 }
+                // An override of a property the shader no longer has can be dropped too.
+                var known = PropertyNames(s).Union(SavedNames(mat)).ToList();
                 foreach (JToken name in revert)
                 {
+                    if (!known.Contains((string)name))
+                    {
+                        errors.Add("RevertProperties: " + (s != null ? "shader " + s.name : "the material") + " has no property '" + name + "'. Properties: " + string.Join(", ", known.ToArray()));
+                        return false;
+                    }
                     mat.RevertPropertyOverride((string)name);
                 }
             }
@@ -219,13 +228,25 @@ namespace DotAsset
 
             // Keywords and render queue come after the validation, which would put them back.
 
+            // One the shader does not declare is still set: the material may get another shader, or the pass comes from a
+            // fallback. But a misspelled one must not pass for a change.
+            var declared = new HashSet<string>(s != null ? s.keywordSpace.keywordNames : new string[0]);
             foreach (string kw in Strings(block, "EnableKeywords"))
             {
+                if (!declared.Contains(kw))
+                {
+                    log.Warn(path + ": shader " + (s != null ? s.name : "(none)") + " does not declare the keyword '" + kw + "', enabled all the same. ShaderExport lists the keywords");
+                }
                 mat.EnableKeyword(kw);
             }
             var disable = Strings(block, "DisableKeywords").ToList();
+            var held = KeywordStrings(mat);
             foreach (string kw in disable)
             {
+                if (!declared.Contains(kw) && !held.Contains(kw) && !mat.IsKeywordEnabled(kw))
+                {
+                    log.Warn(path + ": neither the material nor shader " + (s != null ? s.name : "(none)") + " knows the keyword '" + kw + "', nothing to disable");
+                }
                 mat.DisableKeyword(kw);
             }
             if (disable.Count > 0)
@@ -372,11 +393,50 @@ namespace DotAsset
             }
         }
 
+        static IEnumerable<string> PropertyNames(Shader shader)
+        {
+            return shader == null ? Enumerable.Empty<string>() : Enumerable.Range(0, shader.GetPropertyCount()).Select(shader.GetPropertyName);
+        }
+
+        // The properties the material's file holds a value for, a variant's are its overrides.
+        static IEnumerable<string> SavedNames(Material mat)
+        {
+            var so = new SerializedObject(mat);
+            foreach (string group in SavedGroups)
+            {
+                SerializedProperty array = so.FindProperty(group);
+                for (int i = 0; array != null && i < array.arraySize; i++)
+                {
+                    SerializedProperty first = array.GetArrayElementAtIndex(i).FindPropertyRelative("first");
+                    if (first != null)
+                    {
+                        yield return first.stringValue;
+                    }
+                }
+            }
+        }
+
+        // The keywords in the material's saved lists, the ones its shader does not declare included.
+        static HashSet<string> KeywordStrings(Material mat)
+        {
+            var names = new HashSet<string>();
+            var so = new SerializedObject(mat);
+            foreach (string field in KeywordLists)
+            {
+                SerializedProperty array = so.FindProperty(field);
+                for (int i = 0; array != null && i < array.arraySize; i++)
+                {
+                    names.Add(array.GetArrayElementAtIndex(i).stringValue);
+                }
+            }
+            return names;
+        }
+
         static void DropKeywordStrings(Material mat, List<string> names)
         {
             var so = new SerializedObject(mat);
             bool changed = false;
-            foreach (string field in new[] { "m_InvalidKeywords", "m_ValidKeywords" })
+            foreach (string field in KeywordLists)
             {
                 SerializedProperty array = so.FindProperty(field);
                 if (array == null || !array.isArray)
@@ -411,7 +471,7 @@ namespace DotAsset
             var declared = new HashSet<string>(Enumerable.Range(0, shader.GetPropertyCount()).Select(shader.GetPropertyName));
             var so = new SerializedObject(mat);
             int removed = 0;
-            foreach (string group in new[] { "m_SavedProperties.m_TexEnvs", "m_SavedProperties.m_Floats", "m_SavedProperties.m_Colors", "m_SavedProperties.m_Ints" })
+            foreach (string group in SavedGroups)
             {
                 SerializedProperty array = so.FindProperty(group);
                 if (array == null || !array.isArray)

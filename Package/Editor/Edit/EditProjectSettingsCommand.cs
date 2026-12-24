@@ -219,7 +219,7 @@ namespace DotAsset
             string error;
             try
             {
-                error = EditTags(target, so, changes, touched)
+                error = EditTags(ctx, target, so, changes, touched)
                     ?? EditLayers(ctx, target, so, changes, touched)
                     ?? EditSortingLayers(ctx, target, so, changes, touched)
                     ?? EditCollisions(ctx, target, so, layers, changes, touched)
@@ -292,7 +292,7 @@ namespace DotAsset
             }
         }
 
-        static string EditTags(JToken target, SerializedObject so, List<JObject> changes, List<string> touched)
+        static string EditTags(RunContext ctx, JToken target, SerializedObject so, List<JObject> changes, List<string> touched)
         {
             bool add = Json.Has(target, "AddTags");
             bool remove = Json.Has(target, "RemoveTags");
@@ -319,6 +319,10 @@ namespace DotAsset
                 if (builtIn != null)
                 {
                     return "RemoveTags: " + builtIn + " is Unity's own tag and cannot be removed";
+                }
+                foreach (string name in names.Where(n => !before.Contains(n)))
+                {
+                    ctx.Log.Warn("RemoveTags: there is no tag '" + name + "'");
                 }
                 after.RemoveAll(names.Contains);
             }

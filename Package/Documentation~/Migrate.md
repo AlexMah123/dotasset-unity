@@ -85,6 +85,8 @@ Not seen: references from code (`Resources.Load`, `AssetDatabase.LoadAssetAtPath
 
 A scene open in the editor with unsaved changes, the prefab open in Prefab Mode with unsaved changes, an `.inputactions` file with unsaved changes in the Input Actions window, or any asset with unsaved changes in the editor (a material edited in the Inspector) is never deleted, also when it sits in a folder being deleted and with `-force`: the target fails with the reason. The same goes for an asset that such an open scene or Prefab Mode prefab uses, though no saved file references it yet: the reason names the scene or prefab. Save or discard the changes, then delete. `ResaveAsset` refuses such a target the same way and resaves the rest.
 
+When another program holds the `.meta`, the target fails with `<asset>.meta is still there`, and `-atomic`, the default, brings the asset back.
+
 ## ResaveAsset
 
 ```bash

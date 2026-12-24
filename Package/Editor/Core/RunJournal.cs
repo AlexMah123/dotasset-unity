@@ -1060,7 +1060,8 @@ namespace DotAsset
                             }
                             reimport.Add(e.Path);
                         }
-                        if (e.HadMeta)
+                        // A delete can leave a .meta another program holds, which nobody can write over.
+                        if (e.HadMeta && !SameBytes(abs + ".meta", DotAssetPaths.Combine(dir, e.Backup + ".meta")))
                         {
                             DotAssetPaths.RetryWhileHeld(() => File.Copy(DotAssetPaths.Combine(dir, e.Backup + ".meta"), abs + ".meta", true), abs + ".meta");
                         }

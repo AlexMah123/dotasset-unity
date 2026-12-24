@@ -2176,6 +2176,7 @@ class PackageFiles(unittest.TestCase):
                                      "and a copy under Temp/ to read it from, deleted after"),
         "Core/RunDispatcher.cs": (2, "the run log under Library/DotAsset/Logs"),
         "Export/ExportHelper.cs": (1, "the export file"),
+        "Migrate/DeleteAssetCommand.cs": (1, "the .meta Unity left behind when it deleted the asset, both kept by RunContext.Keep"),
         "Migrate/UndoCheck.cs": (2, "a note in the journal folder, and it reads the start of a file"),
         "Migrate/UndoRunCommand.cs": (1, "the journal after a partial undo"),
     }

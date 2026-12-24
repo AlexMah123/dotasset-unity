@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
@@ -176,9 +177,35 @@ namespace DotAsset
                     ctx.FailTarget(path, "Unity refused the delete");
                     continue;
                 }
+                string left = Left(path);
+                if (left != null)
+                {
+                    ctx.FailTarget(path, left);
+                    continue;
+                }
                 ctx.Log.Info((ctx.Args.Has("permanent") ? "deleted " : "moved to trash ") + path);
             }
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
+        }
+
+        // Why path is not gone after a delete Unity calls done, or null. It deletes an asset whose .meta another program
+        // holds, and only warns about the .meta. That one is deleted here once it is free.
+        static string Left(string path)
+        {
+            string absolute = DotAssetPaths.Absolute(path);
+            if (File.Exists(absolute) || Directory.Exists(absolute))
+            {
+                return "Unity did not delete it, another program may hold it";
+            }
+            try
+            {
+                DotAssetPaths.RetryWhileHeld(() => File.Delete(absolute + ".meta"), null);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return path + ".meta is still there, another program holds it: " + e.Message;
+            }
+            return null;
         }
 
         // Assets, Packages or one package's folder, which for a file: package is a source folder outside the project.

@@ -161,9 +161,11 @@ namespace DotAsset
             removed = 0;
             error = null;
             List<MissingScripts.Entry> missing;
+            string skipped;
             try
             {
                 missing = MissingScripts.InAsset(path);
+                skipped = missing.Count == 0 ? null : MissingScripts.NotRemovable(path, missing);
             }
             catch (System.Exception e) when (e is System.IO.IOException || e is System.UnauthorizedAccessException)
             {
@@ -174,7 +176,6 @@ namespace DotAsset
             {
                 return true;
             }
-            string skipped = MissingScripts.NotRemovable(path, missing);
             if (skipped != null)
             {
                 ctx.Log.Warn(path + ": " + missing.Count + " missing script(s) left as they are, " + skipped);

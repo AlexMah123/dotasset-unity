@@ -13,7 +13,7 @@ namespace DotAsset.Tests
     // What every Edit and Migrate run owes its target, over the registry: a run without a case here fails the first test.
     // (1) Another program changed the file while Unity still holds the old content and imported nothing: the change
     // stays, next to the run's own. (2) Unity has the scene asset loaded, as after a dry run: the run works.
-    public sealed class TargetGuardTests : RunFixture
+    public sealed partial class TargetGuardTests : RunFixture
     {
         // One run on one target. From becomes To in the file (or its .meta) behind Unity's back.
         sealed class Guarded

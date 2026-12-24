@@ -250,13 +250,15 @@ namespace DotAsset
             public int Left = 100;
         }
 
+        // How often RetryWhileHeld tries, 50 ms apart. A test that holds a file on purpose sets less.
+        internal static int Tries = 40;
+
         // Runs a write to path again while a virus scanner or a sync client holds a file, about 2 s in all, less when
         // the shared wait runs out. A read-only destination stays one and a missing file stays missing, both throw at
         // once. With path null, for a read or a copy into the journal, read-only does not matter and the last
         // exception is thrown as it came.
         internal static void RetryWhileHeld(Action write, string path, HeldWait wait = null)
         {
-            const int Tries = 40;
             int waited = 0;
             for (int tried = 1;; tried++)
             {

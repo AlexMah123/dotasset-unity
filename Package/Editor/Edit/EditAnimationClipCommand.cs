@@ -136,7 +136,13 @@ namespace DotAsset
                         ctx.Log.Info(label + ": the values are already there" + (ctx.DryRun ? string.Empty : ", not saved"));
                         continue;
                     }
-                    string lost = ControllerBehaviours.SaveWarning(path);
+                    string unread;
+                    string lost = ControllerBehaviours.SaveWarning(path, out unread);
+                    if (unread != null)
+                    {
+                        ctx.FailTarget(label, unread);
+                        continue;
+                    }
                     if (ctx.DryRun)
                     {
                         ctx.Log.Info(label + ": " + changes.Count + " change(s) would apply");

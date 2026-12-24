@@ -37,8 +37,25 @@ namespace DotAsset
         }
 
         // The warning of a run that saves path, null when the save loses no link. Asked before the save, which takes the
-        // links out of the file. The overrides of a synced layer are not dropped.
-        public static string SaveWarning(string path)
+        // links out of the file. error says why the file cannot be read, a target fails with it: nobody could say what
+        // the save would lose.
+        public static string SaveWarning(string path, out string error)
+        {
+            error = null;
+            string warning = null;
+            try
+            {
+                DotAssetPaths.RetryWhileHeld(() => warning = LostLinks(path), null);
+            }
+            catch (System.Exception e) when (e is IOException || e is System.UnauthorizedAccessException)
+            {
+                error = "cannot read the file: " + e.Message;
+            }
+            return warning;
+        }
+
+        // The overrides of a synced layer are not dropped.
+        static string LostLinks(string path)
         {
             if (!AssetScan.HasExtension(path, ".controller"))
             {

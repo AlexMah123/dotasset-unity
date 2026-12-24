@@ -79,6 +79,17 @@ namespace DotAsset
                     }
                 }
             }
+            // Unity knows no dependencies of a file another program holds, so the index would leave it out without a word.
+            List<string> unreadable = AssetScan.Unreadable(roots);
+            foreach (string path in unreadable)
+            {
+                ctx.FailTarget(path, "cannot read the file, another program holds it, so whether it needs the change is unknown");
+            }
+            candidates.RemoveAll(unreadable.Contains);
+            if (candidates.Count == 0 && unreadable.Count > 0)
+            {
+                return ExitCode.Failed;
+            }
             if (candidates.Count == 0)
             {
                 ctx.Log.Info("nothing under " + string.Join(", ", roots) + " references " + string.Join(", ", mappings.Select(m => m.From)));
@@ -449,7 +460,11 @@ namespace DotAsset
                     return true;
                 }
                 // Read before the save, which takes such a link out of the file.
-                string lost = ControllerBehaviours.SaveWarning(path);
+                string lost = ControllerBehaviours.SaveWarning(path, out error);
+                if (error != null)
+                {
+                    return false;
+                }
                 if (ctx.DryRun)
                 {
                     if (lost != null)

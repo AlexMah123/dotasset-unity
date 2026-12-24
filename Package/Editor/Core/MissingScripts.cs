@@ -143,8 +143,21 @@ namespace DotAsset
             var given = assetsOrFolders.Select(a => DotAssetPaths.Normalize(a).TrimEnd('/')).ToList();
             var headless = given.Where(a => AssetScan.HasExtension(a, ".asset") && AssetDatabase.GetMainAssetTypeAtPath(a) == null
                 && !string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(a, AssetPathToGUIDOptions.OnlyExistingAssets))
-                && File.Exists(DotAssetPaths.Absolute(a)) && InAsset(a).Count > 0).ToList();
+                && File.Exists(DotAssetPaths.Absolute(a)) && MayMiss(a)).ToList();
             return AssetScan.Expand(given.Except(headless), filter, log).Concat(headless).Distinct().ToList();
+        }
+
+        // A file nothing can read now is kept as well, the caller reads it again and says so for that file alone.
+        static bool MayMiss(string path)
+        {
+            try
+            {
+                return InAsset(path).Count > 0;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return true;
+            }
         }
 
         // Why RemoveMissingScripts leaves these objects of a .asset file alone, or null when it can remove them.

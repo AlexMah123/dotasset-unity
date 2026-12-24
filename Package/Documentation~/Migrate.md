@@ -129,7 +129,7 @@ python dotasset.py RemapReference --args '-spec="C:/temp/remap.json" -apply'
 | `-scandir=<dirs>` | where to look for referencers, default `Assets` |
 | `-keepinstances` | prefab to prefab: leave instances of the old prefab alone |
 
-- Candidates are the assets under `-scandir` that directly depend on a `From` asset.
+- Candidates are the assets under `-scandir` that directly depend on a `From` asset. A file there that another program holds so that it cannot be read fails as a target of its own, in the dry run too: nobody knows whether it uses `From`.
 - Every object reference in every object of a candidate is checked: prefabs (loaded in isolation), scenes (undo-recorded when open in the editor), materials, ScriptableObjects, controllers, and model importers (remapped materials).
 - Sub-assets map by name and type: `Hero_old.fbx`'s mesh `Body` goes to `Hero.fbx`'s mesh `Body`. Children and components of a prefab map by hierarchy path. A reference to a sub-object with no counterpart fails that candidate, nothing in it changes.
 - Inside prefab instances only overridden values are rewritten. Inherited values change when the source prefab, a candidate of its own, is fixed.

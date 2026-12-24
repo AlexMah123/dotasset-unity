@@ -91,7 +91,13 @@ namespace DotAsset
                     continue;
                 }
 
-                string lost = ControllerBehaviours.SaveWarning(path);
+                string unread;
+                string lost = ControllerBehaviours.SaveWarning(path, out unread);
+                if (unread != null)
+                {
+                    ctx.FailTarget(path, unread);
+                    continue;
+                }
                 ctx.BeginTarget();
                 Undo.IncrementCurrentGroup();
                 Undo.SetCurrentGroupName("DotAsset: EditAnimatorController");

@@ -132,7 +132,7 @@ namespace DotAsset.Tests
             Assert.AreEqual(1, r.ExitCode, lines);
             // The held file is the reason, not the snapshot.
             StringAssert.DoesNotContain("Assertion failed", lines);
-            StringAssert.Contains("IOException", lines);
+            StringAssert.Contains("cannot read the file", lines);
             CollectionAssert.AreEqual(before, File.ReadAllBytes(Absolute(Rig)), "the file changed after all\n" + lines);
             CollectionAssert.AreEqual(state, State(), "the objects are not what they were\n" + lines);
             Assert.AreEqual(loaded, Loaded(), "the run left objects in memory\n" + lines);

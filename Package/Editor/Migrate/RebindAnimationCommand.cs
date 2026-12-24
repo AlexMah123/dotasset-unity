@@ -226,7 +226,13 @@ namespace DotAsset
                 }
 
                 int count = changes.Sum(c => c.Count);
-                string lost = ControllerBehaviours.SaveWarning(path);
+                string unread;
+                string lost = ControllerBehaviours.SaveWarning(path, out unread);
+                if (unread != null)
+                {
+                    ctx.FailTarget(path, unread);
+                    continue;
+                }
                 ctx.Log.Info((ctx.DryRun ? "would rebind " : "rebound ") + count + " curve(s) in " + path);
                 if (ctx.DryRun)
                 {

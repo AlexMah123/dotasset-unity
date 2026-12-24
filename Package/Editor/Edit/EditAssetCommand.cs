@@ -96,7 +96,13 @@ namespace DotAsset
                         ctx.Log.Info((ctx.DryRun ? "would set " : "set ") + string.Join(", ", properties.Properties().Select(p => p.Name)) + " on " + label);
                     }
                     bool writes = wc.Changes.Count > 0 || arrayOps != null;
-                    string lost = writes ? ControllerBehaviours.SaveWarning(AssetDatabase.GetAssetPath(obj)) : null;
+                    string unread = null;
+                    string lost = writes ? ControllerBehaviours.SaveWarning(AssetDatabase.GetAssetPath(obj), out unread) : null;
+                    if (unread != null)
+                    {
+                        ctx.FailTarget(label, unread);
+                        continue;
+                    }
                     if (ctx.DryRun)
                     {
                         ctx.PlanChanges(label, wc.Changes);

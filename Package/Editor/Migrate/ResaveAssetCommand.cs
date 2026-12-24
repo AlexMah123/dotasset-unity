@@ -90,9 +90,15 @@ namespace DotAsset
             // Code and folders have nothing to reserialize.
             paths.RemoveWhere(p => p.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || AssetDatabase.IsValidFolder(p));
             bool metaOnly = ctx.Args.Has("metaonly");
+            // What the save drops from a controller, read here so that a file nothing can read is refused like the others.
+            var lost = new Dictionary<string, string>();
             foreach (string p in paths.OrderBy(p => p, StringComparer.Ordinal).ToList())
             {
                 string refused = Refusal(ctx, p, metaOnly);
+                if (refused == null && !metaOnly)
+                {
+                    lost[p] = ControllerBehaviours.SaveWarning(p, out refused);
+                }
                 if (refused != null)
                 {
                     ctx.FailTarget(p, refused);
@@ -127,10 +133,9 @@ namespace DotAsset
                 foreach (string p in list)
                 {
                     ctx.PlanFile("resave", p, null);
-                    string warning = metaOnly ? null : ControllerBehaviours.SaveWarning(p);
-                    if (warning != null)
+                    if (!metaOnly && lost[p] != null)
                     {
-                        ctx.Log.Warn(warning);
+                        ctx.Log.Warn(lost[p]);
                     }
                 }
                 ctx.Log.Info(list.Count + " asset(s) would be resaved");
@@ -147,7 +152,6 @@ namespace DotAsset
             }
             var before = list.ToDictionary(p => p, WriteTimes);
             var content = list.ToDictionary(p => p, Content);
-            var lost = list.ToDictionary(p => p, p => metaOnly ? null : ControllerBehaviours.SaveWarning(p));
             int errors = ctx.Log.ErrorMessages.Count;
             RunJournal.MetaOnlySaves = true;
             try
@@ -181,7 +185,7 @@ namespace DotAsset
                     unchanged++;
                     resaved--;
                 }
-                else if (lost[path] != null)
+                else if (!metaOnly && lost[path] != null)
                 {
                     ctx.Log.Warn(lost[path]);
                 }

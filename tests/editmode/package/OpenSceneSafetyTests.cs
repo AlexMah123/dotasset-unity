@@ -235,6 +235,32 @@ namespace DotAsset.Tests
             Assert.IsEmpty(problems, problems.Count + " problem(s)\n" + string.Join("\n", problems.Take(60).Select(p => p.Length > 400 ? p.Substring(0, 400) : p).ToArray()));
         }
 
+        [Test]
+        public void ADryOrFailedRunLeavesNothing([Values(false, true)] bool ghosts)
+        {
+            Build(ghosts);
+            Select();
+            var problems = new List<string>();
+            foreach (KeyValuePair<string, string> op in Ops.Concat(Taking))
+            {
+                string good = Edit(op.Value);
+                string late = Edit(op.Value + ", {'Op': 'Rename', 'Path': 'NoSuchObject', 'NewName': 'x'}");
+                LeavesNothing(op.Key + ", dry", 0, () => Run("EditScene", good), problems);
+                LeavesNothing(op.Key + ", late failure", 1, () => Run("EditScene", late + " -apply"), problems);
+                // A save that fails reverts as a late failure does, and takes seconds: Unity waits for the file.
+                if (op.Key == (ghosts ? "Delete ghosts" : "Several"))
+                {
+                    LeavesNothing(op.Key + ", held file", 1, () => Held(() => Run("EditScene", good + " -apply")), problems);
+                }
+            }
+            foreach (KeyValuePair<string, string> op in Failing)
+            {
+                LeavesNothing(op.Key + ", dry", 1, () => Run("EditScene", Edit(op.Value)), problems);
+                LeavesNothing(op.Key + ", apply", 1, () => Run("EditScene", Edit(op.Value) + " -apply"), problems);
+            }
+            Report(problems);
+        }
+
         static string Told(RunResult r)
         {
             // Without the summary, which has the time in it, and the journal's id.

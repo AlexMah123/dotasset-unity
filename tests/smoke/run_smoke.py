@@ -2348,7 +2348,7 @@ def check_importer(base, tmp):
     meta = os.path.join(project_of(base), *(texture + ".meta").split("/"))
     stamp = os.path.getmtime(meta)
     r, res = call(base, ["EditImporter", "--args", '-spec="%s" -apply' % fix])
-    if r.returncode != 0 or "already has these settings" not in r.stderr or journal_of(res) \
+    if r.returncode != 0 or "already has these settings" not in "\n".join(res.get("Lines") or []) or journal_of(res) \
             or os.path.getmtime(meta) != stamp:
         return "an EditImporter rerun with nothing to change wrote the texture again, exit %s, journal %s" % (
             r.returncode, journal_of(res))

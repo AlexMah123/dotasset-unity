@@ -711,6 +711,8 @@ namespace DotAsset
         {
             // Importers cannot be cloned, and their JSON does not bring texture settings back.
             return o is AssetImporter
+                // Unity refuses to clone a texture whose pixels it may not read, the atlas of a static font for one.
+                || (o is Texture && !(o is RenderTexture) && !((Texture)o).isReadable)
                 // Unity 2022.3 and 6000.0 log an assertion when they clone a state machine, a state with a transition or
                 // a behaviour, a blend tree with children, a controller with behaviours on a synced layer or a shader
                 // variant collection.

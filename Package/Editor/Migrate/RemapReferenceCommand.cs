@@ -429,7 +429,8 @@ namespace DotAsset
             }
 
             // Nothing is applied unless every reference in the file maps, so a failure leaves the asset untouched.
-            Object[] assetObjects = AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o != null).ToArray();
+            // A texture holds no references, so it is not touched. Only a custom render texture has materials.
+            Object[] assetObjects = AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o != null && (!(o is Texture) || o is CustomRenderTexture)).ToArray();
             if (AssetScan.IsImportedText(path))
             {
                 // Counted only. The loaded object is an import result, a change to it never reaches the file.

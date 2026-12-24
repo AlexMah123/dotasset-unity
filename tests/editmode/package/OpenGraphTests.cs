@@ -43,7 +43,10 @@ namespace DotAsset.Tests
             LogAssert.ignoreFailingMessages = true;
             if (window != null)
             {
+                // With changes in it, a window that is closed opens a copy of itself, which stays for the tests after.
+                Window.GetProperty("graphObject", Fields).SetValue(window, null);
                 Object.DestroyImmediate(window);
+                Assert.IsEmpty(Resources.FindObjectsOfTypeAll(Window), "a window is left open");
             }
         }
 

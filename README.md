@@ -208,7 +208,6 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 
 - On a URP Lit material, Unity overwrites `_Color` with `_BaseColor`. `EditMaterial` and `CreateAsset` warn about it, in a dry run too. Set `_BaseColor`.
 - A run that saves an Animator controller drops a state's link to a script that is missing, as any save in Unity does. The run warns, in a dry run too, and `UndoRun` brings the link back.
-- In a URP project, `DeleteAsset` in an open editor or a `--serve` host refuses a Shader Graph that was imported a moment ago, with "has unsaved changes in the editor". It works after `--quit`.
 
 ## Compared with other tools
 

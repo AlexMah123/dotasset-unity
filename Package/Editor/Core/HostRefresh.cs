@@ -82,9 +82,9 @@ namespace DotAsset
             // Set first, the refresh may end in a domain reload.
             SessionState.SetString(DoneKey, id);
             UnsavedWindows.BeforeRefresh();
-            DeletedGraphs.Watch();
+            OpenGraphs.Watch();
             AssetDatabase.Refresh();
-            DeletedGraphs.TakeBack();
+            OpenGraphs.TakeBack();
         }
 
         // Preferences > Asset Pipeline > Auto Refresh. kAutoRefresh is the older on/off value.

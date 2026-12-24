@@ -136,9 +136,9 @@ namespace DotAsset
                 code = Execute(ctx);
                 if (ctx.Writes)
                 {
-                    DeletedGraphs.Watch();
+                    OpenGraphs.Watch();
                 }
-                foreach (string late in new[] { UrpSave.AfterRun(urpSaves), DeletedGraphs.Warning() })
+                foreach (string late in new[] { UrpSave.AfterRun(urpSaves), OpenGraphs.Warning() })
                 {
                     if (late != null)
                     {

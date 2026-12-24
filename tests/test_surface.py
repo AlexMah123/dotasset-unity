@@ -632,6 +632,10 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(gone, [], "BREAK: no source file writes these keys of tests/frozen/formats.json any more. "
                                    "If this is meant, run the Frozen tests in Unity and approve what they say")
 
+    def test_the_marker_no_field_can_produce_is_still_written(self):
+        # tests/frozen/forms.json cannot hold it, no field of a script has a kind of property Unity cannot read.
+        self.assertIn("$unsupported", written_keys(), "BREAK: the value form {\"$unsupported\": kind} is gone")
+
     def test_every_written_key_is_frozen(self):
         forms = json.dumps(frozen("forms"))
         shown = last_keys(frozen("formats")) | set(NOT_SHOWN) | set(re.findall(r'\\"([$\w]+)\\":', forms))

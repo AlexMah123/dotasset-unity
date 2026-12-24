@@ -86,11 +86,12 @@ The same format in every export and every edit, so an exported value can be writ
 | Bounds | `{"Center": [x, y, z], "Extents": [x, y, z]}`. Another key is refused |
 | BoundsInt | `{"Position": [..], "Size": [..]}`. Another key is refused |
 | LayerMask | the mask integer. Writes also take `["Default", "Water"]`, `"Everything"`, `"Nothing"` |
-| AnimationCurve | `{"Keys": [{"Time", "Value", "InTangent", "OutTangent"}], "PreWrap", "PostWrap"}`, a key as in a [clip](#animationclipexport): keys with a tangent mode add `InMode`, `OutMode` and, when true, `Broken`, weighted keys add `WeightedMode`, `InWeight`, `OutWeight`. On a write every key given must parse (numbers for the tangents and weights, member names for the modes), a bad or unknown one refuses the value. A tangent given is saved as given, with a mode and no tangent Unity computes it, with neither the side is flat. A write needs `Keys`, at different times. `PreWrap` and `PostWrap` left out keep the current ones (`ClampForever` in a new asset, list element or `$type` instance). The old names `In` and `Out` still work with a `warning:` |
+| AnimationCurve | `{"Keys": [{"Time", "Value", "InTangent", "OutTangent"}], "PreWrap", "PostWrap"}`, a key as in a [clip](#animationclipexport): keys with a tangent mode add `InMode`, `OutMode` and, when true, `Broken`, weighted keys add `WeightedMode`, `InWeight`, `OutWeight`. A constant key has the tangent `"Infinity"`. On a write every key given must parse (numbers for the tangents and weights, member names for the modes), a bad or unknown one refuses the value. A tangent given is saved as given, with a mode and no tangent Unity computes it, with neither the side is flat. A write needs `Keys`, at different times. `PreWrap` and `PostWrap` left out keep the current ones (`ClampForever` in a new asset, list element or `$type` instance). The old names `In` and `Out` still work with a `warning:`, until 2.0.0 |
 | Gradient | `{"Mode": "Blend", "ColorSpace": "Linear", "Colors": [[t, r, g, b]], "Alphas": [[t, a]]}`. `ColorSpace` is `Uninitialized` (never set), `Gamma` or `Linear`. A write needs `Colors` and `Alphas`. `Mode` and `ColorSpace` left out keep the current ones (`Blend` and `Uninitialized` in a new asset, list element or `$type` instance). Another key is refused |
 | Hash128 | 32-digit hex string |
 | struct, `[Serializable]` class | an object of its fields. A write patches only the fields given |
 | array, `List<T>` | a JSON array. A write replaces the whole array; `ArrayOps` edits single entries |
+| deeper than a read goes (12 levels, 4 in a plan) | `{"$truncated": "depth"}` |
 | `[SerializeReference]` | `{"$type": "<Assembly> <Namespace.Type>", ...fields}`, `null` for none. A write with a different `$type` creates that type |
 | object reference | see below |
 | Unity 6.3 `EntityId` | not supported yet, exports as `{"$unsupported": "EntityId"}` |
@@ -156,7 +157,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
 | Node field | Meaning |
 | --- | --- |
 | `Path` | GameObject path, see Paths |
-| `Active`, `Tag`, `Layer`, `Static` | only when not the default (inactive, a tag, a layer other than Default, any static flag), all with `-full` |
+| `Active`, `Tag`, `Layer`, `Static` | only when not the default (inactive, a tag, a layer other than Default, any static flag), all with `-full`. `Layer` is the name, or the number of a layer without one |
 | `Components[]` | `Type`, `Index` when the type repeats, `Script` for scripts, `Properties` as the delta from a fresh component; `"(Missing Script)"` with `Missing: true` for a missing script |
 | `PrefabInstance` | on an instance root: `Source`, `Overrides[]` (`Object`, `Component`, `Property`, `Value` or `Reference`), `AddedComponents[]`, `RemovedComponents[]` (`Object`, `Type`, `Index`), `AddedGameObjects[]`, `RemovedGameObjects[]` (`Parent`, `Name`, `Index`). `Missing: true` when the source prefab is gone, `Nested: true` on an instance inside another instance (its overrides live on the outer one) |
 
@@ -331,4 +332,4 @@ Triangles come from the index counts (a quad is two), so they need no Read/Write
                     { "Path": "m_Interpolate", "Kind": "Enum", "Type": "Enum", "Options": ["None", "Interpolate", "Extrapolate"], "Default": "None" } ] } ] }
 ```
 
-Up to 40 types, exact name matches first. Struct fields are listed under `Fields`, three levels deep.
+Up to 40 types, exact name matches first. Struct fields are listed under `Fields`, three levels deep. A type Unity cannot make, such as an abstract one, has `Error` instead of `Properties`.

@@ -148,6 +148,7 @@ namespace DotAsset.Tests
             string host = HostPrefab();
             var outer = new GameObject("Outer");
             Instance(host, outer);
+            Child(outer, "Unnamed").layer = 20;
             string outerPath = SavePrefab(outer);
             Shape shape = ExportShape()
                 .Add(Export("PrefabExport", Crate))
@@ -155,7 +156,8 @@ namespace DotAsset.Tests
                 .Add(ExportBroken("PrefabExport", host))
                 .Add(ExportBroken("PrefabExport", host, "-full -expand"))
                 .Add(Export("PrefabExport", GhostPrefab()))
-                .Add(ExportBroken("PrefabExport", outerPath, "-subtree=Outer/Host/Twin"));
+                .Add(ExportBroken("PrefabExport", outerPath, "-subtree=Outer/Host/Twin"))
+                .Add(ExportBroken("PrefabExport", outerPath));
             Check("PrefabExport", shape);
         }
 
@@ -363,6 +365,7 @@ namespace DotAsset.Tests
             var curve = new AnimationCurve(new Keyframe(0, 0), new Keyframe(1, 1), new Keyframe(2, 0) { weightedMode = WeightedMode.Both });
             AnimationUtility.SetKeyBroken(curve, 1, true);
             AnimationUtility.SetKeyLeftTangentMode(curve, 1, AnimationUtility.TangentMode.Linear);
+            AnimationUtility.SetKeyRightTangentMode(curve, 0, AnimationUtility.TangentMode.Constant);
             AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Transform), "m_LocalPosition.y"), curve);
             AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("", typeof(Animator), "Spine Front-Back"), AnimationCurve.Linear(0, 0, 1, 1));
             AnimationUtility.SetAnimationEvents(clip, new[]
@@ -513,7 +516,8 @@ namespace DotAsset.Tests
         {
             // A tooltip, an enum, a list, a struct, and a type Unity cannot make.
             Shape shape = ExportShape()
-                .Add(Export("TypeCatalogExport", null, "-filter=RunTestCatalog"));
+                .Add(Export("TypeCatalogExport", null, "-filter=RunTestCatalog"))
+                .Add(Export("TypeCatalogExport", null, "-filter=Collider2D -kind=component"));
             Check("TypeCatalogExport", shape);
         }
 
@@ -633,6 +637,11 @@ namespace DotAsset.Tests
             holder.item = new RunTestRefItem { x = 7 };
             AssetDatabase.CreateAsset(holder, data);
             Replace(data, "class: RunTestRefItem", "class: RunTestRefGone");
+            string moved = Folder + "/Moved.asset";
+            var other = ScriptableObject.CreateInstance<RunTestRefHolder>();
+            other.item = new RunTestRefItem { x = 8 };
+            AssetDatabase.CreateAsset(other, moved);
+            Replace(moved, "ns: DotAsset.Tests,", "ns: DotAsset.Gone,");
             // R6, a clip whose object is gone.
             var player = new GameObject("Player", typeof(Animator));
             Child(player, "Leg");
@@ -736,6 +745,12 @@ namespace DotAsset.Tests
             Frozen.Check("formats", new Dictionary<string, Dictionary<string, string>> { { "Plan", all } });
         }
 
+        // What a reader gets: a string that is not there is written as null.
+        static JObject Written(JObject result)
+        {
+            return JObject.Parse(result.ToString());
+        }
+
         [Test]
         public void RunResults()
         {
@@ -749,10 +764,10 @@ namespace DotAsset.Tests
             JObject failed = Run("DeleteAsset", "-apply -scandir=" + Folder, Red).ToJson();
             Check(new Dictionary<string, Shape>
             {
-                { "Run result", new Shape().Add(written) },
-                { "Run result dry", new Shape().Add(dry) },
-                { "Run result failed", new Shape().Add(failed) },
-                { "Run result unknown", new Shape().Add(new RunResult { RunName = "EditMaterial", Outcome = "unknown" }.ToJson()) },
+                { "Run result", new Shape().Add(Written(written)) },
+                { "Run result dry", new Shape().Add(Written(dry)) },
+                { "Run result failed", new Shape().Add(Written(failed)) },
+                { "Run result unknown", new Shape().Add(Written(new RunResult { RunName = "EditMaterial", Outcome = "unknown" }.ToJson())) },
             });
         }
 

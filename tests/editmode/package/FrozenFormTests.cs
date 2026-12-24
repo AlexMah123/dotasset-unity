@@ -185,6 +185,11 @@ namespace DotAsset.Tests
             Write("material", "'Properties': {'material': '" + green + "'}");
             AssetDatabase.DeleteAsset(green);
             found["a deleted asset"] = Read("material");
+            // A plan reads only so deep.
+            Write("data", "'Properties': {'data.inner.a': 4}");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Forms);
+            var data = new SerializedObject(prefab.GetComponent("RunTestForms")).FindProperty("data");
+            found["deeper than a read goes"] = ValueCodec.Read(data, new ReadOptions { MaxDepth = 0 }).ToString(Formatting.None);
             var stray = new GameObject("Stray");
             found["an object outside the export"] = ObjectRefs.Write(stray.transform, null).ToString(Formatting.None);
             Object.DestroyImmediate(stray);

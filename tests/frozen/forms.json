@@ -3,7 +3,8 @@
     "-maxarray=1": "[1,{\"$truncated\":3}]",
     "-maxstring=2": "\"ab...[truncated, 6 chars]\"",
     "a deleted asset": "{\"Missing\":true}",
-    "an object outside the export": "{\"Unresolved\":\"Stray\",\"Type\":\"Transform\"}"
+    "an object outside the export": "{\"Unresolved\":\"Stray\",\"Type\":\"Transform\"}",
+    "deeper than a read goes": "{\"inner\":{\"$truncated\":\"depth\"},\"b\":{\"$truncated\":\"depth\"}}"
   },
   "Hierarchy paths": {
     "exported": "Forms Forms/Twin[0] Forms/Twin[1] Forms/Odd\\/\\[Name\\]\\\\",

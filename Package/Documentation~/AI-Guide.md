@@ -85,6 +85,8 @@ The wrapper is `dotasset.py` (in the package's `Scripts~/`, or copied to the pro
 
 A copy does not update with the package: after a run it prints a `warning: dotasset.py is ...` line when the versions differ, so copy it again.
 
+An open editor takes runs while **Window > DotAsset > Accept tasks** is on. A project with the scripting define `DOTASSET_NO_QUEUE` never takes them, the wrapper then says the queue is paused.
+
 | Wrapper flag | Effect |
 | --- | --- |
 | `--project DIR` | the Unity project, default the one containing the current directory, or `DOTASSET_PROJECT` |
@@ -189,7 +191,7 @@ A tool result is the run's `--agent` output as text: the `task:` line (editor or
 
 Every run prints its log, then `[dotasset] <summary>` and the path of its log file. Lines starting `error:` and `warning:` are the ones to read first.
 
-The result JSON (`--json`, `--result`, the Unity CLI route) holds `DotAssetVersion`, `FormatVersion`, `RunName`, `ExitCode`, `DryRun`, `Summary`, `Error`, `Warnings` and `Errors` (counts), `Seconds`, `LogFile`, `Outputs`, `FailedTargets` and `Lines` (the log). A dry run adds `Plan`, `PlanTruncated` and `PlanTotals`, and a run that stopped partway can add `Outcome` (`unknown`). With `--json`, `ExitCode` is always the code the call exits with. A `--json` call that ends without a run result (no project, no Unity, the project held, scripts that do not compile, a bad argument, a timeout) prints `FormatVersion`, `ExitCode` and `Error`. One that gives up on a started task adds `Task`, `ResultPath` and, when a write is possible, `Outcome`.
+The result JSON (`--json`, `--result`, the Unity CLI route) holds `DotAssetVersion`, `FormatVersion`, `RunName`, `ExitCode`, `DryRun`, `Summary`, `Error`, `Warnings` and `Errors` (counts), `Seconds`, `LogFile`, `Outputs`, `FailedTargets` and `Lines` (the log). `Error` is null when the run succeeded, `Summary` and `LogFile` can be null when the run never finished. A dry run adds `Plan`, `PlanTruncated` and `PlanTotals`, and a run that stopped partway can add `Outcome` (`unknown`). With `--json`, `ExitCode` is always the code the call exits with. A `--json` call that ends without a run result (no project, no Unity, the project held, scripts that do not compile, a bad argument, a timeout) prints `FormatVersion`, `ExitCode` and `Error`. One that gives up on a started task adds `Task`, `ResultPath` and, when a write is possible, `Outcome`.
 
 | Exit code | Meaning |
 | --- | --- |

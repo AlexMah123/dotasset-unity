@@ -1,7 +1,9 @@
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 
 namespace DotAsset.Tests
@@ -12,6 +14,7 @@ namespace DotAsset.Tests
         const string Twins = Folder + "/Twins.prefab";
         const string Variant = Folder + "/TwinsVariant.prefab";
         const string Gone = Folder + "/Gone.mat";
+        const string GhostGuid = "0123456789abcdef0123456789abcdef";
 
         // Two BoxColliders, two children named Old, two materials and a text.
         static void SaveTwins()
@@ -111,6 +114,33 @@ namespace DotAsset.Tests
             Assert.IsTrue(Override(instance, "m_Materials.Array.data[0]").ContainsKey("Target"), instance.ToString());
             IsReference(instance, "m_Materials.Array.data[0]", JValue.CreateNull());
             IsReference(instance, "m_Materials.Array.data[1]", Missing());
+        }
+
+        // FL-6: a text cannot grow keys later. A script that is gone was left out.
+        [Test]
+        public void AStatesBehavioursAreObjects()
+        {
+            string path = Folder + "/Behaving.controller";
+            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(path);
+            AnimatorState state = controller.layers[0].stateMachine.AddState("Idle");
+            state.AddStateMachineBehaviour<RunTestBehaviour>();
+            AnimatorState ghost = controller.layers[0].stateMachine.AddState("Ghost");
+            ghost.AddStateMachineBehaviour<RunTestGoneBehaviour>();
+            ghost.AddStateMachineBehaviour<RunTestBehaviour>();
+            AssetDatabase.SaveAssetIfDirty(controller);
+            string text = Text(path);
+            string guid = AssetDatabase.AssetPathToGUID(ScriptPath<RunTestGoneBehaviour>());
+            StringAssert.Contains(guid, text);
+            AssetDatabase.DeleteAsset(path);
+            File.WriteAllText(Absolute(path), text.Replace(guid, GhostGuid));
+            AssetDatabase.ImportAsset(path);
+
+            JToken states = Export("AnimatorControllerExport", path)["Layers"][0]["StateMachine"]["States"];
+            JToken idle = states.First(s => (string)s["Path"] == "Idle")["Behaviours"];
+            Assert.IsTrue(JToken.DeepEquals(new JArray(new JObject { ["Type"] = "RunTestBehaviour" }), idle), states.ToString());
+            JToken lost = states.First(s => (string)s["Path"] == "Ghost")["Behaviours"];
+            Assert.IsTrue(JToken.DeepEquals(new JArray(new JObject { ["Type"] = "(Missing Script)", ["Missing"] = true },
+                new JObject { ["Type"] = "RunTestBehaviour" }), lost), states.ToString());
         }
     }
 }

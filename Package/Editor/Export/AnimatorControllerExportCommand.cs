@@ -1,5 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -29,6 +33,8 @@ namespace DotAsset
                     return false;
                 }
                 JObject json = ExportHelper.Header(ctx, path);
+                missingBehaviours = new HashSet<long>(MissingScripts.InAsset(path).Select(e => e.LocalId));
+                fileText = missingBehaviours.Count > 0 ? File.ReadAllText(DotAssetPaths.Absolute(path)) : string.Empty;
                 json["Parameters"] = new JArray(controller.parameters.Select(Parameter).ToArray());
                 var layers = new JArray();
                 for (int i = 0; i < controller.layers.Length; i++)
@@ -62,6 +68,13 @@ namespace DotAsset
         // State and sub-machine paths of the layer being exported, so transitions name their target by path.
         static readonly Dictionary<AnimatorState, string> statePaths = new Dictionary<AnimatorState, string>();
         static readonly Dictionary<AnimatorStateMachine, string> machinePaths = new Dictionary<AnimatorStateMachine, string>();
+
+        // The scripts of the controller being exported that Unity cannot load, by their ID in the file, and that file's
+        // text when there are any. Unity drops them from AnimatorState.behaviours, only the text still lists them.
+        static HashSet<long> missingBehaviours = new HashSet<long>();
+        static string fileText = string.Empty;
+        static readonly Regex BehaviourList = new Regex(@"^  m_StateMachineBehaviours:\r?\n((?:  - \{fileID: -?\d+\}\r?\n)+)", RegexOptions.Compiled | RegexOptions.Multiline);
+        static readonly Regex FileId = new Regex(@"-?\d+", RegexOptions.Compiled);
 
         public static void IndexPaths(AnimatorStateMachine sm, string prefix, Dictionary<AnimatorState, string> states, Dictionary<AnimatorStateMachine, string> machines)
         {
@@ -210,15 +223,59 @@ namespace DotAsset
             {
                 obj["IKOnFeet"] = true;
             }
-            if (s.behaviours.Length > 0)
+            JArray behaviours = Behaviours(s);
+            if (behaviours.Count > 0)
             {
-                obj["Behaviours"] = new JArray(s.behaviours.Where(b => b != null).Select(b => (object)TypeResolver.DisplayName(b.GetType())).ToArray());
+                obj["Behaviours"] = behaviours;
             }
             if (s.transitions.Length > 0)
             {
                 obj["Transitions"] = new JArray(s.transitions.Select(t => (JToken)Transition(t, owner)).ToArray());
             }
             return obj;
+        }
+
+        // Objects, so that more keys can come later. A missing script reads as it does among the components of a prefab.
+        static JArray Behaviours(AnimatorState s)
+        {
+            var loaded = new Queue<JObject>(s.behaviours.Where(b => b != null)
+                .Select(b => new JObject { ["Type"] = TypeResolver.DisplayName(b.GetType()) }));
+            var list = new JArray();
+            foreach (long id in BehaviourIds(s))
+            {
+                if (missingBehaviours.Contains(id))
+                {
+                    list.Add(new JObject { ["Type"] = "(Missing Script)", ["Missing"] = true });
+                }
+                else if (loaded.Count > 0)
+                {
+                    list.Add(loaded.Dequeue());
+                }
+            }
+            foreach (JObject b in loaded)
+            {
+                list.Add(b);
+            }
+            return list;
+        }
+
+        // The behaviours the file lists for the state, in order. Empty when the controller has no missing script.
+        static IEnumerable<long> BehaviourIds(AnimatorState s)
+        {
+            string guid;
+            long id;
+            if (missingBehaviours.Count == 0 || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(s, out guid, out id))
+            {
+                return new long[0];
+            }
+            Match header = Regex.Match(fileText, "^--- !u!1102 &" + id.ToString(CultureInfo.InvariantCulture) + "\\r?$", RegexOptions.Multiline);
+            if (!header.Success)
+            {
+                return new long[0];
+            }
+            int end = fileText.IndexOf("\n--- ", header.Index + header.Length, StringComparison.Ordinal);
+            string body = fileText.Substring(header.Index, (end < 0 ? fileText.Length : end + 1) - header.Index);
+            return FileId.Matches(BehaviourList.Match(body).Groups[1].Value).Cast<Match>().Select(m => long.Parse(m.Value, CultureInfo.InvariantCulture)).ToList();
         }
 
         public static JToken Motion(Motion motion)

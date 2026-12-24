@@ -284,7 +284,8 @@ namespace DotAsset.Tests
             idle.speedParameter = idle.timeParameter = idle.cycleOffsetParameter = "Float";
             idle.mirrorParameter = "Bool";
             idle.iKOnFeet = true;
-            idle.behaviours = new StateMachineBehaviour[] { ScriptableObject.CreateInstance<RunTestBehaviour>() };
+            idle.AddStateMachineBehaviour<RunTestBehaviour>();
+            idle.AddStateMachineBehaviour<RunTestGoneBehaviour>();
             AnimatorStateTransition full = idle.AddTransition(run);
             full.name = "Go";
             full.solo = full.mute = full.hasExitTime = full.canTransitionToSelf = true;
@@ -317,6 +318,7 @@ namespace DotAsset.Tests
             layers[1].avatarMask = Load<AvatarMask>(mask);
             hero.layers = layers;
             AssetDatabase.SaveAssetIfDirty(hero);
+            Replace(path, AssetDatabase.AssetPathToGUID(ScriptPath<RunTestGoneBehaviour>()), GhostGuid);
             Check("AnimatorControllerExport", ExportShape().Add(Export("AnimatorControllerExport", path)).Add(Export("AnimatorControllerExport", Door)));
         }
 

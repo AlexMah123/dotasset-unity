@@ -151,6 +151,8 @@ namespace DotAsset
                     ctx.Log.Warn("skipped " + path + ", only clips in .anim, .controller and .playable files are writable");
                     continue;
                 }
+                // Asked before the clips are loaded, told only when a curve matches.
+                string refused = WriteTarget.Refused(ctx, path);
                 bool single = AssetScan.HasExtension(path, ".anim");
                 List<AnimationClip> clips;
                 if (single)
@@ -217,6 +219,11 @@ namespace DotAsset
                 {
                     continue;
                 }
+                if (refused != null)
+                {
+                    ctx.FailTarget(path, refused);
+                    continue;
+                }
 
                 int count = changes.Sum(c => c.Count);
                 ctx.Log.Info((ctx.DryRun ? "would rebind " : "rebound ") + count + " curve(s) in " + path);
@@ -228,12 +235,6 @@ namespace DotAsset
                     continue;
                 }
 
-                string unsaved = OpenWork.UnsavedIn(path);
-                if (unsaved != null)
-                {
-                    ctx.FailTarget(path, unsaved);
-                    continue;
-                }
                 ctx.BeginTarget();
                 var snapshots = changes.Select(c => new AssetSnapshot(c.Clip)).ToList();
                 try

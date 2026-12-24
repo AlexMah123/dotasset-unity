@@ -185,7 +185,7 @@ namespace DotAsset
         {
             // A resave rewrites the file from disk. One the editor holds unsaved changes for would leave the editor
             // and the file disagreeing, and one side's changes lost.
-            string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path) ?? OpenSceneFiles.Changed(path);
+            string refused = WriteTarget.Refused(ctx, path, true) ?? OpenSceneFiles.Changed(path);
             if (refused != null || metaOnly)
             {
                 // The checks below are about the asset file, which -metaonly does not write.

@@ -46,16 +46,16 @@ namespace DotAsset
             foreach (JToken target in targets)
             {
                 string path = Json.Str(target, "AssetPath");
+                string refused = WriteTarget.Refused(ctx, path);
+                if (refused != null)
+                {
+                    ctx.FailTarget(path, refused);
+                    continue;
+                }
                 var mat = path != null ? AssetDatabase.LoadAssetAtPath<Material>(path) : null;
                 if (mat == null)
                 {
                     ctx.FailTarget(path ?? "(no AssetPath)", "no material at that path");
-                    continue;
-                }
-                string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
-                if (refused != null)
-                {
-                    ctx.FailTarget(path, refused);
                     continue;
                 }
                 if (AssetDatabase.IsForeignAsset(mat) || AssetImporter.GetAtPath(path) is ModelImporter)

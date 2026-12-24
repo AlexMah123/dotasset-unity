@@ -72,17 +72,17 @@ namespace DotAsset
             foreach (JToken target in targets)
             {
                 string path = Json.Str(target, "AssetPath") ?? "(no AssetPath)";
+                string refused = WriteTarget.Refused(ctx, path);
+                if (refused != null)
+                {
+                    ctx.FailTarget(path, refused);
+                    continue;
+                }
                 var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
                 var ops = Json.Get(target, "Ops") as JArray;
                 if (controller == null)
                 {
                     ctx.FailTarget(path, "no Animator Controller at that path");
-                    continue;
-                }
-                string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
-                if (refused != null)
-                {
-                    ctx.FailTarget(path, refused);
                     continue;
                 }
                 if (ops == null)

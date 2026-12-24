@@ -173,7 +173,7 @@ namespace DotAsset
                 ctx.Log.Warn(path + ": " + missing.Count + " missing script(s) left as they are, " + skipped);
                 return true;
             }
-            error = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
+            error = WriteTarget.Refused(ctx, path);
             if (error != null)
             {
                 return false;

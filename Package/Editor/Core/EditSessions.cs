@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -322,7 +324,8 @@ namespace DotAsset
             var files = AssetDatabase.IsValidFolder(path) ? AssetScan.All(roots) : new System.Collections.Generic.List<string> { path };
             foreach (string file in files)
             {
-                if (!AssetDatabase.IsMainAssetAtPathLoaded(file))
+                // A scene is checked above. Its asset holds no work, and Unity logs an error when its objects are asked for.
+                if (AssetScan.HasExtension(file, ".unity") || !AssetDatabase.IsMainAssetAtPathLoaded(file))
                 {
                     continue;
                 }
@@ -370,6 +373,49 @@ namespace DotAsset
                     uses.Add(path, holder);
                 }
             }
+        }
+    }
+
+    // May a run write the file at path? Every run that saves an asset from what Unity has loaded asks here first.
+    internal static class WriteTarget
+    {
+        // Why path must not be written, or null. Call it before anything is loaded from path: a file another program
+        // changed since Unity imported it is imported again, or the save would put the old content back over it. A dry
+        // run does the same, it only reads the disk. A prefab is left alone, PrefabSession reads the file itself: only a
+        // run that saves what Unity has loaded passes loadedPrefab.
+        public static string Refused(RunContext ctx, string path, bool loadedPrefab = false)
+        {
+            return ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path) ?? ReadAgain(ctx, path, loadedPrefab);
+        }
+
+        static string ReadAgain(RunContext ctx, string path, bool loadedPrefab)
+        {
+            // SceneSession reads a scene from its file or asks OpenSceneFiles, SettingsFile reads ProjectSettings/.
+            if (string.IsNullOrEmpty(path) || AssetScan.HasExtension(path, ".unity") || (!loadedPrefab && AssetScan.HasExtension(path, ".prefab"))
+                || SettingsFile.Is(path) || AssetDatabase.IsValidFolder(path) || HostRefresh.Compare(path) != HostRefresh.Held.Changed)
+            {
+                return null;
+            }
+            string abs = DotAssetPaths.Absolute(path);
+            if (!File.Exists(abs) || !File.Exists(abs + ".meta"))
+            {
+                // An import would drop the asset, or write a new .meta. A save would bring back what somebody deleted.
+                return path + (File.Exists(abs) ? ": its .meta" : string.Empty) + " was deleted on disk and Unity has not noticed. " + AssetScan.RefreshHow;
+            }
+            if (AssetDatabase.GetMainAssetTypeAtPath(path) == typeof(GameObject))
+            {
+                // The import of a model or a prefab also builds the prefabs made from it again, over their unsaved changes.
+                string user = HostRefresh.DirtyFiles().FirstOrDefault(p => AssetScan.HasExtension(p, ".prefab")
+                    && AssetDatabase.GetDependencies(p, true).Contains(path, StringComparer.OrdinalIgnoreCase));
+                if (user != null)
+                {
+                    return path + " was changed on disk, and reading it again would drop the unsaved changes of " + user
+                        + " in the editor. Save them (File > Save Project) or discard them first";
+                }
+            }
+            AssetDatabase.ImportAsset(path);
+            ctx.Log.Info("read " + path + " again, it was changed on disk");
+            return null;
         }
     }
 

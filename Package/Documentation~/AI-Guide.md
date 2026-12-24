@@ -169,7 +169,7 @@ unity command dotasset run --name PrefabExport --assets "Assets/Prefabs/Player.p
 | `owner` | who starts the run, as the wrapper's `--caller`: the journal keeps it, so `UndoRun -run=last` with the same `owner` (or the same `--caller` in the wrapper) takes back your own run. `DOTASSET_CALLER` is not read here |
 | `timeout` | whole seconds the CLI waits, default 1800 (`--timeout 1.5` is refused, exit 2). A run that outlasts it still finishes and writes, so read its log before you rerun it |
 
-Unlike `dotasset.py`, this route imports nothing before a run and has no `--refresh`. After another program wrote a file (a script, a PNG), run `unity recompile` first.
+Unlike `dotasset.py`, this route imports nothing before a run and has no `--refresh`. After another program wrote a file (a script, a PNG), run `unity recompile` first. Only the target of an Edit or Migrate run needs none: when its file changed on disk, the run reads it again before it changes it, the dry run too, so that change is kept (`read <path> again, it was changed on disk` in the log). Exports and audits show what Unity imported last.
 
 A run that exits 0 or 3 (an audit with issues) returns the result JSON (`--result-only` prints just that), the same as `--json`. Any other exit fails the command with `exit <code>, <summary>` and the run's lines as the message. The CLI's exit codes are its own, not DotAsset's, so read the message. After a failed or timed-out run that could write, read the run's log before you run it again. Exit codes, `job batch`, MCP marking and what has no CLI form: [`dotasset run` through the CLI](Unity-CLI-and-MCP.md#dotasset-run-through-the-cli).
 

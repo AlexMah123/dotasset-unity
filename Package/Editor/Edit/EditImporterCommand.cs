@@ -129,16 +129,16 @@ namespace DotAsset
 
         static bool WriteOne(RunContext ctx, string path, JToken target)
         {
+            string refused = WriteTarget.Refused(ctx, path);
+            if (refused != null)
+            {
+                ctx.FailTarget(path, refused);
+                return false;
+            }
             AssetImporter importer = AssetImporter.GetAtPath(path);
             if (importer == null)
             {
                 ctx.FailTarget(path, "has no importer");
-                return false;
-            }
-            string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
-            if (refused != null)
-            {
-                ctx.FailTarget(path, refused);
                 return false;
             }
             ctx.BeginTarget();

@@ -165,7 +165,7 @@ namespace DotAsset
         }
 
         // Files of the project that hold unsaved changes in memory: main and sub-assets, import settings, project settings.
-        static List<string> DirtyFiles()
+        internal static List<string> DirtyFiles()
         {
             var files = new SortedSet<string>(StringComparer.Ordinal);
             foreach (Object o in Resources.FindObjectsOfTypeAll<Object>())

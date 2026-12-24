@@ -99,7 +99,7 @@ How to call it is in [AI-Guide.md](AI-Guide.md#through-the-unity-cli). Tested 20
 - 17 (unavailable) did not come up: `dotasset list --timeout 5`, sent while an `eval` kept a `--serve` host busy for 20 s, waited and exited 0 after 18 s.
 - `unity --help` marks with `*` the codes where the same command can succeed when run again, 12, 14, 17 and 18 among them. For a write that is no go-ahead: after 14 or 18 the run may still write, so read its log first. 6 is not marked, read the log there too.
 - MCP clients see `dotasset_run` marked destructive, because it takes `confirm`, and `dotasset_list` read-only. The destructive marking covers the Export and Audit runs too, which never write.
-- No refresh comes before a run, so a file another program wrote is not seen until `unity recompile` imports it, scripts and other assets alike. `dotasset.py` refreshes by itself.
+- No refresh comes before a run, so a file another program wrote is not seen until `unity recompile` imports it, scripts and other assets alike. Only the target of an Edit or Migrate run is read again when it changed on disk. `dotasset.py` refreshes by itself.
 - `--owner <name>` is kept in the run's journal as the wrapper's `--caller` is, and `UndoRun -run=last` needs the same one. It is not called `--caller` because CLI 1.4.0 has one of its own, which would never reach DotAsset.
 - Runs are reported after the open scenes they saved have settled, and wait for a queued run that is still settling.
 - `unity command job batch` refuses `dotasset run` (`not_batchable`, it is async, exit 6): DotAsset writes files that Undo cannot revert, so run it on its own, before or after the batch. With `--result-only` the refusal reads only "Unknown error", `--format json` shows the reason.

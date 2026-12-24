@@ -87,6 +87,8 @@ namespace DotAsset
                     ctx.Log.Warn("skipped " + path + ", only .mat files are writable materials");
                     continue;
                 }
+                // Asked before the material is loaded, told only when the material saves the property.
+                string refused = WriteTarget.Refused(ctx, path);
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (mat == null)
                 {
@@ -109,6 +111,11 @@ namespace DotAsset
                 SerializedProperty old = Find(so, from, out fromGroup);
                 if (old == null)
                 {
+                    continue;
+                }
+                if (refused != null)
+                {
+                    ctx.FailTarget(path, refused);
                     continue;
                 }
                 SerializedProperty existing = Find(so, to, out toGroup);
@@ -144,12 +151,6 @@ namespace DotAsset
                     continue;
                 }
 
-                string unsaved = OpenWork.UnsavedIn(path);
-                if (unsaved != null)
-                {
-                    ctx.FailTarget(path, unsaved);
-                    continue;
-                }
                 ctx.BeginTarget();
                 using (var snapshot = new AssetSnapshot(mat))
                 {

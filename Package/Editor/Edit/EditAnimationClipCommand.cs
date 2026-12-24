@@ -95,17 +95,17 @@ namespace DotAsset
                 string path = Json.Str(target, "AssetPath") ?? "(no AssetPath)";
                 string clipName = Json.Str(target, "Clip");
                 string label = clipName != null ? path + " :: " + clipName : path;
+                string refused = WriteTarget.Refused(ctx, path);
+                if (refused != null)
+                {
+                    ctx.FailTarget(label, refused);
+                    continue;
+                }
                 string error;
                 AnimationClip clip = Find(path, clipName, out error);
                 if (clip == null)
                 {
                     ctx.FailTarget(label, error);
-                    continue;
-                }
-                string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
-                if (refused != null)
-                {
-                    ctx.FailTarget(label, refused);
                     continue;
                 }
                 if (AssetImporter.GetAtPath(path) is ModelImporter)

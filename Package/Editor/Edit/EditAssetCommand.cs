@@ -54,17 +54,17 @@ namespace DotAsset
             {
                 string path = Json.Str(target, "AssetPath");
                 string label = path + (Json.Has(target, "Sub") ? " :: " + Json.Str(target, "Sub") : string.Empty);
+                string refused = WriteTarget.Refused(ctx, path);
+                if (refused != null)
+                {
+                    ctx.FailTarget(label, refused);
+                    continue;
+                }
                 string error;
                 Object obj = Resolve(target, out error);
                 if (obj == null)
                 {
                     ctx.FailTarget(label, error);
-                    continue;
-                }
-                string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);
-                if (refused != null)
-                {
-                    ctx.FailTarget(label, refused);
                     continue;
                 }
                 if (AssetDatabase.IsForeignAsset(obj))

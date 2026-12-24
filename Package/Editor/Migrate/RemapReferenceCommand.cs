@@ -121,10 +121,10 @@ namespace DotAsset
                 {
                     continue;
                 }
-                string readOnly = ReadOnly.Reason(path);
-                if (readOnly != null)
+                string refused = WriteTarget.Refused(ctx, path);
+                if (refused != null)
                 {
-                    ctx.FailTarget(path, readOnly);
+                    ctx.FailTarget(path, refused);
                     continue;
                 }
                 var all = new Dictionary<Object, Object>();
@@ -322,11 +322,7 @@ namespace DotAsset
         static bool Remap(RunContext ctx, string path, Dictionary<Object, Object> map, HashSet<Object> unmapped, Dictionary<string, GameObject> swaps, out int count, out string error)
         {
             count = 0;
-            error = OpenWork.UnsavedIn(path);
-            if (error != null)
-            {
-                return false;
-            }
+            error = null;
             Type main = AssetDatabase.GetMainAssetTypeAtPath(path);
             if (path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
             {

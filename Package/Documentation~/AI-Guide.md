@@ -67,7 +67,7 @@ DotAsset changes assets. It does not drive the editor. When the Unity CLI, an MC
 
 | Job | Use | Why |
 | --- | --- | --- |
-| Move, rename or delete assets, repoint references or scripts, keep values after a field or shader property rename | DotAsset Migrate | Of the others checked, only Asset Usage Detector repoints references, from code in the editor (read in its source, not run). DotAsset does a dry run first, and keeps a journal `UndoRun` takes back |
+| Move, rename or delete assets, repoint references or scripts, keep values after a field or shader property rename | DotAsset Migrate | Of the others checked, Asset Usage Detector repoints references from code in the editor (read in its source, not run) and the paid Find Reference 2 replaces them (vendor page). DotAsset does a dry run first, and keeps a journal `UndoRun` takes back |
 | Change prefabs, scenes, materials, importers or controllers in a way that can be repeated and reviewed | DotAsset Edit, after an export | A spec in a file, the same value format as the export, all or nothing per asset |
 | Find broken references, unused assets, wrong texture or material settings, then fix them | DotAsset Audit and its fix spec | The report names the fix run and writes its spec |
 | Code and performance analysis | Unity CLI `diagnostics run_audit` (Project Auditor) | DotAsset audits asset settings and references only |
@@ -82,6 +82,8 @@ An agent can mix them in one task: build and test through the Unity CLI, change 
 ## Call templates
 
 The wrapper is `dotasset.py` (in the package's `Scripts~/`, or copied to the project root by the **Copy dotasset.py** button in `Window > DotAsset`). Run it from anywhere inside the project, or give `--project`.
+
+Write an option in full: a shortened one, such as `--proj`, is not promised and can stop working when a release adds an option.
 
 A copy does not update with the package: after a run it prints a `warning: dotasset.py is ...` line when the versions differ, so copy it again.
 
@@ -234,6 +236,7 @@ What a script can rely on from 0.12.0 on:
 | A path with `..`, `./` or `assets/` in lower case | Refused with exit 2 before anything is written. Give the plain `Assets/...` path |
 | Quotes in `--args` | An unclosed quote is refused. Inside a quoted value write `\"`, but right before a space or the end of `--args` it closes the value (so `-scandir="Assets\Art\"` works) |
 | Editing an asset in a package from the registry or git | Refused as read-only, in the dry run too. Embed the package (move it into `Packages/`) first |
+| A file marked read-only, for example by a Git LFS lock | A run writes over it and removes the mark, `-apply` needs no lock. Take the lock first. `UndoRun` refuses a read-only file until you clear the mark |
 | Editing a material inside a model, or a model as a prefab | Refused, the importer owns them. See [EditMaterial](Edit.md#editmaterial), or use `EditImporter` or a `PrefabVariant` |
 | Writing `m_GameObject`, `m_Children` and similar | Refused, use the [hierarchy ops](Edit.md#hierarchy-ops) |
 | Writing `mass` instead of `m_Mass` | Works, a key without `m_` is retried with it. A wrong name fails with the real names |

@@ -128,8 +128,9 @@ namespace DotAsset.Tests
                             p.intValue = p.name.EndsWith("MaxTextureSize", System.StringComparison.Ordinal)
                                 ? step > 0 ? p.intValue * 2 : p.intValue / 2 : p.intValue + step;
                         }
-                        // No values Unity has.
-                        if ((path == "m_AlphaIsTransparency" && (p.intValue < 0 || p.intValue > 1)) || (path == "m_TextureShape" && p.intValue == 0))
+                        // No values Unity has. Unity 6 corrects the last two by itself, 2022.3 does not.
+                        if ((path == "m_AlphaIsTransparency" && (p.intValue < 0 || p.intValue > 1)) || (path == "m_TextureShape" && p.intValue == 0)
+                            || (path == "m_NPOTScale" && p.intValue < 0) || (p.name == "m_TextureFormat" && p.intValue == 0))
                         {
                             clean.Dispose();
                             continue;

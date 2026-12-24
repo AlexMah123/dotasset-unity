@@ -249,7 +249,7 @@ The plan and the log name layers and pairs (`Layers.8`, `Collisions.Enemy/Enemy`
 
 ## EditMaterial
 
-A material inside a model (`.fbx`) is refused, it is rebuilt on every import. Extract it, or remap it in the model's importer with `EditImporter`.
+A material inside a model (`.fbx`) is refused, it is rebuilt on every import. Extract it, or [remap it](Import.md#models-from-blender) in the model's importer with `EditImporter`.
 
 ```json
 {
@@ -399,6 +399,8 @@ Every op takes `Layer` (name or index, default 0). States are paths inside the l
 | `SetTransition` | `From`, `To`, `Index` (when several match), `Name`, `Solo`, `Mute`, `HasExitTime`, `ExitTime`, `Duration`, `FixedDuration`, `Offset`, `Interruption` (`None`, `Source`, `Destination`, `SourceThenDestination`, `DestinationThenSource`), `OrderedInterruption`, `CanTransitionToSelf`, `Conditions` (replaces all) |
 | `RemoveTransition` | `From`, `To`, `Index` |
 
+Units of a transition: `Duration` is in seconds when `FixedDuration` is true, else a share of the source state's length (0.25 is a quarter). `ExitTime` is a share of the source state's length (1 is once through), `Offset` a share of the target state's length.
+
 A transition op whose `From` or `To` is `Exit`, `Entry` or `AnyState` fails while the layer has a top-level state of that name, rename the state first.
 
 `Motion` is a clip path, `{"Asset": "Assets/Models/Hero.fbx", "Sub": "Run", "Type": "AnimationClip"}` for a clip inside a model, `null`, or a blend tree block as exported (`BlendTree`, `BlendType`, `Parameter`, `ParameterY`, `Children[]` with `Motion`, `Threshold` / `Position` / `DirectParameter`, `TimeScale`, `Mirror`; children can be blend trees).
@@ -450,6 +452,8 @@ Curves are named by `Path` (the object below the animated root, `""` for the roo
 A float key: `Time`, `Value` (a number, or `true`/`false` for `m_IsActive` and `m_Enabled`), `InTangent`, `OutTangent`, `InMode`, `OutMode` (`Free`, `Auto`, `Linear`, `Constant`, `ClampedAuto`), `Broken`, `WeightedMode` (`None`, `In`, `Out`, `Both`), `InWeight`, `OutWeight`. A side with no mode is `Free` when its tangent is given and `ClampedAuto` (the editor's default) otherwise. Two keys at one time fail. Unity marks a key broken when a mode is set on it. `Broken` decides otherwise, and a key that names both modes and both tangents without it, as the export does, is not broken. A key `SetKeys` or `RemoveKeys` keeps stays as it was. The keys are read back after the write, a key Unity did not keep fails the target. A curve in `Properties` (an `AnimationCurve` field) takes the same key names, but a side with neither mode nor tangent is flat there, see [Value format](Export.md#value-format).
 
 `Check` (default `true`): a curve the clip does not have yet must bind to an animatable property of `Type` on a GameObject, so `m_LocalPositon.x` fails instead of becoming a curve that animates nothing. The check adds the component to an inactive temporary object, no script's `Awake` or `OnEnable` runs. A curve for a property only a configured object has (a blend shape weight, a material property under `material.`) fails the check, set `"Check": false` for it. So does the root's own `m_IsActive`, which Unity animates only below the root. With the check, a float property fails with `SetObjectCurve` and an object reference with `SetCurve`.
+
+Every time in a clip, of keys, events, `StartTime`, `StopTime` and `AdditiveReferencePoseTime`, is in seconds. `CycleOffset` is a share of the clip.
 
 `Settings` takes the `AnimationClipSettings` fields `AnimationClipExport` prints: `LoopTime`, `LoopBlend` (Loop Pose), `CycleOffset`, `StartTime`, `StopTime`, `Mirror`, `HeightFromFeet`, `Level`, `OrientationOffsetY`, `KeepOriginalOrientation`, `KeepOriginalPositionY`, `KeepOriginalPositionXZ`, `LoopBlendOrientation`, `LoopBlendPositionY`, `LoopBlendPositionXZ`, `AdditiveReferencePoseClip` (a clip, `null` clears), `AdditiveReferencePoseTime`. `FrameRate` is a number above 0. The true/false settings and `Legacy` take only `true` or `false`, not `"true"` or a number.
 

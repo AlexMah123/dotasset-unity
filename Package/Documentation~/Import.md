@@ -70,6 +70,8 @@ Entries run in order, so a later entry can use what an earlier one created. Each
 | `AnimationClip` | `FrameRate`, `Legacy` (`true` for the legacy Animation component), `Settings` and `Ops` ([clip ops](Edit.md#editanimationclip)). The path ends in `.anim`. The clip is filled before it is written, so a failed op leaves no file |
 | `Scene` | `Setup`: `Empty` (default) or `Default` (camera and light), in any case, anything else fails the entry, `Ops` (hierarchy ops, `Parent` omitted means a scene root), `AddToBuild` (appends it to the Build Settings scene list, `UndoRun` takes it out again) |
 
+With an unsaved Untitled scene open, as right after `--launch`, a `Scene` entry fails. Open a saved scene first, `dotasset.py --open-scene <scene>`, which needs `--force` if the Untitled one has changes, and `--force` discards them.
+
 Paths must be under `Assets/`. Every entry's `Kind`, `Path` and keys are checked before anything is created, and a mistake in any entry is refused with exit 2, so a misspelt `Propeties` cannot be dropped silently and a bad third entry leaves the first two uncreated. A path with a `.` or `..` segment, or starting `assets/` in the wrong case, is refused too.
 
 A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "last"`, `"Components": "BoxCollider"`) fails its entry with a message naming the key, and nothing of that entry is created. The other entries still run. The accepted forms are the ones in [Edit.md](Edit.md).
@@ -130,6 +132,26 @@ Slicing changes import settings, so it is an [EditImporter](Edit.md#sprite-sheet
 ```
 
 The cells count from the top left, row by row: `walk_0`, `walk_1` and so on. The pivot is the bottom centre, as fractions of the frame. Run it again when the image grew by rows at the bottom, sprites in use keep their ids. For frames of different sizes give a list with a `Rect` each, see [Sprite sheets](Edit.md#sprite-sheets).
+
+## Models from Blender
+
+Unity imports a model from its file, no run creates one. An FBX with Blender's default export settings arrives turned -90 degrees around X and at scale 100. Export it with these settings, and it arrives upright at scale 1:
+
+```python
+bpy.ops.export_scene.fbx(filepath="C:/Game/Assets/Models/Hero.fbx", apply_scale_options="FBX_SCALE_ALL", bake_space_transform=True)
+```
+
+In the export window they are Apply Scalings: FBX All, and Apply Transform. `PrefabExport` on the model shows the rotation and scale it arrived with.
+
+To give a model your own materials, remap them by the names they have in the model, which `PrefabExport` shows under `m_Materials`. `EditImporter` writes the whole list, so keep the entries that `ImporterExport` already lists:
+
+```json
+{ "Targets": [ { "AssetPath": "Assets/Models/Hero.fbx", "Properties": { "m_ExternalObjects": [
+  { "first": { "type": "UnityEngine:Material", "assembly": "UnityEngine.CoreModule", "name": "Wood" },
+    "second": "Assets/Materials/Red.mat" } ] } } ] }
+```
+
+After a model was exported again, run `AuditMissingReference`: it reports a mesh, material or clip that prefabs and scenes used and that was renamed or removed. It does not report an override on an object that is gone from the model. A material that was renamed needs its entry in the list again.
 
 ## Exit codes
 

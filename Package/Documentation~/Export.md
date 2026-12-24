@@ -253,7 +253,7 @@ Names a property before a material exists: URP Lit's color is `_BaseColor`. Give
 }
 ```
 
-State `Path`s, transition `To`s and blend tree blocks are exactly what `EditAnimatorController` takes. Three things are export only: a transition's `ToStateMachine` (a transition into a sub-state machine), a sub-state machine's `ExitTransitions`, and `Behaviours`. `AddTransition` targets states and `Exit` only. A synced layer reports `SyncedLayer` instead of a state machine. A state with scripts lists them in `Behaviours`, one `{"Type": "FootstepSound"}` each, with `"Type": "(Missing Script)"` and `Missing: true` for a missing script. To add one, call `state.AddStateMachineBehaviour<T>()` in [a run of your own](Own-Runs.md).
+State `Path`s, transition `To`s and blend tree blocks are exactly what `EditAnimatorController` takes, in [the same units](Edit.md#editanimatorcontroller). Three things are export only: a transition's `ToStateMachine` (a transition into a sub-state machine), a sub-state machine's `ExitTransitions`, and `Behaviours`. `AddTransition` targets states and `Exit` only. A synced layer reports `SyncedLayer` instead of a state machine. A state with scripts lists them in `Behaviours`, one `{"Type": "FootstepSound"}` each, with `"Type": "(Missing Script)"` and `Missing: true` for a missing script. To add one, call `state.AddStateMachineBehaviour<T>()` in [a run of your own](Own-Runs.md).
 
 ## AnimationClipExport
 

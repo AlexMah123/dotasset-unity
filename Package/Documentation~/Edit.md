@@ -77,6 +77,12 @@ Same spec and ops, `AssetPath` a `.unity`.
 
 A missing `Parent` in `AddGameObject` / `AddPrefabInstance` / `Reparent` means a scene root.
 
+No run sets or shows a scene's fog, ambient light or skybox (Unity's `RenderSettings`), a run for them is planned after 1.0.0. Until then use `unity command script eval` with the scene open (`dotasset.py --open-scene <scene>`), or a run of your own. The journal does not see what eval writes, so commit first:
+
+```bash
+unity command script eval --code 'UnityEngine.RenderSettings.fog = true; var s = UnityEngine.SceneManagement.SceneManager.GetActiveScene(); UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(s); UnityEditor.SceneManagement.EditorSceneManager.SaveScene(s); return s.path;'
+```
+
 The diff of a saved scene with a canvas can show more than the plan. Unity computes the RectTransform of a root canvas from the screen, and writes zeros for its scale, anchors, size and pivot when it saves the scene. It sets them again when it loads the scene. A second save changes nothing more.
 
 ## Hierarchy ops

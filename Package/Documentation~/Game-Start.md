@@ -70,13 +70,29 @@ curl.exe -fsSL -o CLAUDE.md https://raw.githubusercontent.com/AlexMah123/dotasse
 
 They print nothing when they work. Check that both files exist, then:
 
+A third file, `.gitattributes`, keeps Unity's files with the line endings it writes, and puts large files into Git LFS. Set it up before the first commit: GitHub refuses a file over 100 MB, and moving a file to LFS later rewrites the history.
+
+```
+* text=auto eol=lf
+*.fbx filter=lfs diff=lfs merge=lfs -text
+*.blend filter=lfs diff=lfs merge=lfs -text
+*.png filter=lfs diff=lfs merge=lfs -text
+*.jpg filter=lfs diff=lfs merge=lfs -text
+*.psd filter=lfs diff=lfs merge=lfs -text
+*.wav filter=lfs diff=lfs merge=lfs -text
+*.mp3 filter=lfs diff=lfs merge=lfs -text
+*.ogg filter=lfs diff=lfs merge=lfs -text
+```
+
 ```bash
 git init -b main
+git lfs install
 git add -A
 git commit -m "New Unity project"
 ```
 
-- Many lines `LF will be replaced by CRLF` are harmless.
+- `git: 'lfs' is not a git command`: the owner installs [Git LFS](https://git-lfs.com).
+- A run writes over a file that LFS locking made read-only, so lock a file before a run changes it.
 - `Library` must not be in the commit. If it is, `.gitignore` was missing: run `git rm -r -q --cached Library` and commit again.
 - `Please tell me who you are`: Git has no name and email yet. Ask the owner which to use.
 
@@ -459,7 +475,11 @@ python dotasset.py EditScene --args "-spec=Specs/label.json -apply" --agent
 
 The dry run prints `plan: 4 changes in 1 target`, the second command `exit 0 EditScene succeeded`. Run the second one once only: after that the spec fails with `2 GameObjects are named 'Screen'`.
 
-When Unity draws letters for the first time, it writes them into `Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset`. So that file shows in `git status` while Unity is up, and goes back once Unity has quit. There is nothing to do about it.
+When Unity draws letters for the first time, it writes them into `Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset`. That file then shows in `git status`, and while Unity is up a run can warn `files written to disk were not imported`: `--quit` before the next run that needs new files. Nothing in the change is yours. If the file still shows after `--quit`, run `git checkout -- "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset"`.
+
+**A bar or a panel** needs a sprite. Unity's own UI sprites are not files in `Assets`, name one like this in a `Set` op on an `Image`: `"m_Sprite": { "Asset": "Resources/unity_builtin_extra", "Sub": "UISprite", "Type": "Sprite" }`.
+
+**Models from Blender** need two export settings, and an audit after each new export: [Import.md](Import.md#models-from-blender).
 
 **g. Close Unity.** Building needs the project for itself:
 

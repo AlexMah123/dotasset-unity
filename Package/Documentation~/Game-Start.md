@@ -477,6 +477,8 @@ The dry run prints `plan: 4 changes in 1 target`, the second command `exit 0 Edi
 
 When Unity draws letters for the first time, it writes them into `Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset`. That file then shows in `git status`, and while Unity is up a run can warn `files written to disk were not imported`: `--quit` before the next run that needs new files. Nothing in the change is yours. If the file still shows after `--quit`, run `git checkout -- "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset"`.
 
+The file of the label names no font, and TextMeshPro takes its default one in the game. [Edit.md](Edit.md#hierarchy-ops) says how to set a font.
+
 **A bar or a panel** needs a sprite. Unity's own UI sprites are not files in `Assets`, name one like this in a `Set` op on an `Image`: `"m_Sprite": { "Asset": "Resources/unity_builtin_extra", "Sub": "UISprite", "Type": "Sprite" }`.
 
 **Models from Blender** need two export settings, and an audit after each new export: [Import.md](Import.md#models-from-blender).
@@ -486,6 +488,14 @@ When Unity draws letters for the first time, it writes them into `Assets/TextMes
 ```bash
 python dotasset.py --quit
 ```
+
+### Pictures of the game
+
+An agent sees the game through pictures, and a PlayMode test can take them at any moment of the game. Run it with Unity closed: `unity test --mode PlayMode`. A `--serve` host has no graphics device, a picture taken there is plain grey.
+
+- Give the camera a `RenderTexture`: `RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = view })`. Then make it `RenderTexture.active`, read it with `Texture2D.ReadPixels` and write `EncodeToPNG()` to a file under `Builds/`, which Git ignores.
+- A canvas in the mode Screen Space - Overlay belongs to no camera. For the picture, set its `renderMode` to `ScreenSpaceCamera` and its `worldCamera` to the camera.
+- Start the test with `Assume.That(SystemInfo.graphicsDeviceType, Is.Not.EqualTo(GraphicsDeviceType.Null))`. In a host it then does not count as failed.
 
 ## 11. Build for Windows (80 s, later builds 20 s)
 
@@ -544,6 +554,28 @@ The first build also changes a few files under `Assets/Settings` and `ProjectSet
 
 The project is ready. Its `CLAUDE.md` holds the rules for the work that follows.
 
+## Keep a list for DotAsset
+
+When DotAsset cannot do something, or does it badly, write it into `DotAsset-findings.md` in the folder `Docs`, at once, while you still know the message. Three things per entry: what you tried, what happened, what you did instead. Start with the exact command and error.
+
+It keeps the next agent from the same detour, and it is what a fix starts from. Report an entry as an [issue](https://github.com/AlexMah123/dotasset-unity/issues), without the names and files of your game. Do not change the package inside your project, stay on the pinned release until a new one is out.
+
+## Several agents at once
+
+Only one Unity can have a project folder open, so each agent gets a folder of its own: a Git worktree with its own copy of `Library`. Without the copy, the first start imports the whole project again. Close Unity first, then from the project folder:
+
+```bash
+python dotasset.py --quit
+git worktree add ../MyGame-sea -b task/sea
+cp -r Library ../MyGame-sea/Library
+```
+
+- Each agent works, starts `--serve` and tests in its own folder, with its own `--caller`.
+- **One owner per prefab and per scene.** Git merges code well. Two versions of one prefab it can merge into a broken file. Whoever needs a change in somebody else's prefab asks its owner.
+- Agree on the names first: classes, public methods and prefab paths that one agent's work needs from another's.
+- Git ignores `Specs/`, so a new worktree has none. When a script writes a long spec, commit the script. It also builds the asset again, see [Change what a spec made](Import.md#change-what-a-spec-made).
+- Merge one branch at a time. Then compile and test in the main folder.
+
 ## What needs an open Unity
 
 | Command | Unity | The other way |
@@ -572,6 +604,8 @@ python -c "import xml.etree.ElementTree as E; [print(t.get('fullname'), t.findte
 
 | You see | Do this |
 | :-- | :-- |
+| `Unity exited with ... before its task queue came up`, from `--serve` | Often the scripts do not compile. `python dotasset.py --list --agent` prints the errors |
+| `cannot start Unity: [WinError 6] The handle is invalid` | You run without a console. Give the command an empty stdin: `< /dev/null` at its end in Git Bash, `$null \|` before it in PowerShell |
 | `is already open in a running Editor` | `python dotasset.py --quit`, then repeat the command |
 | `No Pipeline instance found` | No Unity is open. `python dotasset.py --serve`, then repeat |
 | `--quit` is refused, `was started by caller ...` | Somebody else started that Unity. If it was you, add the same `--caller` as for `--serve` |

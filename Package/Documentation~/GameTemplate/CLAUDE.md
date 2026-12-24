@@ -8,7 +8,9 @@ A Unity project that agents work in without a Unity window. Run every command fr
 - Never edit `.prefab`, `.unity`, `.asset`, `.mat` or `.meta` files by hand, and never invent a GUID or fileID.
 - Export first, then dry run, read the `plan:` lines, then `-apply`, then export again.
 - Add `--caller <your name>` to every `dotasset.py` call. Then `UndoRun -run=last` and `--quit` only touch your own work.
-- Spec files go into `Specs/`, which Git ignores.
+- Spec files go into `Specs/`, which Git ignores. Commit a script that writes a long spec.
+- `CreateAsset` skips what exists. Change a prefab with `EditPrefab`: deleting and creating it gives a new GUID, and every scene that holds it loses it.
+- What DotAsset could not do or did badly goes into `DotAsset-findings.md` in the folder `Docs`: what you tried, what happened, what you did instead.
 - `Assets/InputSystem_Actions.inputactions` is JSON and may be edited as text. Keep every `id`, give a new entry a new one.
 
 ## Compile, test, build
@@ -17,12 +19,15 @@ A Unity project that agents work in without a Unity window. Run every command fr
 - While it runs: `unity recompile` after every script change, then `unity command test run --mode EditMode`.
 - While it is closed: `unity test --mode EditMode`, and
   `unity build --target StandaloneWindows64 --output Builds/Windows/Game.exe --no-tail`.
+- `--serve` does not come up: `python dotasset.py --list --agent` prints the compile errors.
+- Pictures of the game come from a PlayMode test with Unity closed (`unity test --mode PlayMode`). `--serve` has no graphics device.
 - A task is done when the scripts compile, the tests pass and an export shows the change. Say so if one was not run.
 - A run warns `files written to disk were not imported`: something holds unsaved work, and the warning names the file. `--quit`, then `--serve` again.
 
 ## Git
 
 - Commit each working change with its `.meta` files. Never commit `Library`, `Logs`, `Builds` or `Specs`.
+- Several agents: one Git worktree each, with its own copy of `Library`, and one owner per prefab and scene.
 
 ## Versions
 

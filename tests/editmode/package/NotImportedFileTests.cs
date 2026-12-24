@@ -70,6 +70,44 @@ namespace DotAsset.Tests
             Assert.IsFalse(Directory.Exists(Absolute(Sub + " 1")), "a numbered folder was made");
         }
 
+        // SA-6: "nothing at <path>" alone sends the caller looking for a typo. {0} is the path, on disk or nowhere.
+        [TestCase("DeleteAsset", "mat", null)]
+        [TestCase("DuplicateAsset", "mat", "-from={0} -to=" + Folder + "/New.mat")]
+        [TestCase("MoveAsset", "mat", "-from={0} -to=" + Folder + "/New.mat")]
+        [TestCase("RemapReference", "mat", "-from={0} -to=" + Red + " -scandir=" + Folder)]
+        [TestCase("RemapReference", "mat", "-from=" + Red + " -to={0} -scandir=" + Folder)]
+        [TestCase("RemapScript", "cs", "-from=d07a55e7d07a55e7d07a55e7d07a55e7 -to={0} -scandir=" + Folder)]
+        [TestCase("EditMaterial", "mat", "'AssetPath': '{0}', 'RenderQueue': 2450")]
+        [TestCase("EditMaterial", "mat", "'AssetPath': '" + Red + "', 'Parent': '{0}'")]
+        [TestCase("EditMaterial", "shader", "'AssetPath': '" + Red + "', 'Shader': '{0}'")]
+        [TestCase("EditAnimatorController", "controller", "'AssetPath': '{0}', 'Ops': []")]
+        [TestCase("EditAnimationClip", "anim", "'AssetPath': '{0}', 'FrameRate': 30")]
+        [TestCase("EditAsset", "asset", "'AssetPath': '{0}', 'Properties': {}")]
+        [TestCase("EditPrefab", "prefab", "'AssetPath': '{0}', 'Ops': []")]
+        [TestCase("EditScene", "unity", "'AssetPath': '{0}', 'Ops': []")]
+        [TestCase("EditProjectSettings", "unity", "'AssetPath': 'ProjectSettings/EditorBuildSettings.asset', 'Scenes': ['{0}']")]
+        public void AFileThatWaitsForItsImportIsNamed(string run, string extension, string args)
+        {
+            string waiting = Write("Mine." + extension, true);
+            try
+            {
+                foreach (string path in new[] { waiting, Folder + "/Nowhere." + extension })
+                {
+                    string filled = (args ?? string.Empty).Replace("{0}", path);
+                    RunResult r = args == null ? Run(run, string.Empty, path)
+                        : Run(run, filled.StartsWith("-") ? filled : Spec("{'Targets': [{" + filled + "}]}"));
+                    Assert.AreNotEqual(0, r.ExitCode, Lines(r));
+                    StringAssert.Contains(path, Lines(r));
+                    Assert.AreEqual(path == waiting, Lines(r).Contains("the file is on disk but Unity has not imported it. Rerun dotasset.py with --refresh always"), Lines(r));
+                }
+            }
+            finally
+            {
+                // Gone before anything imports it.
+                File.Delete(Absolute(waiting));
+            }
+        }
+
         static string Lines(RunResult r)
         {
             return "exit " + r.ExitCode + "\n" + string.Join("\n", r.Lines.ToArray());

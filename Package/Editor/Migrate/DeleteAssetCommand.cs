@@ -77,7 +77,7 @@ namespace DotAsset
                 }
                 if (!AssetDatabase.IsValidFolder(path) && AssetDatabase.GetMainAssetTypeAtPath(path) == null)
                 {
-                    ctx.FailTarget(path, "nothing at that path");
+                    ctx.FailTarget(path, "nothing at that path" + AssetScan.Waiting(path));
                     continue;
                 }
                 string refused = ReadOnly.Reason(path) ?? OpenWork.UnsavedIn(path);

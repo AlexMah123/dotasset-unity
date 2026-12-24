@@ -123,7 +123,7 @@ namespace DotAsset
                     : Shader.Find(shaderName);
                 if (shader == null)
                 {
-                    errors.Add("Shader: no shader '" + shaderName + "'");
+                    errors.Add("Shader: no shader '" + shaderName + "'" + AssetScan.Waiting(shaderName));
                     return false;
                 }
                 if (mat.shader != shader)
@@ -145,7 +145,7 @@ namespace DotAsset
                     var parent = AssetDatabase.LoadAssetAtPath<Material>((string)parentToken);
                     if (parent == null)
                     {
-                        errors.Add("Parent: no material at " + parentToken);
+                        errors.Add("Parent: no material at " + parentToken + AssetScan.Waiting((string)parentToken));
                         return false;
                     }
                     if (parent == mat)

@@ -52,7 +52,7 @@ namespace DotAsset
                 bool isFolder = plan.IsFolder(from);
                 if (!plan.Exists(from))
                 {
-                    ctx.FailTarget(label, "nothing at " + from);
+                    ctx.FailTarget(label, "nothing at " + from + AssetScan.Waiting(from));
                     continue;
                 }
                 // Unity and a file system that ignores case take both names for the same asset.

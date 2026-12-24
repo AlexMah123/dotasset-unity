@@ -151,7 +151,13 @@ namespace DotAsset
         // The error for a path Unity has no asset at, with the reason when the file is there.
         public static string Missing(string path)
         {
-            return "no asset at " + path + (WaitsForImport(path) ? ", the file is on disk but " + RefreshHint : string.Empty);
+            return "no asset at " + path + Waiting(path);
+        }
+
+        // What an error adds when it finds nothing at path, but the file is there. Empty when it is not.
+        internal static string Waiting(string path)
+        {
+            return !string.IsNullOrEmpty(path) && WaitsForImport(path) ? ", the file is on disk but " + RefreshHint : string.Empty;
         }
 
         // On disk, unknown to Unity, and a file a refresh would import. Unity never imports hidden files, backups

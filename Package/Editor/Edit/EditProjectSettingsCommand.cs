@@ -584,7 +584,7 @@ namespace DotAsset
                 string path = DotAssetPaths.Normalize((string)at);
                 if (DotAssetPaths.Unsafe(path) != null || AssetDatabase.GetMainAssetTypeAtPath(path) != typeof(SceneAsset))
                 {
-                    return "Scenes: there is no scene at " + (string)at;
+                    return "Scenes: there is no scene at " + (string)at + (DotAssetPaths.Unsafe(path) == null ? AssetScan.Waiting(path) : string.Empty);
                 }
                 path = AssetDatabase.GUIDToAssetPath(AssetDatabase.AssetPathToGUID(path));
                 if (scenes.Any(s => (string)s["Path"] == path))

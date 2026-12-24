@@ -31,7 +31,7 @@ namespace DotAsset
             var asset = AssetDatabase.LoadMainAssetAtPath(path) as GameObject;
             if (asset == null)
             {
-                error = "no prefab at " + path;
+                error = "no prefab at " + path + AssetScan.Waiting(path);
                 return null;
             }
             PrefabAssetType type = PrefabUtility.GetPrefabAssetType(asset);
@@ -142,7 +142,7 @@ namespace DotAsset
             error = null;
             if (AssetDatabase.GetMainAssetTypeAtPath(path) != typeof(SceneAsset))
             {
-                error = "no scene at " + path;
+                error = "no scene at " + path + AssetScan.Waiting(path);
                 return null;
             }
             string readOnly = ReadOnly.Reason(path);

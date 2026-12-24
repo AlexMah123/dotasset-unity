@@ -39,7 +39,7 @@ namespace DotAsset
                 string label = copy.Key + " -> " + copy.Value;
                 if (!Exists(planned, copy.Key))
                 {
-                    ctx.FailTarget(label, "nothing at " + copy.Key);
+                    ctx.FailTarget(label, "nothing at " + copy.Key + AssetScan.Waiting(copy.Key));
                     continue;
                 }
                 if (Exists(planned, copy.Value))

@@ -82,7 +82,7 @@ namespace DotAsset
                 var ops = Json.Get(target, "Ops") as JArray;
                 if (controller == null)
                 {
-                    ctx.FailTarget(path, "no Animator Controller at that path");
+                    ctx.FailTarget(path, "no Animator Controller at that path" + AssetScan.Waiting(path));
                     continue;
                 }
                 if (ops == null)

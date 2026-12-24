@@ -211,12 +211,12 @@ namespace DotAsset
             Object[] toObjects = AssetDatabase.LoadAllAssetsAtPath(to).Where(o => o != null).ToArray();
             if (fromObjects.Length == 0)
             {
-                error = "nothing at " + from;
+                error = "nothing at " + from + AssetScan.Waiting(from);
                 return false;
             }
             if (toObjects.Length == 0)
             {
-                error = "nothing at " + to;
+                error = "nothing at " + to + AssetScan.Waiting(to);
                 return false;
             }
             Object fromMain = AssetDatabase.LoadMainAssetAtPath(from);

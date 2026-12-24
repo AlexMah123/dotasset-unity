@@ -52,7 +52,7 @@ namespace DotAsset
             var script = AssetDatabase.LoadAssetAtPath<MonoScript>(to);
             if (script == null)
             {
-                ctx.Log.Error("-to: no script at " + to);
+                ctx.Log.Error("-to: no script at " + to + AssetScan.Waiting(to));
                 return ExitCode.Refused;
             }
             if (script.GetClass() == null)

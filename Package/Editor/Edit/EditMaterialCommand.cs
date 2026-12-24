@@ -55,7 +55,7 @@ namespace DotAsset
                 var mat = path != null ? AssetDatabase.LoadAssetAtPath<Material>(path) : null;
                 if (mat == null)
                 {
-                    ctx.FailTarget(path ?? "(no AssetPath)", "no material at that path");
+                    ctx.FailTarget(path ?? "(no AssetPath)", "no material at that path" + AssetScan.Waiting(path));
                     continue;
                 }
                 if (AssetDatabase.IsForeignAsset(mat) || AssetImporter.GetAtPath(path) is ModelImporter)

@@ -849,7 +849,7 @@ namespace DotAsset
                 int index;
                 if (layer.Type == JTokenType.Integer)
                 {
-                    index = (int)(long)layer;
+                    index = ValueCodec.TryInt(layer, out index) ? index : -1;
                 }
                 else
                 {

@@ -829,13 +829,14 @@ namespace DotAsset
                 default:
                     if ((int)prop.propertyType == RenderingLayerMaskType)
                     {
+                        int bits;
                         double d;
-                        if (!Json.TryDouble(value, out d) || d < 0)
+                        if (!TryBits(value, out bits) || !Json.TryDouble(value, out d) || d < 0)
                         {
-                            wc.Fail(prop, "expects an unsigned mask, got " + Show(value));
+                            wc.Fail(prop, "expects an unsigned mask, a whole number from 0 to 4294967295, got " + Show(value));
                             return;
                         }
-                        prop.uintValue = (uint)d;
+                        prop.uintValue = unchecked((uint)bits);
                         return;
                     }
                     if (prop.hasChildren && value.Type == JTokenType.Object)
@@ -867,9 +868,10 @@ namespace DotAsset
 
         static void WriteLayerMask(SerializedProperty prop, JToken value, WriteContext wc)
         {
-            if (value.Type == JTokenType.Integer)
+            int bits;
+            if (value.Type == JTokenType.Integer && TryBits(value, out bits))
             {
-                prop.intValue = (int)(long)value;
+                prop.intValue = bits;
                 return;
             }
             var names = value as JArray;
@@ -879,7 +881,7 @@ namespace DotAsset
             }
             if (names == null)
             {
-                wc.Fail(prop, "expects a mask integer or a list of layer names, got " + Show(value));
+                wc.Fail(prop, "expects a 32-bit mask integer or a list of layer names, got " + Show(value));
                 return;
             }
             int mask = 0;
@@ -910,9 +912,10 @@ namespace DotAsset
         {
             string[] names = prop.enumNames;
             string[] display = prop.enumDisplayNames;
-            if (value.Type == JTokenType.Integer)
+            int bits;
+            if (value.Type == JTokenType.Integer && TryBits(value, out bits))
             {
-                prop.intValue = (int)(long)value;
+                prop.intValue = bits;
                 return;
             }
             if (value.Type != JTokenType.String)
@@ -1278,6 +1281,24 @@ namespace DotAsset
             return true;
         }
 
+        // A whole number that fits an int. A cast would cut 1.5 to 1 and turn 4294967296 into 0.
+        internal static bool TryInt(JToken value, out int result)
+        {
+            double d;
+            bool whole = Json.TryDouble(value, out d) && Math.Floor(d) == d && d >= int.MinValue && d <= int.MaxValue;
+            result = whole ? (int)d : 0;
+            return whole;
+        }
+
+        // The 32 bits of a mask or enum, given signed or unsigned.
+        static bool TryBits(JToken value, out int bits)
+        {
+            double d;
+            bool whole = Json.TryDouble(value, out d) && Math.Floor(d) == d && d >= int.MinValue && d <= uint.MaxValue;
+            bits = whole ? unchecked((int)(long)d) : 0;
+            return whole;
+        }
+
         static bool Ints(JToken value, int count, out int[] result)
         {
             result = null;
@@ -1289,12 +1310,10 @@ namespace DotAsset
             result = new int[count];
             for (int i = 0; i < count; i++)
             {
-                double d;
-                if (!Json.TryDouble(array[i], out d) || Math.Floor(d) != d)
+                if (!TryInt(array[i], out result[i]))
                 {
                     return false;
                 }
-                result[i] = (int)d;
             }
             return true;
         }

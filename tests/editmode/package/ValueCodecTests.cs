@@ -93,6 +93,44 @@ namespace DotAsset.Tests
             Assert.AreEqual("y", fixture.pair.b);
         }
 
+        // A mask, an enum and an integer vector take whole numbers their field can hold, as an integer field does.
+        [Test]
+        public void RefusesANumberTheFieldWouldCut()
+        {
+            Refused("layers", 1.5);
+            Refused("layers", JToken.Parse("4294967296"));
+            Refused("kind", 1.5);
+            Refused("kind", JToken.Parse("4294967296"));
+            Refused("kind", "4294967296");
+            Refused("cell", new JArray(1.5, 0));
+            Refused("cell", new JArray(JToken.Parse("3000000000"), 0));
+            Assert.AreEqual(0, fixture.layers.value);
+            Assert.AreEqual(CodecKind.First, fixture.kind);
+            Assert.AreEqual(Vector2Int.zero, fixture.cell);
+            Write("layers", -1);
+            Assert.AreEqual(-1, fixture.layers.value);
+            Write("layers", JToken.Parse("4294967295"));
+            Assert.AreEqual(-1, fixture.layers.value);
+        }
+
+#if UNITY_6000_0_OR_NEWER
+        [Test]
+        public void ARenderingLayerMaskIsAWholeNumber()
+        {
+            Write("lights", 5);
+            foreach (string value in new[] { "1.5", "'1.5'", "-1", "4294967296", "1e10", "'abc'" })
+            {
+                Refused("lights", JToken.Parse(value));
+                Assert.AreEqual(5u, fixture.lights.value);
+            }
+            Write("lights", "7");
+            Assert.AreEqual(7u, fixture.lights.value);
+            Write("lights", JToken.Parse("4294967295"));
+            Assert.AreEqual(uint.MaxValue, fixture.lights.value);
+            Assert.AreEqual(4294967295L, (long)Read("lights"));
+        }
+#endif
+
         [Test]
         public void RefusesWrongValues()
         {

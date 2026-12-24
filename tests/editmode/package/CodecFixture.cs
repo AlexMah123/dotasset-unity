@@ -36,5 +36,10 @@ namespace DotAsset.Tests
         public AnimationCurve curve = new AnimationCurve();
         public Gradient shade = new Gradient();
         public char letter;
+        public LayerMask layers;
+        public Vector2Int cell;
+#if UNITY_6000_0_OR_NEWER
+        public RenderingLayerMask lights;
+#endif
     }
 }

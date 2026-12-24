@@ -735,8 +735,8 @@ namespace DotAsset
                 }
                 if (layer.Type == JTokenType.Integer)
                 {
-                    int i = (int)(long)layer;
-                    if (i >= 0 && i < layers.Length)
+                    int i;
+                    if (ValueCodec.TryInt(layer, out i) && i >= 0 && i < layers.Length)
                     {
                         return i;
                     }

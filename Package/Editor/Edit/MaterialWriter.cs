@@ -382,12 +382,12 @@ namespace DotAsset
                 }
                 default:
                 {
-                    double d;
-                    if (!Json.TryDouble(value, out d) || Math.Floor(d) != d)
+                    int whole;
+                    if (!ValueCodec.TryInt(value, out whole))
                     {
                         return "expects an integer, got " + ValueCodec.Show(value);
                     }
-                    mat.SetInteger(name, (int)d);
+                    mat.SetInteger(name, whole);
                     return null;
                 }
             }

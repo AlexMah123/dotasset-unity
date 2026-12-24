@@ -501,6 +501,12 @@ namespace DotAsset
                 error = errors[0];
                 return false;
             }
+            error = ShaderErrors.Of(mat);
+            if (error != null)
+            {
+                Object.DestroyImmediate(mat);
+                return false;
+            }
             if (!ParentFolder(path, out error) || !ctx.ReadyToSave(out error))
             {
                 Object.DestroyImmediate(mat);

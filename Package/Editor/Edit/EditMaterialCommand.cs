@@ -72,9 +72,10 @@ namespace DotAsset
                 using (var snapshot = new AssetSnapshot(mat))
                 {
                     bool ok = MaterialWriter.Apply(mat, target, errors, ctx.Log, path);
-                    if (!ok || ctx.TargetFailed())
+                    string broken = ok ? ShaderErrors.Of(mat) : null;
+                    if (!ok || broken != null || ctx.TargetFailed())
                     {
-                        ctx.FailTarget(path, errors.Count > 0 ? errors[0] : ctx.TargetError);
+                        ctx.FailTarget(path, errors.Count > 0 ? errors[0] : broken ?? ctx.TargetError);
                         continue;
                     }
                     if (EditorJsonUtility.ToJson(mat) == saved)

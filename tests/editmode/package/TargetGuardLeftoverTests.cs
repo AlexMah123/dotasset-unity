@@ -10,9 +10,25 @@ using Object = UnityEngine.Object;
 
 namespace DotAsset.Tests
 {
-    // The same cases again: a file another program holds, so that nothing can read it.
+    // The same cases again: what a run leaves behind when it writes nothing, and what UndoRun brings back.
     public sealed partial class TargetGuardTests
     {
+        // Fails every save Unity makes, as it does itself after some seconds when another program holds the file.
+        sealed class HeldSave : AssetModificationProcessor
+        {
+            public static bool On;
+
+            static string[] OnWillSaveAssets(string[] paths)
+            {
+                if (!On || paths.Length == 0)
+                {
+                    return paths;
+                }
+                Debug.LogError("held for the test: " + paths[0]);
+                return new string[0];
+            }
+        }
+
         // Nobody lets go of the file here, so waiting for it only costs time.
         static FileStream Hold(string path, FileShare share)
         {
@@ -40,6 +56,7 @@ namespace DotAsset.Tests
         public void LetGo()
         {
             DotAssetPaths.Tries = 40;
+            HeldSave.On = false;
         }
 
         // A second good target would be lost with a run that ends on the first, so no run may end on a locked file.
@@ -125,5 +142,147 @@ namespace DotAsset.Tests
             Assert.AreEqual(apply.Length > 0, !Text(ghost).Contains(GhostGuid), Lines(r));
         }
 #endif
+
+        static List<string> Files()
+        {
+            return new[] { Absolute(Folder), Absolute("ProjectSettings") }.SelectMany(d => Directory.GetFiles(d, "*", SearchOption.AllDirectories))
+                .Select(f => f.Replace('\\', '/')).OrderBy(f => f, StringComparer.Ordinal)
+                .Select(f => f + " " + BitConverter.ToString(File.ReadAllBytes(f))).ToList();
+        }
+
+        // Any change to a clip empties m_ClipBindingConstant in memory, Unity's own SerializedObject and undo do the same.
+        // It works the value out again from the curves when it loads the file, so it is left out here.
+        static readonly Regex Bindings = new Regex(@"""m_ClipBindingConstant"":\{""genericBindings"":\[.*?\],""pptrCurveMapping"":\[.*?\]\}");
+        static readonly Regex BindingLines = new Regex(@"(?ms)^  m_ClipBindingConstant:.*?(?=^  \w)");
+
+        static IEnumerable<string> AssetPaths()
+        {
+            return AssetDatabase.FindAssets(string.Empty, new[] { Folder }).Select(AssetDatabase.GUIDToAssetPath).Distinct()
+                .Where(p => !AssetDatabase.IsValidFolder(p)).OrderBy(p => p, StringComparer.Ordinal);
+        }
+
+        // Every object of the test folder with its values, name, flags and dirty flag, and the settings Unity has loaded.
+        static List<string> Memory()
+        {
+            var lines = new List<string>();
+            foreach (string path in AssetPaths().Concat(new[] { Physics3D }))
+            {
+                IEnumerable<Object> objects = AssetScan.HasExtension(path, ".unity") ? new Object[0] : AssetDatabase.LoadAllAssetsAtPath(path);
+                foreach (Object o in objects.Concat(new Object[] { AssetImporter.GetAtPath(path) }).Where(o => o != null))
+                {
+                    lines.Add(path + " " + o.GetType().Name + " '" + o.name + "' " + o.hideFlags + " dirty " + EditorUtility.IsDirty(o) + " "
+                        + Bindings.Replace(EditorJsonUtility.ToJson(o), string.Empty));
+                }
+            }
+            return lines;
+        }
+
+        // What Save Project would write if everything in the folder was dirty.
+        static List<string> NextSave()
+        {
+            foreach (string path in AssetPaths().Where(p => !AssetScan.HasExtension(p, ".unity")))
+            {
+                Object main = AssetDatabase.LoadMainAssetAtPath(path);
+                if (main != null && !AssetDatabase.IsForeignAsset(main) && !(main is GameObject))
+                {
+                    foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o != null))
+                    {
+                        EditorUtility.SetDirty(o);
+                    }
+                    AssetDatabase.SaveAssetIfDirty(main);
+                }
+                EditorUtility.SetDirty(AssetImporter.GetAtPath(path));
+                AssetDatabase.WriteImportSettingsIfDirty(path);
+            }
+            return Directory.GetFiles(Absolute(Folder), "*", SearchOption.AllDirectories).Select(f => f.Replace('\\', '/'))
+                .Where(f => !AssetScan.HasExtension(f, ".png")).OrderBy(f => f, StringComparer.Ordinal)
+                .Select(f => f + "\n" + BindingLines.Replace(File.ReadAllText(f), string.Empty)).ToList();
+        }
+
+        static void Same(List<string> before, List<string> now, string what)
+        {
+            List<string> gone = before.Except(now).ToList();
+            List<string> added = now.Except(before).ToList();
+            if (gone.Count + added.Count == 0)
+            {
+                return;
+            }
+            string a = gone.FirstOrDefault() ?? string.Empty;
+            string b = added.FirstOrDefault() ?? string.Empty;
+            int at = 0;
+            while (at < a.Length && at < b.Length && a[at] == b[at])
+            {
+                at++;
+            }
+            int from = Math.Max(0, at - 60);
+            Assert.Fail(what + ", " + a.Split('\n')[0].Substring(0, Math.Min(120, a.Split('\n')[0].Length)) + "\n- " + a.Substring(Math.Min(from, a.Length), Math.Min(300, a.Length - Math.Min(from, a.Length)))
+                + "\n+ " + b.Substring(Math.Min(from, b.Length), Math.Min(300, b.Length - Math.Min(from, b.Length))));
+        }
+
+        // The runs on assets. A scene is another matter, an open one is put back through Unity's undo.
+        static IEnumerable<string> AssetCases()
+        {
+            return OnDisk.Keys.Where(k => k != "EditScene" && k != "ResaveAsset: scene");
+        }
+
+        // DuplicateAsset writes a file that is not there yet, UndoRun leaves a file it did not write, and a resave of
+        // import settings that would not change them has nothing to write.
+        static IEnumerable<string> FailingCases()
+        {
+            return AssetCases().Where(k => k != "DuplicateAsset" && k != "UndoRun" && k != "ResaveAsset: import settings");
+        }
+
+        void LeavesNothing(string name, string apply)
+        {
+            Guarded g = OnDisk[name](this);
+            string[] assets = g.Asset == null ? new string[0] : new[] { g.Asset };
+            List<string> saved = NextSave();
+            List<string> files = Files();
+            List<string> memory = Memory();
+            RunResult r;
+            using (apply.Length == 0 ? null : Hold(g.Path + (g.Meta ? ".meta" : string.Empty), FileShare.ReadWrite))
+            {
+                // A resave the hook stops leaves the object dirty, one the locked file stops does not.
+                HeldSave.On = apply.Length > 0 && RunOf(name) != "ResaveAsset";
+                r = Run(RunOf(name), g.Args + apply, assets);
+                HeldSave.On = false;
+            }
+            Assert.AreEqual(apply.Length == 0 ? 0 : 1, r.ExitCode, Lines(r));
+            Same(files, Files(), "a file changed");
+            Same(memory, Memory(), "an object changed");
+            Same(saved, NextSave(), "the next save changes");
+        }
+
+        [Test]
+        public void ADryRunLeavesNothing([ValueSource("AssetCases")] string name)
+        {
+            LeavesNothing(name, string.Empty);
+        }
+
+        // Another program holds the file, so the run fails at the save, after it changed the objects.
+        [Test]
+        public void AFailedRunLeavesNothing([ValueSource("FailingCases")] string name)
+        {
+            LeavesNothing(name, " -apply");
+        }
+
+        [Test]
+        public void UndoRunBringsBackTheBytes([ValueSource("AssetCases")] string name)
+        {
+            if (name == "UndoRun")
+            {
+                Assert.Ignore("the run under test");
+            }
+            Guarded g = OnDisk[name](this);
+            NextSave();
+            List<string> files = Files();
+            Ok(RunOf(name), g.Args + " -apply", g.Asset == null ? new string[0] : new[] { g.Asset });
+            if (RunOf(name) != "ResaveAsset")
+            {
+                CollectionAssert.AreNotEqual(files, Files(), "the run wrote nothing");
+                Ok("UndoRun", "-run=last -apply");
+            }
+            Same(files, Files(), "not as before");
+        }
     }
 }

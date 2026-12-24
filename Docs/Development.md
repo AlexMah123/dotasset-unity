@@ -2,6 +2,10 @@
 
 How DotAsset works inside, how to add a run, and how it is tested. The code rules are in [.claude/CLAUDE.md](../.claude/CLAUDE.md).
 
+## Where changes come from
+
+DotAsset is used to make a game, and most changes start there. The game keeps a list of what DotAsset could not do or did badly. Each entry is checked against the code, the maintainer decides, and a fix gets a test that failed before it. Fixes ship as patch releases, new abilities as minor ones. The game uses released versions only. An issue on GitHub goes the same way: say what you tried, what happened and what you did instead.
+
 ## How it works
 
 ```
@@ -41,6 +45,7 @@ tests/test_surface.py     compares the source with tests/frozen, --update approv
 examples/                 agent tasks done with DotAsset, e.g. npc_scenario.py
 tools/gen_meta.py         writes missing .meta files
 tools/compile_check.py    compiles the package with each test project's Unity compiler
+tools/on_project.py       runs a command with a test project on this checkout's package
 ```
 
 ## Writing your own run
@@ -50,6 +55,8 @@ tools/compile_check.py    compiles the package with each test project's Unity co
 A run inside this repository goes into the folder its group resolves to.
 
 ## Running the tests
+
+The tests that need Unity run in a test project that installs the package from this checkout. When the project points at another checkout, put `python tools/on_project.py --project <project> --` before the command. It switches the project over and back, and lets one caller at a time in.
 
 - `python -m unittest discover -s tests` runs the wrapper tests against a fake editor and a fake Unity. They cover both routes, the startup wait, fallback, quoting, timeouts, exit codes (the unknown outcome and `--result` included) and log clean-up. CI runs them on Python 3.8, 3.9 and the newest 3.x.
 - `python tests/editmode/run_editmode.py --project <project>` runs the EditMode tests in any test project, `--filter "EditRunTests;PlanTests"` runs a part of them while you work. They run every command in process on assets they create: each Export is read back, each Edit run is dry run and then applied, each Migrate run is checked on disk, and each Audit run finds a seeded issue that its fix spec then fixes. They also cover the YAML rewriters, the value codec, the argument parser and the registry.

@@ -2,6 +2,19 @@
 
 Editor-only Unity package that lets scripts and AI agents do non-interactive asset operations, in five groups: Export / Import / Edit / Migrate / Audit. Its design follows uasset-workbench (Unreal), a separate project.
 
+What it is for, in this order: the owner builds and ships own games with it, it is a homebrew version of the paid and free competitors, and it is a free alternative for others.
+
+## How work comes in
+
+A game is being made with the released version, and most changes come out of it:
+
+1. The game's agents write what DotAsset could not do or did badly into the game's own `DotAsset-findings.md`: tried, happened, done instead
+2. Triage: check each finding against the code here, with file and line. It becomes a fix, a new ability, a line in the docs, or is dropped with the reason. Report the list and stop
+3. The owner gives the go
+4. A test that fails on the old code, the fix, a patch release. A new ability waits for a minor
+
+No package change for a game's sake without a finding. The game stays on its pinned tag until a release is out, never on this checkout or a branch, and is upgraded as Game-Start.md says. Nothing of the game comes into this public repository: no name, text, path or asset. Tests and docs rebuild the case with neutral names.
+
 ## Layout
 
 ```
@@ -35,11 +48,11 @@ On Unity 2022.3.18 the whole EditMode suite crashes the editor in the setup of `
 
 ## Versioning and release
 
-The version lives in `Package/Editor/Core/DotAssetVersion.cs`, `Package/package.json` and `VERSION` in `Package/Scripts~/dotasset.py`, and `Package/Documentation~/SKILL.md` names it. Change all and add `### <version>` at the top of `Version.md`.
+The version lives in `Package/Editor/Core/DotAssetVersion.cs`, `Package/package.json` and `VERSION` in `Package/Scripts~/dotasset.py`. The README, `SKILL.md`, `Game-Start.md`, `Export.md` and the two GameTemplate files name it too, the unit tests find one left behind. Change all and add `### <version>` at the top of `Version.md`.
 
 Patch for fixes, test upgrades and docs. Minor for anything new to call: a run, op, spec key, argument or wrapper option. A breaking change is a major, only when the owner asks for it. What is deprecated keeps working until then, with a warning. A verified fix ships as its own patch release, a minor carries the new features plus only the fixes found while building them.
 
-No release step (bump, matrix, tag) starts without the owner's go. Order: implement, `python tools/gen_meta.py` if a file was added, `python tools/compile_check.py`, unit tests, EditMode tests, bump the version, `Version.md`, docs and the README's pin, sample and Status dates, commit and push, CI green, smoke matrix (slow, so last), tag, GitHub Release.
+No release step (bump, matrix, tag) starts without the owner's go. Order: implement, `python tools/gen_meta.py` if a file was added, `python tools/compile_check.py`, unit tests, EditMode tests, bump the version, `Version.md`, docs and the README's pin, sample, known problems and the dates under Tested Unity versions, commit and push, CI green, smoke matrix (slow, so last), tag, GitHub Release.
 
 Test before smoke: every change carries a Python unit test or EditMode test that fails on the old code and passes on the new, before any smoke run. Move logic where a test can reach it if needed. Red first: run it on the parent commit and put the red result in the commit message. A reported issue whose test does not fail there is "not reproduced" and dropped, not investigated further (rule compliance and pure test additions are exempt). The smoke step adds only what one process cannot show: both routes, editor open, a real import, another program holding a file.
 

@@ -2,7 +2,7 @@
 
 ![Unity](https://img.shields.io/badge/Unity-2022.3%20%7C%206000.x-black?logo=unity)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Status](https://img.shields.io/github/v/tag/AlexMah123/dotasset-unity?sort=semver&label=preview&color=orange)
+![Status](https://img.shields.io/github/v/tag/AlexMah123/dotasset-unity?sort=semver&label=release&color=blue)
 
 DotAsset lets scripts and AI agents read, create, edit, move and check Unity assets through one command line, with the editor open or closed. It is a free, editor-only package for Unity developers who want asset changes they can review, repeat and take back.
 
@@ -37,15 +37,15 @@ https://github.com/AlexMah123/dotasset-unity.git?path=/Package
 Without a Unity window, add it to `dependencies` in `Packages/manifest.json` instead:
 
 ```json
-"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v0.17.0"
+"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v1.0.0"
 ```
 
-`#v0.17.0` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
+`#v1.0.0` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
 
 **2. Get the wrapper.** In `Window > DotAsset`, click **Copy dotasset.py**. It puts one Python file without dependencies at the project root. Without a window, download the same file (in PowerShell write `curl.exe`):
 
 ```bash
-curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.17.0/Package/Scripts~/dotasset.py
+curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.0.0/Package/Scripts~/dotasset.py
 ```
 
 Copy it again after every upgrade. An old copy prints a warning. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
@@ -85,7 +85,7 @@ python dotasset.py EditPrefab --args "-spec=edit.json -apply"   # write
 The dry run prints (trimmed):
 
 ```
-DotAsset 0.17.0, Unity 6000.3.27f1, batchmode
+DotAsset 1.0.0, Unity 6000.3.27f1, batchmode
 dry run, nothing is written. Add -apply to write.
 set m_Mass on Rigidbody on 'Crate'
 Assets/Demo/Crate.prefab: 1 op(s) would apply
@@ -140,7 +140,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 
 ## Use it with an AI agent
 
-- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v0.17.0/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
+- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.0.0/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
 - **Command line.** Add `--agent` for short output: the line `exit <code> <summary>`, errors, outputs and planned changes. A line with the task ID can come first.
 - **MCP**, on every supported Unity version, editor open or closed:
 
@@ -182,14 +182,14 @@ Most writes go through Unity's own API. `RemapScript`, `RenameField` and `Rename
 
 ## Tested Unity versions
 
-DotAsset is a preview until 1.0.0. Until then a minor release can change arguments and formats, and [Version.md](Version.md) marks each breaking change. Every release passes the smoke test three times in a row on these versions, with the editor closed and open:
+Runs, arguments, specs and the JSON stay as they are until 2.0.0, see [Stability](Package/Documentation~/AI-Guide.md#stability). Every release passes the smoke test three times in a row on these versions, with the editor closed and open:
 
 | Unity | Version tested | Result | Date |
 | :-- | :-- | :-- | :-- |
-| 6.7 LTS | 6000.7.1f1 | passes | 2026-12-24 |
-| 6.3 LTS | 6000.3.27f1 | passes | 2026-12-24 |
-| 6.0 LTS | 6000.0.85f1 | passes | 2026-12-24 |
-| 2022.3 LTS | 2022.3.18f1 | passes | 2026-12-24 |
+| 6.7 LTS | 6000.7.1f1 | passes | 2026-12-25 |
+| 6.3 LTS | 6000.3.27f1 | passes | 2026-12-25 |
+| 6.0 LTS | 6000.0.85f1 | passes | 2026-12-25 |
+| 2022.3 LTS | 2022.3.18f1 | passes | 2026-12-25 |
 
 The version projects use the Built-in Render Pipeline, and a larger 6.0 project runs URP. [Docs/Development.md](Docs/Development.md) lists what that test checks.
 
@@ -200,12 +200,12 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - Only Windows is tested. The wrapper has macOS and Linux code paths that nothing confirms.
 - `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips, scenes, physics materials, render textures and a few other native types. It cannot make Input Actions, Timelines, meshes, textures or sprite atlases.
 - No run edits Input Actions or the tracks of a Timeline.
-- No run sets or shows a scene's fog, ambient light or skybox. [Edit.md](Package/Documentation~/Edit.md#editscene) says how to set them until one does, a run for it is planned after 1.0.0.
+- No run sets or shows a scene's fog, ambient light or skybox. [Edit.md](Package/Documentation~/Edit.md#editscene) says how to set them until one does, a run for it is planned.
 - `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls, but `AuditMissingReference` finds such calls.
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
 - `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.
 
-**Known problems in 0.17.0:**
+**Known problems in 1.0.0:**
 
 - On a URP Lit material, Unity overwrites `_Color` with `_BaseColor`. `EditMaterial` and `CreateAsset` warn about it, in a dry run too. Set `_BaseColor`.
 - A run that saves an Animator controller drops a state's link to a script that is missing, as any save in Unity does. The run warns, in a dry run too, and `UndoRun` brings the link back.

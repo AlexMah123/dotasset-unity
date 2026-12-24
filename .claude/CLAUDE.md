@@ -15,7 +15,7 @@ Package/                the UPM package (com.alexmah.dotasset), git URL ?path=/P
                         Game-Start.md, Own-Runs.md, GameTemplate/ (files a new game copies)
 Docs/                   Comparison.md, Development.md
 tests/                  python -m unittest discover -s tests (wrapper, naming and docs guards)
-tests/frozen/           the names and JSON formats 1.0.0 promises, checked by test_surface.py and the
+tests/frozen/           the names and JSON formats promised until 2.0.0, checked by test_surface.py and the
                         Frozen...Tests
 tests/smoke/run_smoke.py         end-to-end in a real project, both routes
 tests/editmode/run_editmode.py   EditMode tests in any test project, --filter runs a part of them
@@ -29,7 +29,7 @@ The test projects load the main checkout's package, so run every Unity test thro
 
 ## Frozen names and formats
 
-`tests/frozen` holds what 1.0.0 promises. A BREAK needs a major release from 1.0.0 on, an ADDED name is fine in any release. Both fail until approved: run the Frozen tests in a test project, then `python tests/test_surface.py --update --project <test project>` (`--breaking` too for a BREAK, only when the owner or the task asks for it). Without `--project` it takes only what it reads from the source.
+`tests/frozen` holds what is promised until 2.0.0. A BREAK needs a major release, an ADDED name is fine in any release. Both fail until approved: run the Frozen tests in a test project, then `python tests/test_surface.py --update --project <test project>` (`--breaking` too for a BREAK, only when the owner or the task asks for it). Without `--project` it takes only what it reads from the source.
 
 On Unity 2022.3.18 the whole EditMode suite crashes the editor in the setup of `UnwritableAssetTests`: use `--filter` there and run the whole suite on another project.
 
@@ -37,7 +37,7 @@ On Unity 2022.3.18 the whole EditMode suite crashes the editor in the setup of `
 
 The version lives in `Package/Editor/Core/DotAssetVersion.cs`, `Package/package.json` and `VERSION` in `Package/Scripts~/dotasset.py`, and `Package/Documentation~/SKILL.md` names it. Change all and add `### <version>` at the top of `Version.md`.
 
-Patch for fixes, test upgrades and docs. Minor for anything new to call: a run, op, spec key, argument or wrapper option. While on 0.x a breaking change is a minor, marked breaking in `Version.md`. 1.0.0 only when runs, specs and export JSON are promised stable. A verified fix ships as its own patch release, a minor carries the new features plus only the fixes found while building them.
+Patch for fixes, test upgrades and docs. Minor for anything new to call: a run, op, spec key, argument or wrapper option. A breaking change is a major, only when the owner asks for it. What is deprecated keeps working until then, with a warning. A verified fix ships as its own patch release, a minor carries the new features plus only the fixes found while building them.
 
 No release step (bump, matrix, tag) starts without the owner's go. Order: implement, `python tools/gen_meta.py` if a file was added, `python tools/compile_check.py`, unit tests, EditMode tests, bump the version, `Version.md`, docs and the README's pin, sample and Status dates, commit and push, CI green, smoke matrix (slow, so last), tag, GitHub Release.
 

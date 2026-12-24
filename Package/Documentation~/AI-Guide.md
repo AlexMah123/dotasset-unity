@@ -215,13 +215,21 @@ Audit reports land in `Library/DotAsset/Audit/`, with `-report=` to choose the p
 
 ## Stability
 
-What a script can rely on from 0.12.0 on:
+From 1.0.0 on, these change or go only in a major release:
 
-- Every run result (`--json`, `--result`, the Unity CLI route), export and audit report carries `"FormatVersion": 3`. It goes up only on a breaking change to that JSON: a key removed or renamed, or a value whose type or meaning changes. Check it, not `ExporterVersion` or `DotAssetVersion`, which name the release.
-- New keys can appear in any release without it. Skip keys you do not know.
-- A key, run name, argument, spec key or exit code is never removed or renamed at once. It is marked deprecated in Version.md and kept for one more minor release, an input with a `warning:` line naming what replaces it, then removed in a release marked breaking.
-- Until 1.0.0 a breaking change comes in a minor release, from 1.0.0 in a major one.
-- Not covered: the wording of log lines (the `error:`, `warning:`, `failed:`, `out:`, `plan:` and `log:` prefixes and the failure line shape are), key order, and files under `Library/DotAsset/` other than exports, audit reports and fix specs.
+- Run names, arguments, wrapper options written in full, spec keys, ops, `Kind` and other listed words, audit rule IDs, plan `Action` words, and exit codes.
+- The documented keys and value forms of results, exports, reports and fix specs. Each carries `"FormatVersion": 3`, which goes up only when that JSON breaks: a key gone or renamed, or a value whose type or meaning changes. Check it, not `ExporterVersion` or `DotAssetVersion`, which name the release.
+- The MCP and Unity CLI commands, and the C# names in [Own-Runs.md](Own-Runs.md#what-stays-stable).
+
+What is deprecated keeps working, with a `warning:` that names what replaces it, until the next major release. `UndoRun` keeps reading journals from 0.15.0 on.
+
+Any minor release may add runs, arguments, ops, keys, words and audit rules:
+
+- Skip what you do not know, and expect a clean audit to find something new (exit 3). Only `Rule`, `Severity`, `Asset` and `Message` are in every issue.
+- A run may learn to update more kinds of files, read its plan. `$unsupported` may become a value.
+- A minor release may drop a Unity version, Version.md names it.
+
+Not promised: the wording of log lines, summaries and plan `Detail` (the `error:`, `warning:`, `failed:`, `out:`, `plan:` and `log:` prefixes and the failure line shape are), key order, file names under `Library/DotAsset/` (read `Outputs`), the queue files (copy `dotasset.py` again with each update), and names that belong to Unity, such as `m_Mass` or enum members.
 
 ## Pitfalls
 

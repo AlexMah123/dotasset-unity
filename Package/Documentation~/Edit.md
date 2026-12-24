@@ -78,7 +78,7 @@ Same spec and ops, `AssetPath` a `.unity`.
 
 A missing `Parent` in `AddGameObject` / `AddPrefabInstance` / `Reparent` means a scene root.
 
-No run sets or shows a scene's fog, ambient light or skybox (Unity's `RenderSettings`), a run for them is planned after 1.0.0. Until then use `unity command script eval` with the scene open (`dotasset.py --open-scene <scene>`), or a run of your own. The journal does not see what eval writes, so commit first:
+No run sets or shows a scene's fog, ambient light or skybox (Unity's `RenderSettings`), a run for them is planned. Until then use `unity command script eval` with the scene open (`dotasset.py --open-scene <scene>`), or a run of your own. The journal does not see what eval writes, so commit first:
 
 ```bash
 unity command script eval --code 'UnityEngine.RenderSettings.fog = true; var s = UnityEngine.SceneManagement.SceneManager.GetActiveScene(); UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(s); UnityEditor.SceneManagement.EditorSceneManager.SaveScene(s); return s.path;'

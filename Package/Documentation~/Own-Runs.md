@@ -320,9 +320,9 @@ python dotasset.py --project . EditRigidbodyMass Assets/Prefabs/Crate.prefab --a
 python dotasset.py --project . UndoRun --args "-run=last -apply"                   # puts it back
 ```
 
-## What stays stable from 1.0
+## What stays stable
 
-From 1.0.0 on, the names below follow the [stability rules](AI-Guide.md#stability): a breaking change to one comes in a major release, after a deprecation. Before 1.0.0 they can still change.
+The names below follow the [stability rules](AI-Guide.md#stability): a breaking change to one comes only in a major release, after a deprecation.
 
 | Class | Members |
 | --- | --- |

@@ -2,6 +2,18 @@
 
 Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, written into every export as `ExporterVersion` and every result as `DotAssetVersion`.
 
+## 1.x
+
+A patch (1.0.x) holds fixes, test upgrades and docs. A minor version (1.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. A change that breaks existing calls comes only in 2.0.0. [Stability](Package/Documentation~/AI-Guide.md#stability) says what that covers.
+
+### 1.0.0
+
+Runs, arguments, specs, exit codes and the JSON are stable from here on: they change or go only in 2.0.0. Nothing to change when you come from 0.17.0, and nothing new to call.
+
+- [Stability](Package/Documentation~/AI-Guide.md#stability) says what is promised, what any release may add, and what is not promised
+- `tests/frozen` holds every promised name and format, and a test fails when one changes. It is the same as in 0.17.0
+- Tests: 190 unit tests, 1249 EditMode tests
+
 ## 0.x
 
 Versions follow one rule. A patch (0.1.x) holds fixes, test upgrades and docs. A minor version (0.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. While on 0.x, a change that breaks existing calls is also a minor version, marked breaking here. 1.0.0 comes when runs, specs and export JSON are promised to stay stable.

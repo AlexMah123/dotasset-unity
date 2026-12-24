@@ -244,7 +244,18 @@ namespace DotAsset
             return requestPath.Substring(0, requestPath.Length - TaskQueueProtocol.RequestSuffix.Length) + TaskQueueProtocol.ResultSuffix;
         }
 
-        static void OpenScenes(string requestPath)
+        // A scene file another program wrote is unknown to Unity until it is imported.
+        static bool IsScene(string path)
+        {
+            if ((path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal))
+                && AssetScan.HasExtension(path, ".unity") && CreateAssetCommand.OnDiskNotImported(path))
+            {
+                AssetDatabase.ImportAsset(path);
+            }
+            return AssetDatabase.GetMainAssetTypeAtPath(path) == typeof(SceneAsset);
+        }
+
+        internal static void OpenScenes(string requestPath)
         {
             JObject request;
             string refusal;
@@ -273,7 +284,7 @@ namespace DotAsset
                 else
                 {
                     scenes.AddRange(list.Select(s => DotAssetPaths.Normalize((string)s)));
-                    string missing = scenes.FirstOrDefault(s => AssetDatabase.GetMainAssetTypeAtPath(s) != typeof(SceneAsset));
+                    string missing = scenes.FirstOrDefault(s => !IsScene(s));
                     if (missing != null)
                     {
                         refusal = "no scene at " + missing;

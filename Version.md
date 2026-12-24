@@ -16,6 +16,7 @@ Faults found while 0.16.0 was built, fixed before 1.0.0 freezes names and format
 - Fixed: with `--json`, `ExitCode` is always the code the call exits with. When an output file was missing the call exited 1 and the document said 0, when a run was cut off partway 4 and 1. A missing output file is named in `Error`
 - Fixed: `--quit` names an Input Actions window with unsaved changes (exit 2) instead of waiting behind its dialog, `--force` discards them
 - Fixed: `AuditMaterial` leaves no material marked as unsaved. Rule M5 could, for a shader with an editor of its own
+- Tests: 186 unit tests, 950 EditMode tests
 
 ### 0.16.0 (breaking)
 

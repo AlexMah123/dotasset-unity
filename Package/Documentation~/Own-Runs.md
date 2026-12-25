@@ -51,6 +51,11 @@ Only Import runs write without `-apply`, and an Import run has to say so: overri
 - **Before every write**, call `ctx.Keep(target, path)`. It copies the file into the run's journal, so `UndoRun` can put it back. It returns false, with the target already failed, when it cannot: do not write then. A new file is kept the same way, before you create it. `RunJournal.Keep(path)` is the same for code that has no `RunContext`, and throws instead.
 - **Around a save**, call `ctx.BeginTarget()`, then `ctx.BeforeSave(path, asset)` before `SaveAssetIfDirty` and `ctx.SaveFailed(path)` after it. `SaveAssetIfDirty` returns nothing, even when Unity could not write the file.
 - **In a dry run** write nothing and save nothing. Report what you would change with `ctx.PlanChanges` or `ctx.PlanFile`. `ctx.Keep` throws in a dry run.
+- **Unsaved changes.** After your run, DotAsset looks for assets, import settings and project settings that the run changed in memory and did not save. A warning names them.
+  - Without a window (a single run or a `--serve` host), what a failed run or a dry run left is dropped: memory has the values on disk again, after the rollback of `-atomic`. So the next run starts clean. C# references to such an asset are dead afterwards, load it again.
+  - A run that succeeded keeps them in memory, and nothing is saved for you. Call `AssetDatabase.SaveAssetIfDirty` in the run.
+  - In an open editor nothing is dropped. Save them, or use Reimport on the asset.
+  - What was unsaved before the run stays, and so does an open scene. A prefab is kept too when a variant or user of it had unsaved changes before the run.
 - **More on `ctx`.** `ctx.Assets` holds the asset paths given to the run, empty when `TakesAssetList` is false. `ctx.TargetFailed()` is true when anything logged an error since `BeginTarget`, Unity itself included, and `ctx.TargetError` is the first of them. `ctx.Progress(done, total, label)` shows how far a long run is. `ctx.InEditor` is false in a headless run.
 - **Text files.** Write them with `DotAssetPaths.ReplaceText`, which never leaves half a file. Inside the project, call `ctx.Keep` first.
 

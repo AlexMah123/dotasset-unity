@@ -139,7 +139,14 @@ namespace DotAsset
             }
             else
             {
+                var leftovers = new Leftovers();
+                // With the rollback of -atomic, so the files are back before the memory follows them.
                 code = Execute(ctx);
+                string unsaved = leftovers.AfterRun(code == ExitCode.Failed || code == ExitCode.Refused, ctx.DryRun);
+                if (unsaved != null)
+                {
+                    log.Warn(unsaved);
+                }
                 if (ctx.Writes)
                 {
                     OpenGraphs.Watch();
@@ -180,7 +187,7 @@ namespace DotAsset
             if (failed)
             {
                 result.Error = ctx.FailedTargets.Count > 0
-                    ? runName + " failed for " + string.Join(", ", ctx.FailedTargets) + ". " + WithoutTarget(runName, ctx.FailedTargets, log.FirstError)
+                    ? runName + " failed for " + string.Join(", ", ctx.FailedTargets) + ". " + WithoutTarget(runName, ctx.FailedTargets, FirstReason(runName, log))
                     : log.FirstError ?? result.Summary;
             }
             result.LogFile = WriteLogFile(runName, result);
@@ -467,6 +474,14 @@ namespace DotAsset
             sb.Append(", ").Append(ctx.Log.Warnings).Append(" warning(s), ").Append(ctx.Log.Errors).Append(" error(s), ");
             sb.Append(seconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('s');
             return sb.ToString();
+        }
+
+        // The first error. For one Unity logged about a script it cannot use, the reason of the target that failed, which
+        // says what is wrong with the script.
+        static string FirstReason(string runName, RunLog log)
+        {
+            return !UnusableScripts.IsScriptError(log.FirstError) ? log.FirstError
+                : log.ErrorMessages.FirstOrDefault(e => e.StartsWith(runName + " failed for ", StringComparison.Ordinal)) ?? log.FirstError;
         }
 
         // The first error without the "<RunName> failed for <target>. " that FailTarget puts in front, since the

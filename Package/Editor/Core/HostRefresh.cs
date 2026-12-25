@@ -170,7 +170,7 @@ namespace DotAsset
             return DirtyObjects().Select(o => o.Value).Distinct().OrderBy(p => p, StringComparer.Ordinal).ToList();
         }
 
-        static IEnumerable<KeyValuePair<Object, string>> DirtyObjects()
+        internal static IEnumerable<KeyValuePair<Object, string>> DirtyObjects()
         {
             foreach (Object o in Resources.FindObjectsOfTypeAll<Object>())
             {

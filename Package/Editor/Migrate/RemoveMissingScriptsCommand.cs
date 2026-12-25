@@ -87,9 +87,10 @@ namespace DotAsset
                 int removed;
                 bool ok = path.EndsWith(".unity") ? Scene(ctx, path, out removed, out error)
                     : AssetScan.HasExtension(path, ".asset") ? Asset(ctx, path, out removed, out error) : Prefab(ctx, path, out removed, out error);
-                if (!ok || (ctx.DryRun && ctx.TargetFailed()))
+                // Nothing is saved when nothing is removed, so an error Unity logged as it loaded the file does not count.
+                if (!ok || (ctx.DryRun && removed > 0 && ctx.TargetFailed()))
                 {
-                    ctx.FailTarget(path, error ?? ctx.TargetError);
+                    ctx.FailTarget(path, UnusableScripts.Explain(error ?? ctx.TargetError, path));
                     continue;
                 }
                 if (!ctx.DryRun && removed > 0)
@@ -116,7 +117,28 @@ namespace DotAsset
         static int Clean(RunContext ctx, string path, IEnumerable<GameObject> roots, bool useUndo, bool dryRun)
         {
             int removed = 0;
-            foreach (GameObject go in roots.SelectMany(HierarchyPath.DepthFirst).ToList())
+            var scripts = new UnusableScripts();
+            List<GameObject> all = roots.SelectMany(HierarchyPath.DepthFirst).ToList();
+            var intact = new HashSet<GameObject>();
+            foreach (GameObject go in all)
+            {
+                UnusableScripts.Cause cause = scripts.Intact(go, path);
+                if (cause != null)
+                {
+                    intact.Add(go);
+                    ctx.Log.Warn(UnusableScripts.Left(go, path, cause));
+                }
+            }
+            if (intact.Count > 0 && AssetScan.HasExtension(path, ".prefab"))
+            {
+                int others = all.Where(go => !intact.Contains(go)).Sum(go => GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go));
+                if (others > 0)
+                {
+                    ctx.Log.Warn(path + ": its " + others + " other missing script(s) are left as they are too, Unity saves no prefab that keeps one");
+                }
+                return 0;
+            }
+            foreach (GameObject go in all.Where(go => !intact.Contains(go)))
             {
                 int missing = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
                 if (missing == 0)

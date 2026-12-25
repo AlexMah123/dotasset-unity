@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
@@ -119,9 +120,22 @@ namespace DotAsset.Tests
             RemoveStamp();
             Asked = false;
             waiting.Clear();
-            Ok("EditMaterialProbe", "-apply -path=" + Made);
+            RunResult r = Ok("EditMaterialProbe", "-apply -path=" + Made);
             Assert.IsTrue(Asked, "the stamp was not saved, URP still has to");
             CollectionAssert.Contains(waiting, Made);
+            Assert.IsFalse(r.Lines.Any(l => l.Contains("did not save it")), "the mark is URP's, not the run's");
+        }
+
+        [Test]
+        public void AChangeOfTheRunIsDroppedAlsoWhileUrpWaits()
+        {
+            Create();
+            Asked = true;
+            waiting.Add(Made);
+            int queue = AssetDatabase.LoadAssetAtPath<Material>(Made).renderQueue;
+            Run("EditLeftoverProbe", "-apply -fail", Made);
+            CollectionAssert.DoesNotContain(HostRefresh.DirtyFiles(), Made);
+            Assert.AreEqual(queue, AssetDatabase.LoadAssetAtPath<Material>(Made).renderQueue);
         }
 
         [Test]

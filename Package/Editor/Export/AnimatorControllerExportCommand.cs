@@ -23,7 +23,8 @@ namespace DotAsset
 
         public override ExitCode Execute(RunContext ctx)
         {
-            return ExportHelper.Run(ctx, p => AssetDatabase.GetMainAssetTypeAtPath(p) == typeof(AnimatorController), path =>
+            scripts = new UnusableScripts();
+            ExitCode code = ExportHelper.Run(ctx, p => AssetDatabase.GetMainAssetTypeAtPath(p) == typeof(AnimatorController), path =>
             {
                 var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
                 if (controller == null)
@@ -32,7 +33,8 @@ namespace DotAsset
                     return false;
                 }
                 JObject json = ExportHelper.Header(ctx, path);
-                missingBehaviours = new HashSet<long>(MissingScripts.InAsset(path).Select(e => e.LocalId));
+                missingBehaviours = MissingScripts.InAsset(path).ToDictionary(e => e.LocalId);
+                file = path;
                 fileText = missingBehaviours.Count > 0 ? File.ReadAllText(DotAssetPaths.Absolute(path)) : string.Empty;
                 json["Parameters"] = new JArray(controller.parameters.Select(Parameter).ToArray());
                 var layers = new JArray();
@@ -44,6 +46,8 @@ namespace DotAsset
                 ExportHelper.Save(ctx, path, json);
                 return true;
             });
+            scripts.Warn(ctx.Log);
+            return code;
         }
 
         static JObject Parameter(AnimatorControllerParameter p)
@@ -70,7 +74,9 @@ namespace DotAsset
 
         // The scripts of the controller being exported that Unity cannot load, by their ID in the file, and that file's
         // text when there are any. Unity drops them from AnimatorState.behaviours, only the text still lists them.
-        static HashSet<long> missingBehaviours = new HashSet<long>();
+        static Dictionary<long, MissingScripts.Entry> missingBehaviours = new Dictionary<long, MissingScripts.Entry>();
+        static UnusableScripts scripts = new UnusableScripts();
+        static string file;
         static string fileText = string.Empty;
 
         public static void IndexPaths(AnimatorStateMachine sm, string prefix, Dictionary<AnimatorState, string> states, Dictionary<AnimatorStateMachine, string> machines)
@@ -240,9 +246,10 @@ namespace DotAsset
             var list = new JArray();
             foreach (long id in missingBehaviours.Count == 0 ? new List<long>() : ControllerBehaviours.Listed(fileText, s))
             {
-                if (missingBehaviours.Contains(id))
+                MissingScripts.Entry missing;
+                if (missingBehaviours.TryGetValue(id, out missing))
                 {
-                    list.Add(new JObject { ["Type"] = "(Missing Script)", ["Missing"] = true });
+                    list.Add(HierarchyExporter.MissingScript(scripts.Of(missing), scripts, file));
                 }
                 else if (loaded.Count > 0)
                 {

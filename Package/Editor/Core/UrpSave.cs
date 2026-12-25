@@ -42,6 +42,12 @@ namespace DotAsset
             get { return Asked != null && (bool)Asked.GetValue(null); }
         }
 
+        // The materials URP itself marked as changed on their import, to save them with a version stamp.
+        public static List<string> Marked
+        {
+            get { return Pending && Waiting != null ? new List<string>((List<string>)Waiting.GetValue(null)) : new List<string>(); }
+        }
+
         // Calls off the save the run caused, or returns a warning when URP still has to make it and it would write other
         // unsaved changes. A save asked for before the run is not the run's to judge.
         public static string AfterRun(bool pendingBefore)

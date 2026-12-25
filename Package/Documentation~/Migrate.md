@@ -26,6 +26,7 @@ Asset-level moves and project-wide reference changes, the repairs after a rename
 | An asset or folder needs a new path | `MoveAsset`. References are by GUID and survive; `Resources.Load` strings and hard-coded paths do not, the run lists the scripts that mention them |
 | A C# field was renamed | `RenameField -script=Assets/Scripts/X.cs -from=oldName -to=newName -apply` after the C# rename, before Unity saves the assets. It is the one way that carries prefab overrides over. `[FormerlySerializedAs("oldName")]` is for assets outside the project, see [ResaveAsset](#resaveasset). Clips that animate the field: `RebindAnimation -property=oldName -toproperty=newName -type=X -apply` |
 | A `.meta` was lost or regenerated, components show Missing Script | `AuditMissingReference` lists the old GUIDs, `RemapScript -from=<old guid> -to=Assets/Scripts/X.cs -apply` |
+| Missing Script, but the script file is there | see [Missing Script](#missing-script). Remove nothing |
 | A class behind a `[SerializeReference]` field was renamed or moved | `AuditMissingReference` R5 lists the old type names, `RenameSerializeReferenceType -from="<assembly> <old type>" -to=<new type> -apply` |
 | A class moved to another file or assembly | `RemapScript -from=Assets/Old/X.cs -to=Assets/New/X.cs -apply` (by path while the old file still exists, by GUID after) |
 | A method that buttons or other `UnityEvent`s call was renamed | They keep the old `m_MethodName` and do nothing. `AuditMissingReference` R7 lists them, `EditScene` or `EditPrefab` sets the new name |
@@ -108,7 +109,7 @@ A controller with a behaviour whose script is missing is resaved with a warning:
 
 After a field rename use `RenameField`, not `[FormerlySerializedAs]` and a resave. The resave writes the new name only where the component itself is saved. An override in a prefab variant, on a nested instance or in a scene keeps the old name, and once the attribute is gone Unity ignores it and the value falls back to the prefab's, without an error. With `-dependson=<script>` the run warns, in the dry run too, for each prefab and scene under `-scandir` that overrides a field the script's class no longer has, and `RenameField` carries those overrides over. The exit code stays 0. Only top-level fields are looked at, and only components of that script, not of its subclasses. The attribute is for assets you cannot rewrite, those outside the project: keep it in the class as long as they exist.
 
-A prefab with a Missing Script fails its target, in the dry run too: Unity does not save it, also when the script is inherited from a base or nested prefab, which the reason then names. Run `RemapScript` or `RemoveMissingScripts` first. Scenes with one are saved, and `-metaonly` does not write the prefab, so neither fails. Any other asset fails when Unity logs an error that names it and writes nothing.
+A prefab with a Missing Script fails its target, in the dry run too: Unity does not save it, also when the script is inherited from a base or nested prefab, which the reason then names. Run `RemapScript` or `RemoveMissingScripts` first, or fix the script when the reason says that its file is there. Scenes with one are saved, and `-metaonly` does not write the prefab, so neither fails. Any other asset fails when Unity logs an error that names it and writes nothing.
 
 A prefab that holds `[SerializeReference]` data of a type no compiled class has, on its own objects or inside a generic argument, fails its target too, in the dry run as well: Unity would replace that data with null in the file. Run `RenameSerializeReferenceType` first. An override in a prefab variant or a nested instance, a scene and a ScriptableObject keep such data through a resave, so they are resaved with a warning. For a scene the warning goes by its text, and a type covered by `[MovedFrom]` is named as well.
 
@@ -266,6 +267,18 @@ A scene open in the editor, or the prefab in Prefab Mode, is no obstacle as long
 
 A read-only file the run wrote is treated the same way. Otherwise the restore stops at the first path it cannot write. In each of these cases the run keeps its journal, and W lines name each path that is not back, the reason, and the `UndoRun` command. Close the scene (or open another one with `--open-scene`) or Prefab Mode, then run that command, it puts back the rest.
 
+## Missing Script
+
+Unity shows a component as Missing Script in two cases. The exports, `AuditMissingReference` R2 and the reason of a run that fails tell them apart.
+
+**No asset has the GUID of the script.** The `.cs` was deleted, or its `.meta` was lost. Use `RemapScript` with the GUID from the audit, or `RemoveMissingScripts`.
+
+**The script file is there, but Unity knows no usable class in it.** The values are still in the asset, so `RemoveMissingScripts` leaves these components. An export has the path as `Script` beside `"Missing": true` and warns once per script. The text names the cause:
+
+- The scripts do not compile. Fix the error it names.
+- The file has no class of its own name, or the class is no `MonoBehaviour` (`ScriptableObject` for an asset). Rename or fix the class.
+- Unity does not know the class although the file has it. Either an `#if` or the platforms of the `.asmdef` leave it out of the editor, or the `Library` folder does not fit the sources, as after a project was copied with an old `Library`. Then Unity has to import the scripts again. No run does that, and `--refresh always` does not either, because the files did not change. In an open editor, select the script folders in the Project window and choose Reimport. Without a window, close Unity with `--quit`, delete everything in `Library` except `Library/DotAsset` (it holds the journals for `UndoRun`), and run again. The next start imports the whole project and takes longer.
+
 ## RemoveMissingScripts
 
 ```bash
@@ -274,6 +287,8 @@ python dotasset.py RemoveMissingScripts --args '-spec="Library/DotAsset/Audit/Au
 ```
 
 Give at least one of AssetList, `-scandir`, or `-spec` with `{"Files": [...]}` (the fix spec `AuditMissingReference` writes); with none the run is refused rather than sweeping the whole project. An empty `Files` list does nothing. Missing scripts on objects inside a prefab instance are left alone and reported: those inherited from the source prefab with the source path to clean, those added as overrides on the instance (every component a variant adds is one) with a warning to remove them in the Inspector, unpack the instance, or `RemapScript` the GUID.
+
+A GameObject that has a script whose file is [still there](#missing-script) is left as it is, with a warning that names the cause, together with any other missing script on it. The rest of a scene is cleaned. A prefab with such a GameObject stays as it is as a whole, because Unity saves no prefab that keeps a missing script. The run still exits 0, and its count leaves these out.
 
 An `.asset` file loses the sub-objects whose script is missing, for example the overrides of a removed package in a volume profile. References to them inside the file become empty. The file stays as it is, with a warning, in three cases:
 

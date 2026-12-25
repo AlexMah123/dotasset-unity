@@ -276,7 +276,7 @@ namespace DotAsset
                     }
                     if (trial != null && !ctx.DryRun && (!Try(ctx, trial, ops, aside) || (trial.Touched && !canSave(session, out error))))
                     {
-                        ctx.FailTarget(path, error ?? (trial.Errors.Count > 0 ? trial.Errors[0] : ctx.TargetError));
+                        ctx.FailTarget(path, UnusableScripts.Explain(error ?? (trial.Errors.Count > 0 ? trial.Errors[0] : ctx.TargetError), path));
                         continue;
                     }
                     HierarchyEditor editor = ctx.DryRun && trial != null ? trial : editorFor(session);
@@ -287,7 +287,7 @@ namespace DotAsset
                     }
                     if (!editor.Apply(ops) || ctx.TargetFailed())
                     {
-                        ctx.FailTarget(path, editor.Errors.Count > 0 ? editor.Errors[0] : ctx.TargetError);
+                        ctx.FailTarget(path, UnusableScripts.Explain(editor.Errors.Count > 0 ? editor.Errors[0] : ctx.TargetError, path));
                         continue;
                     }
                     if (ctx.DryRun)
@@ -313,7 +313,7 @@ namespace DotAsset
                     }
                     if (!session.Save(out error))
                     {
-                        ctx.FailTarget(path, error ?? ctx.TargetError);
+                        ctx.FailTarget(path, UnusableScripts.Explain(error ?? ctx.TargetError, path));
                         continue;
                     }
                     ctx.WarnIfSavedWithErrors(path);
@@ -1176,11 +1176,25 @@ namespace DotAsset
             }
             bool recursive = Json.Bool(op, "Recursive", true);
             int removed = 0;
+            var scripts = new UnusableScripts();
+            string file = prefabPath ?? scene.path;
             foreach (GameObject top in targets)
             {
                 IEnumerable<GameObject> all = recursive ? HierarchyPath.DepthFirst(top) : new[] { top };
                 foreach (GameObject go in all.ToList())
                 {
+                    UnusableScripts.Cause intact = scripts.Intact(go, file);
+                    if (intact != null)
+                    {
+                        if (prefabRoot != null)
+                        {
+                            // Unity saves no prefab that keeps one, the dry run has to say so too.
+                            Fail(label, UnusableScripts.Left(go, file, intact));
+                            return;
+                        }
+                        log.Warn(UnusableScripts.Left(go, file, intact));
+                        continue;
+                    }
                     if (GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go) == 0)
                     {
                         continue;

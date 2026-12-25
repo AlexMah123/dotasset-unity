@@ -22,16 +22,17 @@ namespace DotAsset
     //   {"Kind": "AnimatorController", "Path": "Assets/Anim/Door.controller", "Ops": [...]}
     //   {"Kind": "AnimationClip", "Path": "Assets/Anim/Walk.anim", "FrameRate": 30, "Legacy": false, "Settings": {...}, "Ops": [...]}
     //   {"Kind": "Scene", "Path": "Assets/Scenes/Test.unity", "Setup": "Empty" | "Default", "Ops": [...]}
+    //   {"Kind": "FontAsset", "Path": "Assets/Fonts/Title SDF.asset", "Font": "Assets/Fonts/Title.ttf", "Characters": "...", "AtlasSize": 1024, "Padding": 9, "PointSize": 0, "Fallbacks": [...]}
     // An existing path is skipped with a warning, never overwritten. Each entry is all or nothing.
     // Usage: dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
     // Documentation~/Import.md
     public sealed class CreateAssetCommand : DotAssetCommand
     {
-        static readonly string[] Kinds = { "Folder", "ScriptableObject", "Native", "Material", "Prefab", "PrefabVariant", "AnimatorController", "AnimationClip", "Scene" };
+        static readonly string[] Kinds = { "Folder", "ScriptableObject", "Native", "Material", "Prefab", "PrefabVariant", "AnimatorController", "AnimationClip", "Scene", "FontAsset" };
 
         public override string Summary
         {
-            get { return "Creates folders, ScriptableObjects, Unity's own asset types, materials, prefabs, variants, controllers, animation clips and scenes from a spec"; }
+            get { return "Creates folders, ScriptableObjects, Unity's own asset types, materials, prefabs, variants, controllers, animation clips, scenes and TextMeshPro font assets from a spec"; }
         }
 
         public override bool TakesAssetList
@@ -114,6 +115,10 @@ namespace DotAsset
                     opError = legacy != null && legacy.Type != JTokenType.Boolean
                         ? "Assets[" + i + "] Legacy: needs true or false"
                         : EditAnimationClipCommand.Validate(entries[i], "Assets[" + i + "]");
+                }
+                else if (kind == "FontAsset")
+                {
+                    opError = FontAssetEntry.Validate(entries[i], "Assets[" + i + "]");
                 }
                 else
                 {
@@ -205,6 +210,9 @@ namespace DotAsset
                         case "Scene":
                             ok = CreateScene(ctx, entry, path, out error);
                             break;
+                        case "FontAsset":
+                            ok = FontAssetEntry.Create(ctx, entry, path, out error);
+                            break;
                         default:
                             // Refused before the loop.
                             ok = false;
@@ -275,6 +283,9 @@ namespace DotAsset
                     break;
                 case "Scene":
                     keys.AddRange(new[] { "Setup", "Ops", "AddToBuild" });
+                    break;
+                case "FontAsset":
+                    keys.AddRange(new[] { "Font", "Characters", "AtlasSize", "Padding", "PointSize", "Fallbacks" });
                     break;
             }
             return keys.ToArray();
@@ -364,14 +375,14 @@ namespace DotAsset
             return true;
         }
 
-        static bool ParentFolder(string path, out string error)
+        internal static bool ParentFolder(string path, out string error)
         {
             return EnsureFolder(Path.GetDirectoryName(path).Replace('\\', '/'), out error);
         }
 
         // Saves what creating the asset left marked dirty. When Unity did not write it the new asset is removed again,
         // each entry is all or nothing. Nothing dirty means the file already holds everything.
-        static bool SaveNew(RunContext ctx, Object created, string path, out string error)
+        internal static bool SaveNew(RunContext ctx, Object created, string path, out string error)
         {
             error = null;
             Object[] unsaved = AssetDatabase.LoadAllAssetsAtPath(path).Where(o => o != null && EditorUtility.IsDirty(o)).ToArray();

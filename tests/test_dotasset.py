@@ -2104,6 +2104,7 @@ class PackageFiles(unittest.TestCase):
         editor = [os.path.basename(s) for s in compile_check.sources()]
         self.assertIn("EditorRun.cs", editor)
         self.assertNotIn("UnityCliCommands.cs", editor)
+        self.assertNotIn("FontAssetMaker.cs", editor)
         name, folder = compile_check.OPTIONAL[0]
         self.assertEqual(name, "DotAsset.Editor.UnityCli")
         self.assertEqual([os.path.basename(s) for s in compile_check.sources(folder)], ["UnityCliCommands.cs"])

@@ -69,6 +69,7 @@ Entries run in order, so a later entry can use what an earlier one created. Each
 | `AnimatorController` | `Ops` ([controller ops](Edit.md#editanimatorcontroller)) |
 | `AnimationClip` | `FrameRate`, `Legacy` (`true` for the legacy Animation component), `Settings` and `Ops` ([clip ops](Edit.md#editanimationclip)). The path ends in `.anim`. The clip is filled before it is written, so a failed op leaves no file |
 | `Scene` | `Setup`: `Empty` (default) or `Default` (camera and light), in any case, anything else fails the entry, `Ops` (hierarchy ops, `Parent` omitted means a scene root), `AddToBuild` (appends it to the Build Settings scene list, `UndoRun` takes it out again). In an open editor that shows only an Untitled scene without unsaved changes, that scene makes room for the run and an Untitled scene comes back after it. With unsaved changes, or next to other scenes, the entry fails, open a saved scene with `--open-scene` first (`--force` discards the changes) |
+| `FontAsset` | `Font` (a `.ttf` or `.otf`), `Characters`, `AtlasSize`, `Padding`, `PointSize`, `Fallbacks`, see [TextMeshPro fonts](#textmeshpro-fonts). The path ends in `.asset` |
 
 Paths must be under `Assets/`. Every entry's `Kind`, `Path` and keys are checked before anything is created, and a mistake in any entry is refused with exit 2, so a misspelt `Propeties` cannot be dropped silently and a bad third entry leaves the first two uncreated. A path with a `.` or `..` segment, or starting `assets/` in the wrong case, is refused too.
 
@@ -119,6 +120,33 @@ Keep the spec, or the script that writes it, in version control when you mean to
 ```
 
 A `PanelSettings` is a `ScriptableObject`, not a native type. When one is created, Unity adds `Assets/UI Toolkit/UnityThemes` by itself.
+
+## TextMeshPro fonts
+
+`FontAsset` makes the font asset a TextMeshPro text needs out of a font file, as Window > TextMeshPro > Font Asset Creator does. Only `Font` is needed:
+
+```json
+{
+  "Assets": [
+    { "Kind": "FontAsset", "Path": "Assets/Fonts/Digits SDF.asset", "Font": "Assets/Fonts/Title.ttf",
+      "Characters": "0123456789", "AtlasSize": 256, "Padding": 5, "PointSize": 40 },
+    { "Kind": "FontAsset", "Path": "Assets/Fonts/Title SDF.asset", "Font": "Assets/Fonts/Title.ttf",
+      "Fallbacks": ["Assets/Fonts/Digits SDF.asset"] }
+  ]
+}
+```
+
+| Key | Value |
+| --- | --- |
+| `Characters` | The characters to put in, taken as they are: a text with spaces needs the space too. Default: printable ASCII, Latin-1, dashes, curly quotes, ellipsis, bullet and euro |
+| `AtlasSize` | Width and height of the atlas in pixels, a power of two from 8 to 8192. Default 1024 |
+| `Padding` | Pixels around each character, 0 to 64. Outlines and glows need the room. Default 9 |
+| `PointSize` | Left out or 0: the largest size at which all characters fit on the one atlas, found by trying sizes. Given: that size, and the entry fails when they do not fit |
+| `Fallbacks` | Font assets to look in for characters this one does not have |
+
+The result is static: it holds these characters and no others, in one atlas (`SDFAA`), and the font file does not go into the build. Atlas and material are stored inside the asset. Characters the font does not have are named in one warning, and the entry still succeeds. A font whose import settings have Include Font Data off fails.
+
+It needs TextMeshPro (`com.unity.textmeshpro` on Unity 2022.3, part of `com.unity.ugui` 2.0 on Unity 6) and its own assets in the project, imported once with Window > TextMeshPro > Import TMP Essential Resources. Without either the spec is refused (exit 2) with the reason. To change a font asset, delete it and create it again, or make a second one.
 
 ## Slice a sprite sheet
 

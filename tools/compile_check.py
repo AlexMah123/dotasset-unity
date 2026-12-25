@@ -47,7 +47,8 @@ def sources(root=EDITOR):
 
 # Assemblies inside the package that compile only in some projects: (name, folder). A project that compiled one has
 # its command in the DAG, and the check builds it against the DotAsset.Editor.dll it just made.
-OPTIONAL = [("DotAsset.Editor.UnityCli", os.path.join(EDITOR, "UnityCli"))]
+OPTIONAL = [("DotAsset.Editor.UnityCli", os.path.join(EDITOR, "UnityCli")),
+            ("DotAsset.Editor.TextMeshPro", os.path.join(EDITOR, "TextMeshPro"))]
 
 
 def main_checkout(repo):

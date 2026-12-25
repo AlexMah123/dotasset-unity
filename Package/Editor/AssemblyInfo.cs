@@ -4,3 +4,5 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("DotAsset.Tests")]
 // The Unity CLI adapter in Editor/UnityCli, compiled only with com.unity.pipeline, runs through EditorRun.
 [assembly: InternalsVisibleTo("DotAsset.Editor.UnityCli")]
+// The part of CreateAsset that calls TextMeshPro, in Editor/TextMeshPro, compiled only where that is installed.
+[assembly: InternalsVisibleTo("DotAsset.Editor.TextMeshPro")]

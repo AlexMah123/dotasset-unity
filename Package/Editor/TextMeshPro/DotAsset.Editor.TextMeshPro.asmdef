@@ -1,0 +1,32 @@
+{
+    "name": "DotAsset.Editor.TextMeshPro",
+    "rootNamespace": "DotAsset",
+    "references": [
+        "DotAsset.Editor",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "DOTASSET_TEXTMESHPRO"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.ugui",
+            "expression": "2.0.0-pre.1",
+            "define": "DOTASSET_TEXTMESHPRO"
+        },
+        {
+            "name": "com.unity.textmeshpro",
+            "expression": "3.0.0",
+            "define": "DOTASSET_TEXTMESHPRO"
+        }
+    ],
+    "noEngineReferences": false
+}

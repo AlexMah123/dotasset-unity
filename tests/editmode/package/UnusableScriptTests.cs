@@ -172,6 +172,174 @@ namespace DotAsset.Tests
             StringAssert.Contains(says, why);
         }
 
+        const string LeftOut = "Packages/com.alexmah.dotasset.tests/Runtime/RunTestLeftOut.cs";
+        const string Yard = Folder + "/Yard.unity";
+
+        // An assembly without the class: the only kind of script that is there of which Unity deletes the component too, it
+        // leaves one whose .cs is there alone.
+        static string Assembly
+        {
+            get { return AssetDatabase.GetAllAssetPaths().First(p => p.EndsWith(".dll")); }
+        }
+
+        // Wall has a script whose file is there, Shed one whose class is no component, Barn one from an assembly, Post one
+        // that is gone and Gate both kinds. In a scene each is a root, in a prefab they are children of Yard.
+        static void NewYard(string asset)
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            bool prefab = asset.EndsWith(".prefab");
+            string parent = prefab ? "'Parent': 'Yard', " : string.Empty;
+            string ops = "'Ops': [" + string.Join(", ", new[] { "Wall|'RunTestOld'", "Shed|'RunTestField'", "Barn|'RunTestHidden'", "Post|'RunTestNew'", "Gate|'RunTestNew', 'RunTestOld'" }
+                .Select(o => "{'Op': 'AddGameObject', " + parent + "'Name': '" + o.Split('|')[0] + "', 'Components': [" + o.Split('|')[1] + "]}").ToArray()) + "]";
+            string spec = Path.Combine(Path.GetTempPath(), "DotAssetRunTestYard.json");
+            File.WriteAllText(spec, ("{'Assets': [{'Kind': '" + (prefab ? "Prefab', 'Root': 'Yard" : "Scene") + "', 'Path': '" + asset + "', " + ops + "}]}").Replace('\'', '"'));
+            Ok("CreateAsset", "-spec=\"" + spec.Replace('\\', '/') + "\"");
+            File.Delete(spec);
+            Swap(asset, Guid(ScriptPath<RunTestOld>()), Guid(LeftOut), Guid(ScriptPath<RunTestField>()), Guid(Broken), Guid(ScriptPath<RunTestHidden>()), Guid(Assembly), Guid(ScriptPath<RunTestNew>()), Gone);
+        }
+
+        static int Uses(string asset, string guid)
+        {
+            return System.Text.RegularExpressions.Regex.Matches(Text(asset), guid).Count;
+        }
+
+        static string[] Said(RunResult r)
+        {
+            Assert.AreEqual(0, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
+            return r.Lines.Where(l => l.StartsWith("W ") && l.Contains("left as they are")).ToArray();
+        }
+
+        [Test]
+        public void RemoveMissingScriptsLeavesTheIntactOnesOfAScene()
+        {
+            NewYard(Yard);
+            string before = Text(Yard);
+            RunResult dry = Run("RemoveMissingScripts", "", Yard);
+            Assert.AreEqual(before, Text(Yard));
+            RunResult r = Run("RemoveMissingScripts", "-apply", Yard);
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(2, Uses(Yard, Guid(LeftOut)), "an intact component was deleted\n" + lines);
+            Assert.AreEqual(1, Uses(Yard, Guid(Broken)), lines);
+            Assert.AreEqual(1, Uses(Yard, Guid(Assembly)), "the component from the assembly was deleted\n" + lines);
+            Assert.AreEqual(1, Uses(Yard, Gone), "only the one of Post goes, Gate is left as it is\n" + lines);
+            string[] said = Said(r);
+            CollectionAssert.AreEqual(said, Said(dry));
+            Assert.AreEqual(4, said.Length, lines);
+            foreach (string part in new[] { "Wall", "Shed", "Barn", "Gate" })
+            {
+                Assert.AreEqual(1, said.Count(w => w.Contains(Yard + ": " + part + " ")), lines);
+            }
+            Assert.AreEqual(2, said.Count(w => w.Contains(LeftOut + " is there")), lines);
+            StringAssert.Contains("would remove 1 missing script(s)", string.Join("\n", dry.Lines.ToArray()));
+            StringAssert.Contains("removed 1 missing script(s)", lines);
+        }
+
+        // Unity saves no prefab that still has one, so none of it can be cleaned.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RemoveMissingScriptsLeavesAPrefabWithAnIntactOne(bool onlyFromAnAssembly)
+        {
+            const string prefab = Folder + "/Yard.prefab";
+            NewYard(prefab);
+            if (onlyFromAnAssembly)
+            {
+                Swap(prefab, Guid(Broken), Guid(Assembly), Guid(LeftOut), Guid(Assembly));
+            }
+            string before = Text(prefab);
+            RunResult dry = Run("RemoveMissingScripts", "", prefab);
+            RunResult r = Run("RemoveMissingScripts", "-apply", prefab);
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(before, Text(prefab), "the prefab was changed\n" + lines);
+            string[] said = Said(r);
+            CollectionAssert.AreEqual(said, Said(dry));
+            StringAssert.Contains("Yard/Wall ", string.Join("\n", said));
+            StringAssert.Contains((onlyFromAnAssembly ? Assembly : LeftOut) + " is there", string.Join("\n", said));
+            StringAssert.Contains("would remove 0 missing script(s)", string.Join("\n", dry.Lines.ToArray()));
+            StringAssert.Contains("removed 0 missing script(s)", lines);
+        }
+
+        // In an open scene the dry run works on a copy, it has to find the same. Undo has nothing to do with what stays.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheOpLeavesTheIntactOnesOfAScene(bool open)
+        {
+            NewYard(Yard);
+            var scene = open ? UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Yard, UnityEditor.SceneManagement.OpenSceneMode.Additive)
+                : default(UnityEngine.SceneManagement.Scene);
+            try
+            {
+                string spec = Spec(@"{'Targets': [{'AssetPath': '" + Yard + @"', 'Ops': [{'Op': 'RemoveMissingScripts'}]}]}");
+                // Unity logs an error for Shed each time it loads a scene, which fails the target before the op counts.
+                Swap(Yard, Guid(Broken), Guid(LeftOut));
+                if (open)
+                {
+                    UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
+                    scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(Yard, UnityEditor.SceneManagement.OpenSceneMode.Additive);
+                }
+                RunResult dry = Run("EditScene", spec);
+                RunResult r = Run("EditScene", spec + " -apply");
+                string lines = string.Join("\n", dry.Lines.Concat(r.Lines).ToArray());
+                Assert.AreEqual(3, Uses(Yard, Guid(LeftOut)), "an intact component was deleted\n" + lines);
+                Assert.AreEqual(1, Uses(Yard, Guid(Assembly)), "the component from the assembly was deleted\n" + lines);
+                Assert.AreEqual(1, Uses(Yard, Gone), lines);
+                CollectionAssert.AreEqual(Said(r), Said(dry), lines);
+                Assert.AreEqual(4, Said(r).Length, lines);
+                foreach (RunResult one in new[] { dry, r })
+                {
+                    Assert.IsTrue(one.Lines.Any(l => l.Contains("removed 1 missing script component(s)")), lines);
+                }
+            }
+            finally
+            {
+                if (scene.IsValid())
+                {
+                    UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
+        [Test]
+        public void TheOpFailsForAPrefabWithAnIntactOne()
+        {
+            const string prefab = Folder + "/Yard.prefab";
+            NewYard(prefab);
+            Swap(prefab, Guid(Broken), Guid(LeftOut));
+            string before = Text(prefab);
+            string spec = Spec(@"{'Targets': [{'AssetPath': '" + prefab + @"', 'Ops': [{'Op': 'RemoveMissingScripts'}]}]}");
+            foreach (RunResult r in new[] { Run("EditPrefab", spec), Run("EditPrefab", spec + " -apply") })
+            {
+                Assert.AreEqual(1, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
+                StringAssert.Contains(LeftOut + " is there", r.Error);
+            }
+            Assert.AreEqual(before, Text(prefab));
+        }
+
+        // An object the op list just made is not in the file. The file still tells that it may have an intact script.
+        [Test]
+        public void TheOpLeavesADuplicateItCannotLookUp()
+        {
+            NewYard(Yard);
+            Swap(Yard, Guid(Broken), Guid(LeftOut));
+            RunResult r = Run("EditScene", Spec(@"{'Targets': [{'AssetPath': '" + Yard + @"', 'Ops': [
+                {'Op': 'Duplicate', 'Path': 'Barn', 'Name': 'Barn2'}, {'Op': 'RemoveMissingScripts', 'Path': 'Barn2'}]}]}") + " -apply");
+            string lines = string.Join("\n", r.Lines.ToArray());
+            Assert.AreEqual(2, Uses(Yard, Guid(Assembly)), "the component of the duplicate was deleted\n" + lines);
+            Assert.AreEqual(1, Said(r).Length, lines);
+        }
+
+        // RemoveMissingScripts cleans Post and leaves the rest, so the scene is in the fix spec. A prefab like it stays as it
+        // is, so it is not.
+        [Test]
+        public void TheFixSpecHasASceneWithBothKindsButNoPrefab()
+        {
+            const string prefab = Folder + "/Yard.prefab";
+            NewYard(Yard);
+            NewYard(prefab);
+            JObject report = Report("AuditMissingReference", 3, "", Yard, prefab);
+            JObject spec = JObject.Parse(File.ReadAllText(Absolute((string)report["FixSpec"])));
+            CollectionAssert.AreEqual(new[] { Yard }, spec["Files"].Select(f => (string)f).ToArray());
+        }
+
         // The reference names an asset, but no script.
         [Test]
         public void AReferenceToSomethingElseIsNoScript()

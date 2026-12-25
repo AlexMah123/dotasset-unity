@@ -273,7 +273,7 @@ Unity shows a component as Missing Script in two cases. The exports, `AuditMissi
 
 **No asset has the GUID of the script.** The `.cs` was deleted, or its `.meta` was lost. Use `RemapScript` with the GUID from the audit, or `RemoveMissingScripts`.
 
-**The script file is there, but Unity knows no usable class in it.** The values are still in the asset, so do not run `RemoveMissingScripts`. An export has the path as `Script` beside `"Missing": true` and warns once per script. The text names the cause:
+**The script file is there, but Unity knows no usable class in it.** The values are still in the asset, so `RemoveMissingScripts` leaves these components. An export has the path as `Script` beside `"Missing": true` and warns once per script. The text names the cause:
 
 - The scripts do not compile. Fix the error it names.
 - The file has no class of its own name, or the class is no `MonoBehaviour` (`ScriptableObject` for an asset). Rename or fix the class.
@@ -287,6 +287,8 @@ python dotasset.py RemoveMissingScripts --args '-spec="Library/DotAsset/Audit/Au
 ```
 
 Give at least one of AssetList, `-scandir`, or `-spec` with `{"Files": [...]}` (the fix spec `AuditMissingReference` writes); with none the run is refused rather than sweeping the whole project. An empty `Files` list does nothing. Missing scripts on objects inside a prefab instance are left alone and reported: those inherited from the source prefab with the source path to clean, those added as overrides on the instance (every component a variant adds is one) with a warning to remove them in the Inspector, unpack the instance, or `RemapScript` the GUID.
+
+A GameObject that has a script whose file is [still there](#missing-script) is left as it is, with a warning that names the cause, together with any other missing script on it. The rest of a scene is cleaned. A prefab with such a GameObject stays as it is as a whole, because Unity saves no prefab that keeps a missing script. The run still exits 0, and its count leaves these out.
 
 An `.asset` file loses the sub-objects whose script is missing, for example the overrides of a removed package in a volume profile. References to them inside the file become empty. The file stays as it is, with a warning, in three cases:
 

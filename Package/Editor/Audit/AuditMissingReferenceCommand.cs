@@ -15,7 +15,7 @@ namespace DotAsset
     //   R1  a GUID that no asset in the project has (the asset was deleted, or its .meta lost)
     //   R2  a script GUID that no script has, or an empty script reference on an object Unity cannot load: a Missing
     //       Script component or ScriptableObject. Also one whose script file is there without a class Unity can use, with
-    //       "Script" and its own message, and never in the fix spec: its values are not lost
+    //       "Script" and its own message. RemoveMissingScripts leaves it, its values are not lost
     //   R3  a reference that loads as nothing: a deleted or renamed sub-object inside an existing asset. Without
     //       -deep only parts of imported files (a mesh in a model, a sprite) are looked up. -deep loads every
     //       asset, which also finds parts of YAML assets, and repeats R1 hits
@@ -144,7 +144,7 @@ namespace DotAsset
             if (missingScripts.Count > 0 || emptyScripts.Count > 0)
             {
                 var fixFiles = missingScripts.Values.SelectMany(v => v).Concat(emptyScripts).Distinct()
-                    .Where(f => !intact.Contains(f) && (AssetScan.HasExtension(f, ".prefab", ".unity") || Removable(f))).OrderBy(f => f).Select(f => (object)f).ToArray();
+                    .Where(f => AssetScan.HasExtension(f, ".unity") || (AssetScan.HasExtension(f, ".prefab") && !intact.Contains(f)) || Removable(f)).OrderBy(f => f).Select(f => (object)f).ToArray();
                 if (fixFiles.Length > 0)
                 {
                     // Only main objects or controllers affected: nothing for RemoveMissingScripts, RemapScript is the fix.
@@ -159,8 +159,8 @@ namespace DotAsset
             return report.Finish();
         }
 
-        // Per run: the scripts looked at, and the files with a component whose script is there. RemoveMissingScripts would
-        // delete that one too, so they are not in the fix spec.
+        // Per run: the scripts looked at, and the files with a component whose script is there. RemoveMissingScripts leaves
+        // such a prefab as it is, so it is not in the fix spec. In a scene it still removes the others.
         static UnusableScripts scripts = new UnusableScripts();
         static readonly HashSet<string> intact = new HashSet<string>();
 

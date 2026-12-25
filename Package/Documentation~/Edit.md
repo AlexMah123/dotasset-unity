@@ -104,7 +104,7 @@ Shared by `EditPrefab`, `EditScene` and `CreateAsset`. `Path` and `Parent` are [
 | `Set` | `Path`, `Component` (omit for the GameObject itself), `Index`, `Properties`, `ArrayOps` | writes properties. On a prefab instance this creates overrides |
 | `RevertOverrides` | `Path`, `Component`, `Index` | reverts one object's overrides, or with no `Component` every override of the outermost instance at `Path` |
 | `UnpackPrefab` | `Path`, `Completely` (default false) | unpacks an outermost instance root |
-| `RemoveMissingScripts` | `Path` (default every root), `Recursive` (default true) | |
+| `RemoveMissingScripts` | `Path` (default every root), `Recursive` (default true) | A GameObject with a script whose file is [still there](Migrate.md#missing-script) is left as it is, with a warning. In a prefab the op fails then, because Unity saves no prefab that keeps one |
 
 `Properties` also takes the names Unity 2022.3 gave some fields Unity 6 renamed: `m_audioClip` of an AudioSource writes `m_Resource`, `m_LinearDrag` and `m_AngularDrag` of a Rigidbody2D write `m_LinearDamping` and `m_AngularDamping`. The plan shows the new name.
 

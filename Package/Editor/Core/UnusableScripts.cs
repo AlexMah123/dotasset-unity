@@ -150,6 +150,25 @@ namespace DotAsset
             return causes.Count == missing ? causes : new List<Cause>();
         }
 
+        // Why the Missing Script components of go have to stay, or null when all of them are really gone. Unity removes
+        // them all at once, and takes one whose assembly lacks the class for gone too. go can be new, or changed since file
+        // was read: then one intact script in the file or in a prefab it is made of is enough.
+        public Cause Intact(GameObject go, string file)
+        {
+            if (MissingScripts.Count(go) == 0)
+            {
+                return null;
+            }
+            List<Cause> causes = On(go);
+            return (causes.Count > 0 ? causes : InFile(new[] { file })).FirstOrDefault(c => c != null);
+        }
+
+        // The warning for one that stays, the same in every run.
+        public static string Left(GameObject go, string file, Cause cause)
+        {
+            return file + ": " + HierarchyPath.Of(go) + " has " + MissingScripts.Count(go) + " missing script(s), left as they are, " + cause.Text;
+        }
+
         List<Cause> In(GameObject go)
         {
             var causes = new List<Cause>();
@@ -292,14 +311,17 @@ namespace DotAsset
             return why == null ? error : error.TrimEnd('.') + ". " + why;
         }
 
+        List<Cause> InFile(IEnumerable<string> paths)
+        {
+            string[] given = paths.Where(p => !string.IsNullOrEmpty(p)).Distinct().ToArray();
+            var all = given.Concat(AssetDatabase.GetDependencies(given, true).Where(p => AssetScan.HasExtension(p, ".prefab"))).Distinct();
+            return all.SelectMany(p => Read(p).Entries).Where(e => e.OnGameObject).Select(Of).Where(c => c != null).ToList();
+        }
+
         // What is wrong with the scripts of the components in these files and the prefabs they are made of, or null.
         public static string InFiles(IEnumerable<string> paths)
         {
-            var scripts = new UnusableScripts();
-            string[] given = paths.Where(p => !string.IsNullOrEmpty(p)).Distinct().ToArray();
-            var all = given.Concat(AssetDatabase.GetDependencies(given, true).Where(p => AssetScan.HasExtension(p, ".prefab"))).Distinct();
-            List<string> texts = all.SelectMany(p => scripts.Read(p).Entries).Where(e => e.OnGameObject).Select(scripts.Of)
-                .Where(c => c != null).Select(c => c.Text).Distinct().ToList();
+            List<string> texts = new UnusableScripts().InFile(paths).Select(c => c.Text).Distinct().ToList();
             return texts.Count == 0 ? null : char.ToUpperInvariant(texts[0][0]) + texts[0].Substring(1)
                 + (texts.Count > 1 ? ". " + (texts.Count - 1) + " more script(s) like it, an export names them" : string.Empty);
         }

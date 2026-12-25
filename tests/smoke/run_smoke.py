@@ -20,7 +20,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import struct
 import subprocess
 import sys
@@ -349,14 +348,20 @@ def check_edit_prefab(base, tmp):
     return None
 
 
-def check_failed_edit(base, tmp):
-    # All or nothing: the bad op fails the target and nothing of it is saved.
-    before = crate()
-    problem = expect(base, "EditPrefab bad op", ["EditPrefab", "--args", '-spec="%s" -apply' % SPECS["bad_prefab"]], 1)
-    if problem:
-        return problem
-    if before.get("Hierarchy") != crate().get("Hierarchy"):
-        return "the failed EditPrefab changed Crate"
+def check_cold_migrate(base, tmp):
+    # The one Migrate run that writes in a Unity started for it alone. No later step uses HeavyCrate.prefab.
+    old, new = ROOT + "/HeavyCrate.prefab", ROOT + "/Cold/HeavyCrate.prefab"
+
+    def meta(asset):
+        with open(os.path.join(project_of(base), *(asset + ".meta").split("/")), "rb") as f:
+            return re.search(rb"guid: \w+", f.read()).group(0)
+
+    guid = meta(old)
+    r, res = call(base, ["MoveAsset", "--args", "-from=%s -to=%s -apply" % (old, new)])
+    if r.returncode != 0 or not journal_of(res):
+        return run_failed("MoveAsset -apply, journal %s," % journal_of(res), r)
+    if on_disk(base, old) or not on_disk(base, new) or meta(new) != guid:
+        return "HeavyCrate.prefab was not moved with its GUID"
     return None
 
 
@@ -1421,85 +1426,6 @@ def write_script(base, name, guid, body, source=None):
                 "  assetBundleName: \n  assetBundleVariant: \n" % guid)
 
 
-FIELD_GUID = "d07a55e7f1e1d0000000000000000f1e"
-FIELD_CHILD_GUID = "d07a55e7f1e1d0000000000000000f1c"
-
-
-def check_rename_field(base, tmp):
-    # A component with a field, overridden by a variant, a prefab nesting it and a scene holding that prefab. The
-    # files are set back to the old key on disk, as if saved before the C# rename, then RenameField renames it back.
-    # The YAML on disk and the exported values must both show the new name with every value kept.
-    # A subclass inherits the field and must be renamed with it.
-    write_script(base, "DotAssetSmokeField", FIELD_GUID, "public int health = 1;")
-    write_script(base, "DotAssetSmokeFieldChild", FIELD_CHILD_GUID, None,
-                 "using UnityEngine;\n\npublic class DotAssetSmokeFieldChild : DotAssetSmokeField\n{\n}\n")
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    field, variant, holder, scene, child = (ROOT + "/" + n for n in ("Field.prefab", "FieldVariant.prefab", "FieldHolder.prefab", "FieldScene.unity", "FieldChild.prefab"))
-    comp = "DotAssetSmokeField"
-    seed = spec("field", {"Assets": [
-        {"Kind": "Prefab", "Path": field, "Root": "Field", "Components": [{"Type": comp, "Properties": {"health": 7}}]},
-        {"Kind": "Prefab", "Path": child, "Root": "FieldChild", "Components": [{"Type": comp + "Child", "Properties": {"health": 5}}]},
-        {"Kind": "PrefabVariant", "Path": variant, "Base": field,
-         "Ops": [{"Op": "Set", "Path": "FieldVariant", "Component": comp, "Properties": {"health": 9}}]},
-        {"Kind": "Prefab", "Path": holder, "Root": "Holder",
-         "Ops": [{"Op": "AddPrefabInstance", "Parent": "Holder", "Prefab": field, "Name": "Field"},
-                 {"Op": "Set", "Path": "Holder/Field", "Component": comp, "Properties": {"health": 11}}]},
-        {"Kind": "Scene", "Path": scene,
-         "Ops": [{"Op": "AddPrefabInstance", "Prefab": holder, "Name": "Holder"},
-                 {"Op": "Set", "Path": "Holder/Field", "Component": comp, "Properties": {"health": 13}}]},
-    ]}, tmp)
-    problem = expect(base, "CreateAsset the field assets", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
-    if problem:
-        return problem
-    files = [field, variant, holder, scene, child]
-    text = lambda p: open(os.path.join(project_of(base), *p.split("/")), encoding="utf-8").read()
-    for p in files:
-        t = text(p)
-        if "health" not in t:
-            return "%s has no health key or override after CreateAsset" % p
-        with open(os.path.join(project_of(base), *p.split("/")), "w", encoding="utf-8", newline="\n") as f:
-            f.write(re.sub(r"(?m)^  health:", "  hp:", t).replace("propertyPath: health", "propertyPath: hp"))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    problem = expect(base, "RenameField while the class has the field", ["RenameField", "--args",
-                     "-script=%s/%s.cs -from=health -to=hp -scandir=%s" % (ROOT, comp, ROOT)], 2)
-    if problem:
-        return problem
-    argv = ["RenameField", "--args", "-script=%s -from=hp -to=health -scandir=%s" % (FIELD_GUID, ROOT)]
-    r, res = call(base, argv)
-    planned = sorted(p.get("Path") for p in res.get("Plan") or [] if p.get("Action") == "rewrite")
-    if r.returncode != 0 or planned != sorted(files):
-        return "the RenameField dry run exit %s, planned %s, expected %s" % (r.returncode, planned, sorted(files))
-    if "health" in text(field):
-        return "the RenameField dry run changed Field.prefab"
-    # One migration -apply keeps the cold batch route, the steps above it run through the host.
-    hosted = HOSTED[0]
-    argv[-1] += " -apply"
-    problem = host(base, HOSTED, False) or expect(base, "RenameField -apply", argv, 0) or host(base, HOSTED, hosted)
-    if problem:
-        return problem
-    left = [p for p in files if re.search(r"(?m)^  hp:|propertyPath: hp\b", text(p))]
-    if left:
-        return "after RenameField -apply the old key is still in %s" % left
-    # A prefab exports the value on its component, the others as an instance override.
-    got = {}
-    for label, run, asset in (("prefab", "PrefabExport", field), ("variant", "PrefabExport", variant),
-                              ("nested", "PrefabExport", holder), ("scene", "SceneExport", scene), ("subclass", "PrefabExport", child)):
-        values = []
-        for n in export_of(run, base, asset).get("Hierarchy", []):
-            values += [(c.get("Properties") or {}).get("health") for c in n.get("Components", []) if c.get("Type") in (comp, comp + "Child")]
-            values += [o.get("Value") for o in (n.get("PrefabInstance") or {}).get("Overrides", [])
-                       if o.get("Component") == comp and o.get("Property") == "health"]
-        got[label] = [str(v) for v in values if v is not None]
-    want = {"prefab": ["7"], "variant": ["9"], "nested": ["11"], "scene": ["13"], "subclass": ["5"]}
-    if got != want:
-        return "after RenameField -apply health is %s, expected %s" % (got, want)
-    return None
-
-
 BUNDLED = ROOT + "/Bundled.mat"
 
 
@@ -1602,13 +1528,6 @@ def check_unused_asset(base, tmp):
     if left:
         return "after DeleteAsset of the fix spec: %s" % left
     return None
-
-
-REF_GUID = "d07a55e7f1e1d0000000000000000aef"
-REF_SOURCE = ("using System;\nusing UnityEngine;\n\n"
-              "[Serializable] public abstract class DotAssetSmokeRefBase { public int x; }\n"
-              "%s[Serializable] public class DotAssetSmokeRefItem : DotAssetSmokeRefBase { }%s\n"
-              "public class DotAssetSmokeRef : ScriptableObject { [SerializeReference] public DotAssetSmokeRefBase item = new %sDotAssetSmokeRefItem(); }\n")
 
 
 NEXT_GUID = "d07a55e7f1e1d0000000000000000ae7"
@@ -1729,45 +1648,6 @@ def change_open_scene(base, tmp, scene):
     return None
 
 
-def check_serialize_reference_type(base, tmp):
-    # [SerializeReference] data saved under DotAssetSmokeRefItem, then the class moves into a namespace. The audit must
-    # report R5 with the moved class as a candidate, and the rename must bring the data back under it, x kept.
-    asset = ROOT + "/Ref.asset"
-    write_script(base, "DotAssetSmokeRef", REF_GUID, None, REF_SOURCE % ("", "", ""))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    seed = spec("ref", {"Assets": [{"Kind": "ScriptableObject", "Type": "DotAssetSmokeRef", "Path": asset,
-                                    "Properties": {"item": {"x": 7}}}]}, tmp)
-    problem = expect(base, "CreateAsset Ref.asset", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
-    if problem:
-        return problem
-    write_script(base, "DotAssetSmokeRef", REF_GUID, None, REF_SOURCE % ("namespace DotAssetSmokeNs { ", " }", "DotAssetSmokeNs."))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    old, new = "Assembly-CSharp DotAssetSmokeRefItem", "Assembly-CSharp DotAssetSmokeNs.DotAssetSmokeRefItem"
-    code, report, _ = audit(base, "AuditMissingReference", ROOT)
-    groups = [g for g in report.get("MissingTypes") or [] if g.get("Type") == old]
-    if code != 3 or not issues(report, "R5", asset) or not groups or new not in groups[0].get("Candidates", []):
-        return "AuditMissingReference exit %s, R5 %s, MissingTypes %s" % (code, issues(report, "R5", asset), report.get("MissingTypes"))
-    argv = ["RenameSerializeReferenceType", "--args", '-from="%s" -to=DotAssetSmokeNs.DotAssetSmokeRefItem -scandir=%s' % (old, ROOT)]
-    r, res = call(base, argv)
-    if r.returncode != 0 or not any(p.get("Action") == "rewrite" and p.get("Path") == asset for p in res.get("Plan") or []):
-        return "the RenameSerializeReferenceType dry run exit %s, plan %s" % (r.returncode, res.get("Plan"))
-    argv[-1] += " -apply"
-    problem = expect(base, "RenameSerializeReferenceType -apply", argv, 0)
-    if problem:
-        return problem
-    item = next((o.get("Properties") or {} for o in export_of("AssetExport", base, asset).get("Objects", []) if o.get("Main")), {}).get("item")
-    if not item or item.get("$type") != new or item.get("x") != 7:
-        return "after the rename item is %s, expected %s with x 7" % (item, new)
-    _, report, _ = audit(base, "AuditMissingReference", ROOT)
-    if issues(report, "R5", asset):
-        return "AuditMissingReference still reports R5 after the rename"
-    return None
-
-
 def journal_of(res):
     """The journal id a writing run printed as an output, or None."""
     for out in res.get("Outputs") or []:
@@ -1801,177 +1681,55 @@ class held_open:
         self.kernel.CloseHandle(self.handle)
 
 
-def check_journal_undo(base, tmp):
-    # A material edited, undone, moved and moved back by UndoRun with its GUID, then -atomic across two targets.
-    mat = ROOT + "/Journal.mat"
-    seed = spec("journal_mat", {"Assets": [{"Kind": "Material", "Path": mat, "Properties": {}}]}, tmp)
-    problem = expect(base, "CreateAsset Journal.mat", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
+def undo_material(base, tmp, name):
+    """A new material for a step that undoes. Returns its path, a function that reads its render queue and one that
+    sets it with EditMaterial."""
+    mat = "%s/%s.mat" % (ROOT, name)
+    problem = expect(base, "CreateAsset " + mat, ["CreateAsset", "--args", '-spec="%s"' % spec(
+        "new_" + name, {"Assets": [{"Kind": "Material", "Path": mat, "Properties": {}}]}, tmp)], 0)
+    if problem:
+        raise RuntimeError(problem)
+
+    def edit(value, *more):
+        path = spec("edit_" + name, {"Targets": [{"AssetPath": mat, "RenderQueue": value}]}, tmp)
+        r, res = call(base, ["EditMaterial", "--args", '-spec="%s" -apply' % path] + list(more))
+        if r.returncode != 0 or not journal_of(res):
+            raise RuntimeError(run_failed("EditMaterial -apply, journal %s," % journal_of(res), r))
+        return journal_of(res)
+
+    return mat, lambda: export_of("MaterialExport", base, mat).get("RenderQueue"), edit
+
+
+def check_undo_caller_held(base, tmp):
+    # --caller travels through the wrapper into the journal: -run=last refuses another caller's run. A file another
+    # program holds fails the undo and leaves the run open, so the same undo goes through once the file is free.
+    mat, queue, edit = undo_material(base, tmp, "Journal")
+    before = queue()
+    edit(2480, "--caller", "smoke-a")
+    undo = ["UndoRun", "--args", "-run=last -apply", "--caller"]
+    problem = expect(base, "UndoRun last, another caller", undo + ["smoke-b"], 2)
     if problem:
         return problem
-    queue = lambda: export_of("MaterialExport", base, mat).get("RenderQueue")
-    before = queue()
-
-    def edit(value, extra=""):
-        path = spec("journal_edit_%d" % value, {"Targets": [{"AssetPath": mat, "RenderQueue": value}]}, tmp)
-        return call(base, ["EditMaterial", "--args", '-spec="%s" -apply%s' % (path, extra)])
-
-    r, res = edit(2470)
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return "EditMaterial -apply exit %s, journal %s: %s" % (r.returncode, run_id, res.get("Outputs"))
-    r, res = call(base, ["UndoRun", "--args", "-run=" + run_id])
-    if r.returncode != 0 or not any(p.get("Path") == mat and p.get("Action") == "rewrite" for p in res.get("Plan") or []):
-        return "the UndoRun dry run exit %s, plan %s" % (r.returncode, res.get("Plan"))
-    if queue() != 2470:
-        return "the UndoRun dry run changed Journal.mat"
-    problem = expect(base, "UndoRun -apply", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
+    with held_open(os.path.join(project_of(base), *mat.split("/"))):
+        problem = expect(base, "UndoRun of a held file", undo + ["smoke-a"], 1)
+    if problem:
+        return problem
+    if queue() != 2480:
+        return "a refused or failed UndoRun changed Journal.mat"
+    problem = expect(base, "UndoRun once free", undo + ["smoke-a"], 0)
     if problem:
         return problem
     if queue() != before:
         return "after UndoRun the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "UndoRun twice", ["UndoRun", "--args", "-run=%s -apply" % run_id], 2)
-    if problem:
-        return problem
+    return None
 
-    # A read-only file, as a VCS checkout leaves one, refuses the undo without marking the run undone. Once it is
-    # writable the same undo goes through, and only then counts as done.
-    r, res = edit(2475)
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return "EditMaterial -apply exit %s, journal %s: %s" % (r.returncode, run_id, res.get("Outputs"))
-    mat_file = os.path.join(project_of(base), *mat.split("/"))
-    os.chmod(mat_file, stat.S_IREAD)
-    try:
-        problem = expect(base, "UndoRun of a read-only file", ["UndoRun", "--args", "-run=%s -apply" % run_id], 1)
-    finally:
-        os.chmod(mat_file, stat.S_IREAD | stat.S_IWRITE)
-    if problem:
-        return problem
-    if queue() != 2475:
-        return "a refused UndoRun of a read-only file changed Journal.mat"
-    problem = expect(base, "UndoRun once writable", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    if queue() != before:
-        return "after UndoRun once writable the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "UndoRun of the read-only case twice", ["UndoRun", "--args", "-run=%s -apply" % run_id], 2)
-    if problem:
-        return problem
 
-    # A file another program holds open passes every check before the restore and fails at its copy. That failed
-    # undo must stay open too, so the same undo goes through once the file is free.
-    r, res = edit(2480)
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return "EditMaterial -apply exit %s, journal %s: %s" % (r.returncode, run_id, res.get("Outputs"))
-    with held_open(mat_file):
-        problem = expect(base, "UndoRun of a held file", ["UndoRun", "--args", "-run=%s -apply" % run_id], 1)
-    if problem:
-        return problem
-    if queue() != 2480:
-        return "a failed UndoRun of a held file changed Journal.mat"
-    problem = expect(base, "UndoRun once free", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    if queue() != before:
-        return "after UndoRun once free the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "UndoRun of the held case twice", ["UndoRun", "--args", "-run=%s -apply" % run_id], 2)
-    if problem:
-        return problem
-
-    # A move undone: the file returns to its path with its GUID, the folder the move created goes.
-    meta = os.path.join(project_of(base), *(mat + ".meta").split("/"))
-    with open(meta, encoding="utf-8") as f:
-        guid = re.search(r"guid: (\w+)", f.read()).group(1)
-    moved = ROOT + "/Moved/Journal.mat"
-    problem = expect(base, "MoveAsset -apply", ["MoveAsset", "--args", "-from=%s -to=%s -apply" % (mat, moved), "--caller", "smoke-a"], 0)
-    if problem:
-        return problem
-    # A journal from before 0.9.5 (no Seq) whose name sorts last must not count as the newest run.
-    legacy = os.path.join(project_of(base), "Library", "DotAsset", "Journal", "99991231-235959-999")
-    os.makedirs(legacy, exist_ok=True)
-    with open(os.path.join(legacy, "journal.json"), "w", encoding="utf-8") as f:
-        json.dump({"Id": "99991231-235959-999", "RunName": "MoveAsset", "Entries": []}, f)
-    # -run=last refuses another caller's run (B5), the caller reaching the journal through the wrapper.
-    problem = expect(base, "UndoRun last, another caller", ["UndoRun", "--args", "-run=last -apply", "--caller", "smoke-b"], 2)
-    problem = problem or expect(base, "UndoRun last", ["UndoRun", "--args", "-run=last -apply", "--caller", "smoke-a"], 0)
-    shutil.rmtree(legacy, ignore_errors=True)
-    if problem:
-        return problem
-    if not on_disk(base, mat) or on_disk(base, ROOT + "/Moved"):
-        return "after undoing the move Journal.mat is %s at its old path and Moved/ %s" % (
-            "back" if on_disk(base, mat) else "not", "is left" if on_disk(base, ROOT + "/Moved") else "is gone")
-    with open(meta, encoding="utf-8") as f:
-        if guid not in f.read():
-            return "undoing the move gave Journal.mat a new GUID"
-
-    # A file added to a folder the run created refuses the undo, which would delete it with the folder. Once the file
-    # is gone the undo goes through.
-    held = ROOT + "/Held/Journal.mat"
-    r, res = call(base, ["MoveAsset", "--args", "-from=%s -to=%s -apply" % (mat, held)])
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return run_failed("MoveAsset into a new folder", r)
-    later = os.path.join(project_of(base), *(ROOT + "/Held/Later.txt").split("/"))
-    with open(later, "w", encoding="utf-8") as f:
-        f.write("added after the move")
-    problem = expect(base, "UndoRun with a file added to the folder", ["UndoRun", "--args", "-run=%s -apply" % run_id], 1)
-    if problem:
-        return problem
-    if not os.path.exists(later) or not on_disk(base, held):
-        return "a refused UndoRun removed the folder the move created or what is in it"
-    for p in (later, later + ".meta"):
-        if os.path.exists(p):
-            os.remove(p)
-    problem = expect(base, "UndoRun once the added file is gone", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    if not on_disk(base, mat) or on_disk(base, ROOT + "/Held"):
-        return "after undoing the move into Held/ Journal.mat is %s at its old path and Held/ %s" % (
-            "back" if on_disk(base, mat) else "not", "is left" if on_disk(base, ROOT + "/Held") else "is gone")
-
-    # -atomic: the second target fails, the first one is restored. Without it the first stays written.
-    both = spec("journal_atomic", {"Targets": [{"AssetPath": mat, "RenderQueue": 2480},
-                                                 {"AssetPath": ROOT + "/Missing.mat", "RenderQueue": 2480}]}, tmp)
-    problem = expect(base, "EditMaterial -atomic", ["EditMaterial", "--args", '-spec="%s" -apply -atomic' % both], 1)
-    if problem:
-        return problem
-    if queue() != before:
-        return "after a failed -atomic run the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "EditMaterial without -atomic", ["EditMaterial", "--args", '-spec="%s" -apply' % both], 1)
-    if problem:
-        return problem
-    if queue() != 2480:
-        return "without -atomic the target that worked was not written"
-
-    # A later change refuses the undo of the earlier run, nothing restored.
-    r, res = edit(2490)
-    first = journal_of(res)
-    edit(2491)
-    problem = expect(base, "UndoRun after a later change", ["UndoRun", "--args", "-run=%s -apply" % first], 1)
-    if problem:
-        return problem
-    if queue() != 2491:
-        return "a refused UndoRun changed Journal.mat"
-
-    # A run that died before it closed its journal: only journal.log is left, its last line cut off. Any run, a
-    # MaterialExport here, finalizes it before anyone edits, so an edit by hand afterwards refuses the undo.
-    r, res = edit(2500)
-    cut = journal_of(res)
-    problem = plant_cut_log(base, cut)
-    if problem:
-        return problem
-    if queue() != 2500:
-        return "the export that recovers the interrupted run reads render queue %s, expected 2500" % queue()
-    problem = undo_interrupted(base, mat, cut, queue)
-    if problem:
-        return problem
-
-    # The same with the log there before the editor or the warm host starts: the queue finalizes it as it starts,
-    # before any run. The run was a queue task the editor died in: the sweep reports it as an unknown outcome
-    # naming its journal. Another task whose result was written just before the editor died keeps that result.
-    r, res = edit(2500)
-    cut = journal_of(res)
+def check_interrupted_restart(base, tmp):
+    # A run that died with its editor or host: the next one finalizes its journal as it starts and reports the task as
+    # an unknown outcome naming that journal. A task whose result was written just before the end keeps that result.
+    mat, queue, edit = undo_material(base, tmp, "Interrupted")
+    before = queue()
+    cut = edit(2500)
     died, finished = uuid.uuid4().hex, uuid.uuid4().hex
     problem = restart_with(base, lambda: plant_cut_log(base, cut, died) or plant_stale_tasks(base, mat, died, finished))
     if problem:
@@ -1982,9 +1740,11 @@ def check_journal_undo(base, tmp):
     r, _ = call(base, ["--result", died])
     if r.returncode != 4 or "editor stopped" not in r.stderr or "its journal %s was recovered" % cut not in r.stderr:
         return run_failed("--result of a task the editor died in, expected exit 4 naming journal " + cut, r)
-    problem = undo_interrupted(base, mat, cut, queue)
+    problem = expect(base, "UndoRun of the interrupted run", ["UndoRun", "--args", "-run=%s -apply" % cut], 0)
     if problem:
-        return "after a restart: " + problem
+        return problem
+    if queue() != before:
+        return "after undoing the interrupted run the render queue is %s, expected %s" % (queue(), before)
     return None
 
 
@@ -2080,32 +1840,6 @@ def plant_stale_tasks(base, mat, died, finished):
             json.dump({"Id": task, "RunName": "EditMaterial", "Assets": [], "ExtraArgs": '-spec="%s.json" -apply' % mat}, f)
     with open(os.path.join(queue_dir, "done", finished + ".json"), "w", encoding="utf-8") as f:
         json.dump({"RunName": "AuditMaterial", "ExitCode": 3, "Summary": "planted result", "Lines": [], "Outputs": []}, f)
-    return None
-
-
-def undo_interrupted(base, mat, run_id, queue):
-    """mat edited by hand after its interrupted run was recovered refuses the undo. With the edit taken back the undo
-    restores the render queue from before the run. A problem or None."""
-    path = os.path.join(project_of(base), *mat.split("/"))
-    with open(path, "rb") as f:
-        recovered = f.read()
-    edited = recovered.replace(b"m_CustomRenderQueue: 2500", b"m_CustomRenderQueue: 2505")
-    if edited == recovered:
-        return "no m_CustomRenderQueue: 2500 in %s to edit by hand" % mat
-    with open(path, "wb") as f:
-        f.write(edited)
-    try:
-        r, _ = call(base, ["UndoRun", "--args", "-run=%s -apply" % run_id])
-    finally:
-        with open(path, "wb") as f:
-            f.write(recovered)
-    if r.returncode != 1 or "changed after" not in r.stdout + r.stderr:
-        return run_failed("UndoRun after an edit by hand, expected exit 1 and 'changed after'", r)
-    r, _ = call(base, ["UndoRun", "--args", "-run=%s -apply" % run_id])
-    if r.returncode != 0 or "stopped before it finished" not in r.stdout + r.stderr:
-        return run_failed("UndoRun of an interrupted run", r)
-    if queue() != 2491:
-        return "after undoing the interrupted run the render queue is %s, expected 2491" % queue()
     return None
 
 
@@ -2297,70 +2031,6 @@ def check_no_op_edit(base, tmp):
     return None
 
 
-def texture_type(base, texture):
-    return export_of("ImporterExport", base, texture).get("Summary", {}).get("TextureType")
-
-
-def check_importer(base, tmp):
-    # ImporterExport, AuditTexture and EditImporter on a texture the test writes itself, named like a normal map so
-    # the audit reports T1 and writes the fix. A new file is only imported when Unity starts, or when an editor with
-    # focus refreshes, so fresh_host restarts the host or refreshes the editor.
-    texture = ROOT + "/Rock_n.png"
-    write_png(os.path.join(project_of(base), *texture.split("/")))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    kind = texture_type(base, texture)
-    if kind != "Default":
-        return "a fresh texture exports TextureType %s, expected Default" % kind
-    code, report, fix = audit(base, "AuditTexture", ROOT)
-    if code != 3 or not issues(report, "T1", texture) or not fix:
-        return "AuditTexture exit %s did not report T1 on Rock_n.png with a fix spec: %s" % (code, report.get("Counts"))
-    r, res = call(base, ["EditImporter", "--args", '-spec="%s"' % fix])
-    if r.returncode != 0:
-        return run_failed("EditImporter dry run", r)
-    want = {"Target": texture, "Property": "Texture.TextureType", "Before": "Default", "After": "NormalMap"}
-    if not any(all(p.get(k) == v for k, v in want.items()) for p in res.get("Plan") or []):
-        return "the EditImporter dry run did not plan TextureType Default -> NormalMap: %s" % res.get("Plan")
-    if texture_type(base, texture) != "Default":
-        return "the EditImporter dry run changed the import settings"
-    r, res = call(base, ["EditImporter", "--args", '-spec="%s" -apply' % fix])
-    if r.returncode != 0:
-        return run_failed("EditImporter -apply", r)
-    kind = texture_type(base, texture)
-    if kind != "NormalMap":
-        return "after EditImporter -apply the texture is %s, expected NormalMap" % kind
-    _, report, _ = audit(base, "AuditTexture", ROOT)
-    if issues(report, "T1", texture):
-        return "AuditTexture still reports T1 after the fix"
-
-    # The journal keeps only the .meta, a rerun leaves the texture alone, and the undo restores the old settings.
-    run_id = journal_of(res)
-    folder = os.path.join(project_of(base), "Library", "DotAsset", "Journal", run_id or "?")
-    try:
-        with open(os.path.join(folder, "journal.json"), encoding="utf-8") as f:
-            entry = [e for e in json.load(f)["Entries"] if e["Path"] == texture]
-    except (OSError, ValueError) as e:
-        return "no journal for the EditImporter run %s: %s" % (run_id, e)
-    if not entry or not entry[0].get("MetaOnly") or os.path.exists(os.path.join(folder, entry[0]["Backup"])) \
-            or not os.path.exists(os.path.join(folder, entry[0]["Backup"] + ".meta")):
-        return "the EditImporter journal does not keep the .meta alone: %s" % entry
-    meta = os.path.join(project_of(base), *(texture + ".meta").split("/"))
-    stamp = os.path.getmtime(meta)
-    r, res = call(base, ["EditImporter", "--args", '-spec="%s" -apply' % fix])
-    if r.returncode != 0 or "already has these settings" not in "\n".join(res.get("Lines") or []) or journal_of(res) \
-            or os.path.getmtime(meta) != stamp:
-        return "an EditImporter rerun with nothing to change wrote the texture again, exit %s, journal %s" % (
-            r.returncode, journal_of(res))
-    problem = expect(base, "UndoRun of EditImporter", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    kind = texture_type(base, texture)
-    if kind != "Default":
-        return "after undoing EditImporter the texture is %s, expected Default" % kind
-    return resave_journals_meta(base, texture)
-
-
 def check_sprite_sheet(base, tmp):
     # A sheet sliced, a sprite of it in a prefab, the image grown by a row by another program and sliced again after a
     # real refresh: the prefab still names the same sprite.
@@ -2404,56 +2074,6 @@ def check_sprite_sheet(base, tmp):
         return problem
     if shown() != before or text() != saved:
         return "after slicing again the prefab shows %s, expected %s" % (shown(), before)
-    return None
-
-
-def resave_journals_meta(base, texture):
-    # A resave writes only the .meta of an imported texture and with -metaonly, so its journal copies only the .meta.
-    # A native material, prefab or scene resaved in full still gets its whole file copied.
-    mat = ROOT + "/Materials/Blue.mat"
-    native = [mat, ROOT + "/Crate.prefab", ROOT + "/Smoke.unity"]
-
-    def disk(asset):
-        with open(os.path.join(project_of(base), *asset.split("/")), "rb") as f:
-            return f.read()
-
-    def resave(assets, args):
-        r, res = call(base, ["ResaveAsset", ",".join(assets), "--args", args])
-        run_id = journal_of(res)
-        folder = os.path.join(project_of(base), "Library", "DotAsset", "Journal", run_id or "?")
-        try:
-            with open(os.path.join(folder, "journal.json"), encoding="utf-8") as f:
-                entries = {e["Path"]: e for e in json.load(f)["Entries"]}
-        except (OSError, ValueError) as e:
-            return "ResaveAsset %s exit %s, no journal %s: %s" % (args, r.returncode, run_id, e), None, None
-        if r.returncode != 0:
-            return run_failed("ResaveAsset " + args, r), None, None
-        return None, folder, entries
-
-    def kept(folder, entry, whole):
-        return entry is not None and bool(entry.get("MetaOnly")) != whole \
-            and os.path.exists(os.path.join(folder, entry["Backup"])) == whole \
-            and os.path.exists(os.path.join(folder, entry["Backup"] + ".meta"))
-
-    source = disk(texture)
-    problem, folder, entries = resave([texture] + native, "-apply")
-    if problem:
-        return problem
-    if not kept(folder, entries.get(texture), False):
-        return "the ResaveAsset journal copies more than the texture's .meta: %s" % entries.get(texture)
-    for asset in native:
-        if not kept(folder, entries.get(asset), True):
-            return "the ResaveAsset journal does not copy the whole %s: %s" % (asset, entries.get(asset))
-    if disk(texture) != source:
-        return "ResaveAsset changed the texture file itself"
-    source = disk(mat)
-    problem, folder, entries = resave([mat], "-metaonly -apply")
-    if problem:
-        return problem
-    if not kept(folder, entries.get(mat), False):
-        return "the ResaveAsset -metaonly journal copies more than the material's .meta: %s" % entries.get(mat)
-    if disk(mat) != source:
-        return "ResaveAsset -metaonly changed the material file itself"
     return None
 
 
@@ -2651,6 +2271,10 @@ NEEDS = {
     "native asset on a collider": "real import: the physics material is written by one Unity and loaded from disk by another.",
     "shader export by name": "routes: a quoted -shader value travels the batch command line and the task queue.",
     "project settings, restart": "restart: Unity could write its old settings back when it closes, or not load the new ones.",
+    "bad op fails": "routes: the exit code of a failed run, from a Unity started for it alone.",
+    "migrate apply": "routes: the one Migrate run that writes in a Unity started for it alone.",
+    "undo: caller and held file": "file held: another program holds the file, and --caller travels through the wrapper.",
+    "interrupted run, restart": "restart: the starting queue recovers the journal and the task a dead editor left.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2658,16 +2282,16 @@ OLDER = frozenset([
     "catalog: every run, this repo", "create", "create wrote the assets", "create again skips", "prefab export",
     "scene export", "material export", "controller export", "asset export", "reference export", "type catalog",
     "unknown arg refused", "bad number refused", "edit prefab dry", "dry run left it unchanged", "edit prefab apply",
-    "bad op fails, saves nothing", "Unity changed it, saves nothing", "array ops", "particle system",
+    "Unity changed it, saves nothing", "array ops", "particle system",
     "export round trip", "edit scene dry and apply", "edit the open scene", "missing script, open scene",
     "settle: edit, reload", "edit material dry and apply", "edit asset dry and apply",
     "no change, no write", "edit controller dry, apply", "exports leave assets as is", "-outdir and -report",
     "odd paths: spaces, ü", "read-only package refused", "duplicate", "dry run writes refused",
     "undeclared Import refused", "unsaved changes kept", "remap dry and apply", "move keeps references",
     "resave keeps content", "delete, refused if used", "delete refuses project-named", "audit missing refs clean",
-    "audit missing refs seeded", "audit material and fix", "missing script, audit, fix", "texture audit, export, fix",
-    "rename shader property", "rebind animation", "remap script by guid", "rename field", "serialize reference type",
-    "journal, undo, -atomic", "rollback blocked by an open scene", "expired task refused",
+    "audit missing refs seeded", "audit material and fix", "missing script, audit, fix",
+    "rename shader property", "rebind animation", "remap script by guid",
+    "rollback blocked by an open scene", "expired task refused",
     "editor states: pause, compile, play", "animation clip: create, edit", "timeline export",
     "model meshes, mesh audit", "audio audit", "unused assets, audit and delete",
 ])
@@ -2677,6 +2301,7 @@ def steps_of(specs):
     """The steps in order: (name, wrapper argv or check function, expected exit code). specs is None for names only."""
     create = specs["create"] if specs else ""
     edit_prefab = specs["edit_prefab"] if specs else ""
+    bad_prefab = specs["bad_prefab"] if specs else ""
     # Steps that change assets read the result back through an export, the exit code alone is not enough.
     return [
         ("catalog: every run, this repo", check_catalog, None),
@@ -2695,7 +2320,8 @@ def steps_of(specs):
         ("edit prefab dry", ["EditPrefab", "--args", '-spec="%s"' % edit_prefab], 0),
         ("dry run left it unchanged", check_dry_run_left_prefab, None),
         ("edit prefab apply", check_edit_prefab, None),
-        ("bad op fails, saves nothing", check_failed_edit, None),
+        ("bad op fails", ["EditPrefab", "--args", '-spec="%s" -apply' % bad_prefab], 1),
+        ("migrate apply", check_cold_migrate, None),
         ("Unity changed it, saves nothing", check_read_back, None),
         ("array ops", check_array_ops, None),
         ("particle system", check_particles, None),
@@ -2731,14 +2357,12 @@ def steps_of(specs):
         ("audit missing refs seeded", check_audit_missing_reference, None),
         ("audit material and fix", check_audit_material, None),
         ("missing script, audit, fix", check_missing_script, None),
-        ("texture audit, export, fix", check_importer, None),
         ("sprite sheet: slice again", check_sprite_sheet, None),
         ("rename shader property", check_rename_shader_property, None),
         ("rebind animation", check_rebind_animation, None),
         ("remap script by guid", check_remap_script, None),
-        ("rename field", check_rename_field, None),
-        ("serialize reference type", check_serialize_reference_type, None),
-        ("journal, undo, -atomic", check_journal_undo, None),
+        ("undo: caller and held file", check_undo_caller_held, None),
+        ("interrupted run, restart", check_interrupted_restart, None),
         ("rollback blocked by an open scene", check_rollback_blocked, None),
         ("expired task refused", check_expired_task, None),
         ("editor states: pause, compile, play", check_editor_states, None),
@@ -2753,8 +2377,9 @@ def steps_of(specs):
 
 
 # Headless steps that launch Unity per run even with a warm host, so the batch route stays tested: create, an
-# export, an edit with -apply and a failing run. Steps that write files restart the host instead (fresh_host).
-COLD = ("catalog: every run, this repo", "create", "prefab export", "edit prefab apply", "bad op fails, saves nothing")
+# export, an edit with -apply, a failing run and a Migrate run with -apply. Steps that write files restart the host
+# instead (fresh_host).
+COLD = ("catalog: every run, this repo", "create", "prefab export", "edit prefab apply", "bad op fails", "migrate apply")
 
 
 HOSTED = [False]

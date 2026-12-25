@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -198,6 +199,50 @@ namespace DotAsset.Tests
         static string Args(string from, string to)
         {
             return "-script=" + ScriptPath<RunTestRenamed>() + " -from=" + from + " -to=" + to + " -scandir=" + Folder;
+        }
+
+        // A prefab, a variant, a prefab that nests it, a scene that holds that one, and a prefab of a subclass.
+        [Test]
+        public void ReachesVariantsNestedPrefabsScenesAndSubclasses()
+        {
+            string field = Folder + "/Field.prefab", variant = Folder + "/FieldVariant.prefab", holder = Folder + "/FieldHolder.prefab";
+            string scene = Folder + "/FieldScene.unity", child = Folder + "/FieldChild.prefab";
+            Ok("CreateAsset", Spec(@"{'Assets': [
+                {'Kind': 'Prefab', 'Path': '" + field + @"', 'Root': 'Field', 'Components': [{'Type': 'RunTestField', 'Properties': {'health': 7}}]},
+                {'Kind': 'Prefab', 'Path': '" + child + @"', 'Root': 'FieldChild', 'Components': [{'Type': 'RunTestFieldChild', 'Properties': {'health': 5}}]},
+                {'Kind': 'PrefabVariant', 'Path': '" + variant + @"', 'Base': '" + field + @"',
+                 'Ops': [{'Op': 'Set', 'Path': 'FieldVariant', 'Component': 'RunTestField', 'Properties': {'health': 9}}]},
+                {'Kind': 'Prefab', 'Path': '" + holder + @"', 'Root': 'Holder',
+                 'Ops': [{'Op': 'AddPrefabInstance', 'Parent': 'Holder', 'Prefab': '" + field + @"', 'Name': 'Field'},
+                         {'Op': 'Set', 'Path': 'Holder/Field', 'Component': 'RunTestField', 'Properties': {'health': 11}}]},
+                {'Kind': 'Scene', 'Path': '" + scene + @"',
+                 'Ops': [{'Op': 'AddPrefabInstance', 'Prefab': '" + holder + @"', 'Name': 'Holder'},
+                         {'Op': 'Set', 'Path': 'Holder/Field', 'Component': 'RunTestField', 'Properties': {'health': 13}}]}]}"));
+            string[] files = { field, variant, holder, scene, child };
+            string[] saved = files.Select(Text).ToArray();
+            foreach (string own in new[] { field, child })
+            {
+                Rewrite(own, "  health: ", "  hp: ");
+            }
+            foreach (string over in new[] { variant, holder, scene })
+            {
+                Rewrite(over, "propertyPath: health", "propertyPath: hp");
+            }
+            string[] old = files.Select(Text).ToArray();
+
+            string args = "-script=" + AssetDatabase.AssetPathToGUID(ScriptPath<RunTestField>()) + " -from=hp -to=health -scandir=" + Folder;
+            RunResult dry = Ok("RenameField", args);
+            CollectionAssert.AreEquivalent(files, dry.Plan.Where(p => (string)p["Action"] == "rewrite").Select(p => (string)p["Path"]).ToArray());
+            CollectionAssert.AreEqual(old, files.Select(Text).ToArray(), "the dry run wrote");
+            Ok("RenameField", args + " -apply");
+            for (int i = 0; i < files.Length; i++)
+            {
+                Assert.AreEqual(saved[i], Text(files[i]), files[i] + " is not as it was saved with the new name");
+            }
+            Assert.AreEqual(new[] { 7, 9, 11, 5 }, new[] { field, variant, holder, child }
+                .Select(p => AssetDatabase.LoadAssetAtPath<GameObject>(p).GetComponentInChildren<RunTestField>().health).ToArray());
+            JToken nested = Export("SceneExport", scene)["Hierarchy"].First(n => n["PrefabInstance"] != null);
+            Assert.IsTrue(nested["PrefabInstance"]["Overrides"].Any(o => (string)o["Property"] == "health" && (string)o["Value"] == "13"), nested.ToString());
         }
 
         [Test]

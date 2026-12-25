@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -115,10 +116,32 @@ namespace DotAsset.Tests
             WritePng(png);
             string spec = Spec(@"{'Targets': [{'AssetPath': '" + png + @"', 'Texture': {'TextureType': 'NormalMap'}}]}");
             RunResult dry = Ok("EditImporter", spec);
-            Assert.IsNotEmpty(dry.Plan, "the dry run planned nothing");
+            Assert.IsTrue(dry.Plan.Any(p => (string)p["Target"] == png && (string)p["Property"] == "Texture.TextureType"
+                && (string)p["Before"] == "Default" && (string)p["After"] == "NormalMap"), "the plan does not name the change: " + string.Join("\n", dry.Plan.Select(p => p.ToString()).ToArray()));
             Assert.AreEqual(TextureImporterType.Default, ((TextureImporter)AssetImporter.GetAtPath(png)).textureType);
             Ok("EditImporter", spec + " -apply");
             Assert.AreEqual("NormalMap", (string)Export("ImporterExport", png)["Summary"]["TextureType"]);
+            StringAssert.Contains("\n  textureType: 1", File.ReadAllText(Absolute(png) + ".meta"), "the .meta on disk");
+        }
+
+        [Test]
+        public void EditImporterJournalsTheMetaAloneAndARerunWritesNothing()
+        {
+            string png = Folder + "/Rock.png";
+            WritePng(png);
+            string args = Spec(@"{'Targets': [{'AssetPath': '" + png + @"', 'Texture': {'TextureType': 'NormalMap'}}]}") + " -apply";
+            string dir;
+            RunJournal.Entry entry = JournalEntry(Ok("EditImporter", args), png, out dir);
+            Assert.IsTrue(entry.MetaOnly, "the journal says it holds the texture");
+            Assert.IsFalse(File.Exists(Path.Combine(dir, entry.Backup)), "the journal copied the texture");
+            Assert.IsTrue(File.Exists(Path.Combine(dir, entry.Backup + ".meta")), "the journal has no .meta");
+
+            string meta = Absolute(png) + ".meta";
+            System.DateTime stamp = File.GetLastWriteTimeUtc(meta);
+            RunResult again = Ok("EditImporter", args);
+            StringAssert.Contains("already has these settings", string.Join("\n", again.Lines.ToArray()));
+            Assert.IsFalse(again.Outputs.Any(o => o.EndsWith("journal.json")), "a rerun with nothing to change kept a journal");
+            Assert.AreEqual(stamp, File.GetLastWriteTimeUtc(meta), "a rerun with nothing to change wrote the .meta");
         }
 
         [Test]

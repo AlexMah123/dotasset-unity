@@ -2830,7 +2830,7 @@ class SmokeLeakCheck(unittest.TestCase):
         self.assertEqual(sorted(set(needs) - set(names)), [], "NEEDS names no current step")
         self.assertEqual(sorted(older - set(names)), [], "OLDER names no current step, remove the entry")
         self.assertEqual(sorted(set(needs) & older), [], "in both NEEDS and OLDER")
-        self.assertLessEqual(len(older), 62, "OLDER only shrinks")
+        self.assertLessEqual(len(older), 56, "OLDER only shrinks")
         reasons = ("routes", "editor open", "real import", "file held", "restart", "outside process")
         for name, why in needs.items():
             reason, colon, sentence = why.partition(": ")

@@ -379,6 +379,36 @@ namespace DotAsset.Tests
             Assert.IsTrue(JToken.DeepEquals(hierarchy, Export("PrefabExport", Crate)["Hierarchy"]), "the resave changed Crate");
         }
 
+        // A resave writes only the .meta of an imported file, and of every file with -metaonly. The journal copies no more
+        // than that, and the whole file of the rest.
+        [Test]
+        public void ResaveAssetJournalsWhatItCanWrite()
+        {
+            string png = Folder + "/Rock.png";
+            WritePng(png);
+            byte[] source = File.ReadAllBytes(Absolute(png));
+            RunResult full = Ok("ResaveAsset", "-apply", png, Red, Crate, Scene);
+            AssertJournaled(full, png, false);
+            foreach (string native in new[] { Red, Crate, Scene })
+            {
+                AssertJournaled(full, native, true);
+            }
+            CollectionAssert.AreEqual(source, File.ReadAllBytes(Absolute(png)), "the resave changed the texture itself");
+
+            string red = Text(Red);
+            AssertJournaled(Ok("ResaveAsset", "-metaonly -apply", Red), Red, false);
+            Assert.AreEqual(red, Text(Red), "-metaonly changed the material itself");
+        }
+
+        static void AssertJournaled(RunResult r, string path, bool whole)
+        {
+            string dir;
+            RunJournal.Entry entry = JournalEntry(r, path, out dir);
+            Assert.AreEqual(!whole, entry.MetaOnly, path + " MetaOnly");
+            Assert.AreEqual(whole, File.Exists(Path.Combine(dir, entry.Backup)), path + " itself in the journal");
+            Assert.IsTrue(File.Exists(Path.Combine(dir, entry.Backup + ".meta")), path + ".meta in the journal");
+        }
+
         // voc-2: Unity 6.7 leaves a file alone when nothing would change, the run counted it as resaved all the same.
         [Test]
         public void ResaveAssetSaysWhichFilesItDidNotChange()
@@ -474,6 +504,29 @@ namespace DotAsset.Tests
             var item = AssetDatabase.LoadAssetAtPath<RunTestRefHolder>(asset).item as RunTestRefItem;
             Assert.IsNotNull(item, "the data did not come back as RunTestRefItem");
             Assert.AreEqual(7, item.x);
+        }
+
+        // The class moved to another namespace: the audit names it as the candidate, and the rename takes that name.
+        [Test]
+        public void AMovedSerializeReferenceClassIsTheAuditsCandidate()
+        {
+            string asset = Folder + "/Ref.asset";
+            var holder = ScriptableObject.CreateInstance<RunTestRefHolder>();
+            holder.item = new RunTestRefItem { x = 7 };
+            AssetDatabase.CreateAsset(holder, asset);
+            Rewrite(asset, "class: RunTestRefItem, ns: DotAsset.Tests,", "class: RunTestRefItem, ns: DotAsset.Before,");
+            const string old = "DotAsset.Tests DotAsset.Before.RunTestRefItem", now = "DotAsset.Tests DotAsset.Tests.RunTestRefItem";
+            JObject report = Report("AuditMissingReference", 3, "", Folder);
+            Assert.IsTrue(HasIssue(report, "R5", asset), report.ToString());
+            JToken group = report["MissingTypes"].FirstOrDefault(g => (string)g["Type"] == old);
+            Assert.IsNotNull(group, report.ToString());
+            CollectionAssert.Contains(group["Candidates"].Select(c => (string)c).ToArray(), now);
+
+            Ok("RenameSerializeReferenceType", "-from=\"" + old + "\" -to=\"" + now + "\" -scandir=" + Folder + " -apply");
+            JToken item = Export("AssetExport", asset)["Objects"].First(o => (bool?)o["Main"] == true)["Properties"]["item"];
+            Assert.AreEqual(now, (string)item["$type"]);
+            Assert.AreEqual(7, (int)item["x"]);
+            Assert.IsFalse(HasIssue(Report("AuditMissingReference", AnyIssues, "", Folder), "R5", asset), "R5 is still reported after the rename");
         }
 
         const string RefsAssembly = "DotAsset.Tests.Runtime";

@@ -214,7 +214,7 @@ namespace DotAsset
                 var props = Json.Obj(target, "Properties");
                 if (errors.Count == 0 && props != null)
                 {
-                    var wc = new WriteContext { Changes = changes };
+                    var wc = new WriteContext { Changes = changes, Shown = ctx.Shown };
                     List<KeyValuePair<string, long>> sprites = Sprites(importer);
                     if (!PropertyIO.Write(importer, props, null, wc))
                     {

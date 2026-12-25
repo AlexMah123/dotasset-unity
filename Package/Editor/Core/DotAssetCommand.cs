@@ -165,7 +165,8 @@ namespace DotAsset
                     return new[] { "outdir", "full", "maxarray", "maxstring" };
                 case CommandGroup.Edit:
                 case CommandGroup.Migrate:
-                    return new[] { "apply", "atomic" };
+                    // -maxarray and -maxstring are for the values a dry run's plan shows.
+                    return new[] { "apply", "atomic", "maxarray", "maxstring" };
                 case CommandGroup.Audit:
                     // -apply is accepted and ignored: audits never write, so a habitual -apply must not refuse the run.
                     return new[] { "report", "apply" };

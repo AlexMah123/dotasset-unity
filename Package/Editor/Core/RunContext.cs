@@ -33,6 +33,14 @@ namespace DotAsset
         public const int MaxPlan = 500;
         public bool PlanTruncated { get; private set; }
 
+        internal PlanLength Shown
+        {
+            get { return new PlanLength { Items = Args.GetInt("maxarray", 20), Chars = Args.GetInt("maxstring", 200) }; }
+        }
+
+        // A planned value is shown shortened.
+        internal bool PlanCut { get; private set; }
+
         // Totals over every planned entry, the ones past MaxPlan included.
         public int PlanChangeCount { get; private set; }
         public int PlanFileCount { get; private set; }
@@ -243,10 +251,27 @@ namespace DotAsset
             {
                 var entry = new JObject { ["Target"] = target };
                 entry.Merge(change);
+                PlanCut |= Cut(entry["Before"]) || Cut(entry["After"]);
                 PlanChangeCount++;
                 planTargets.Add(target);
                 AddPlan(entry);
             }
+        }
+
+        // The two marks ValueCodec leaves where it shortens a list or a string.
+        static bool Cut(JToken value)
+        {
+            if (value == null)
+            {
+                return false;
+            }
+            if (value.Type == JTokenType.String)
+            {
+                return ((string)value).Contains("...[truncated, ");
+            }
+            var obj = value as JObject;
+            JToken total = obj == null ? null : obj["$truncated"];
+            return (total != null && total.Type == JTokenType.Integer) || value.Children().Any(Cut);
         }
 
         // Records a file a dry run would create, move, delete or rewrite. Does nothing when the run writes.

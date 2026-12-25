@@ -311,6 +311,13 @@ class AgentOutput(unittest.TestCase):
         self.assertEqual(len(lines), 2 + 10 + 1)
         self.assertIsNone(ops.plan_totals({"PlanTotals": {"Changes": 0, "Files": 0, "Targets": 0}}))
 
+    def test_a_cut_plan_ends_in_the_note_how_to_see_more(self):
+        res = {"ExitCode": 0, "Summary": "dry run", "DryRun": True, "PlanNote": "-maxarray=N shows more",
+               "Plan": [{"Target": "Assets/A.asset", "Property": "items", "Before": [], "After": []}] * 12}
+        self.assertEqual(self.capture(ops.print_agent, res).splitlines()[-1], "plan: -maxarray=N shows more")
+        plain = self.capture(ops.print_result, res, True).splitlines()
+        self.assertEqual(plain[12], "plan: -maxarray=N shows more")
+
     def test_wrapper_progress_is_muted(self):
         self.assertEqual(self.capture(ops.log, "route: editor"), "")
         self.assertIn("error: x", self.capture(ops.log, "error: x"))

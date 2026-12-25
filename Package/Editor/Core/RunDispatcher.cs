@@ -28,6 +28,8 @@ namespace DotAsset
         public List<JObject> Plan = new List<JObject>();
         public bool PlanTruncated;
         public JObject PlanTotals;
+        // Says how to see more, when the plan shows a value shortened.
+        public string PlanNote;
         // "unknown" when the run may have written and did not get to report how far it got. The wrapper exits 4.
         public string Outcome;
 
@@ -56,6 +58,10 @@ namespace DotAsset
                 json["Plan"] = new JArray(Plan.Select(o => (object)o).ToArray());
                 json["PlanTruncated"] = PlanTruncated;
                 json["PlanTotals"] = PlanTotals;
+                if (PlanNote != null)
+                {
+                    json["PlanNote"] = PlanNote;
+                }
             }
             if (Outcome != null)
             {
@@ -159,6 +165,11 @@ namespace DotAsset
                 ["Files"] = ctx.PlanFileCount,
                 ["Targets"] = ctx.PlanTargetCount,
             };
+            if (ctx.PlanCut)
+            {
+                result.PlanNote = "long lists and strings are cut, -maxarray=N and -maxstring=N show more";
+                log.Info("plan: " + result.PlanNote);
+            }
             result.Seconds = watch.Elapsed.TotalSeconds;
             result.Summary = BuildSummary(ctx, code, result.Seconds);
             log.Info(result.Summary);

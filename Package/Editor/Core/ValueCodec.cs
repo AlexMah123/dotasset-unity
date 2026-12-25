@@ -32,8 +32,27 @@ namespace DotAsset
         // it reads look the same, ValueCodec.FirstDifference compares them.
         public static ReadOptions ForPlan(RefScope scope)
         {
-            return new ReadOptions { Scope = scope ?? RefScope.None, MaxArray = 20, MaxString = 200, MaxDepth = 4 };
+            return ForPlan(scope, null);
         }
+
+        // -maxarray and -maxstring of the run show more, or less.
+        internal static ReadOptions ForPlan(RefScope scope, PlanLength shown)
+        {
+            return new ReadOptions
+            {
+                Scope = scope ?? RefScope.None,
+                MaxArray = shown == null ? 20 : shown.Items,
+                MaxString = shown == null ? 200 : shown.Chars,
+                MaxDepth = 4,
+            };
+        }
+    }
+
+    // The items of a list and the characters of a string a dry run's plan shows.
+    sealed class PlanLength
+    {
+        public int Items;
+        public int Chars;
     }
 
     public sealed class WriteContext
@@ -47,6 +66,8 @@ namespace DotAsset
         public readonly List<string> Errors = new List<string>();
         // When set, a successful write adds {"Property", "Before", "After"} for each value it changed.
         public List<JObject> Changes;
+        // How much of a value Changes shows, null for the usual.
+        internal PlanLength Shown;
 
         public void Fail(SerializedProperty prop, string message)
         {

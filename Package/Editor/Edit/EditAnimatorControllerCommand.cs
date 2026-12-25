@@ -110,6 +110,7 @@ namespace DotAsset
                     if (ctx.DryRun)
                     {
                         editor.Plan = new List<JObject>();
+                        editor.Shown = ctx.Shown;
                     }
                     if (!editor.Apply(ops) || ctx.TargetFailed())
                     {
@@ -224,6 +225,7 @@ namespace DotAsset
             // What a dry run plans, in the order the ops run: "op" entries for what is added, removed or renamed, and
             // value changes under the spec's key names. Null when the run writes.
             public List<JObject> Plan;
+            internal PlanLength Shown;
 
             public ControllerEditor(AnimatorController controller, RunLog log)
             {
@@ -1097,7 +1099,7 @@ namespace DotAsset
                 var properties = Json.Obj(op, "Properties");
                 if (properties != null)
                 {
-                    var wc = new WriteContext { UseUndo = true, Changes = new List<JObject>() };
+                    var wc = new WriteContext { UseUndo = true, Changes = new List<JObject>(), Shown = Shown };
                     if (!PropertyIO.Write(state, properties, null, wc))
                     {
                         Fail(wc.Errors[0]);

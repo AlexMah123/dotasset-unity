@@ -84,7 +84,7 @@ namespace DotAsset
                 ctx.BeginTarget();
                 using (var snapshot = new AssetSnapshot(obj))
                 {
-                    var wc = new WriteContext { Scope = RefScope.None, UseUndo = false, Changes = new List<JObject>() };
+                    var wc = new WriteContext { Scope = RefScope.None, UseUndo = false, Changes = new List<JObject>(), Shown = ctx.Shown };
                     bool ok = PropertyIO.Write(obj, properties, arrayOps, wc);
                     if (!ok || ctx.TargetFailed())
                     {

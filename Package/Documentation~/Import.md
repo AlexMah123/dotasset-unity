@@ -120,6 +120,21 @@ Keep the spec, or the script that writes it, in version control when you mean to
 
 A `PanelSettings` is a `ScriptableObject`, not a native type. When one is created, Unity adds `Assets/UI Toolkit/UnityThemes` by itself.
 
+### Post-processing effects
+
+An effect of a volume profile is a `ScriptableObject` too. Make it as an asset of its own and name it in the profile's `components`. A value counts only with its `m_OverrideState` on:
+
+```json
+{ "Assets": [
+  { "Kind": "ScriptableObject", "Type": "UnityEngine.Rendering.Universal.Bloom", "Path": "Assets/Settings/EveningBloom.asset",
+    "Properties": { "active": true, "intensity": { "m_OverrideState": true, "m_Value": 1.5 } } },
+  { "Kind": "ScriptableObject", "Type": "UnityEngine.Rendering.VolumeProfile", "Path": "Assets/Settings/Evening.asset",
+    "Properties": { "components": ["Assets/Settings/EveningBloom.asset"] } }
+] }
+```
+
+For a profile that exists, `EditAsset` adds the effect: `"ArrayOps": [ { "Property": "components", "Append": "Assets/Settings/EveningBloom.asset" } ]`. A profile holds one effect of each type. Unity's own Add Override keeps the effect inside the profile's file, `AssetExport` lists those as sub-assets and `EditAsset` changes them with `Sub`.
+
 ## Slice a sprite sheet
 
 Slicing changes import settings, so it is an [EditImporter](Edit.md#sprite-sheets) spec and needs `-apply`. For frames of 32 by 32 pixels:

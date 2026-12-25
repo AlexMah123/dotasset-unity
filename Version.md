@@ -6,6 +6,14 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 A patch (1.0.x) holds fixes, test upgrades and docs. A minor version (1.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. A change that breaks existing calls comes only in 2.0.0. [Stability](Package/Documentation~/AI-Guide.md#stability) says what that covers.
 
+### 1.1.1
+
+Shorter release checks. The package is the same as 1.1.0, only the version number changed, so there is no need to upgrade.
+
+- The smoke test is about a quarter shorter without a window and a fifth shorter with the editor open. Five of its slowest steps are EditMode tests now, or as short as they can be. A check only left the smoke test after its EditMode test had failed with that feature broken on purpose
+- How often the smoke test runs before a release depends on the risk, see [Development.md](Docs/Development.md)
+- Tests: 203 unit tests, 1399 EditMode tests
+
 ### 1.1.0
 
 What the first game made with DotAsset asked for. Nothing to change when you come from 1.0.1.

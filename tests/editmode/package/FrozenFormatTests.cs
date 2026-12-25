@@ -497,9 +497,16 @@ namespace DotAsset.Tests
             string fence = Folder + "/Fence.png";
             WritePng(fence);
             Ok("EditImporter", Spec("{'Targets': [{'AssetPath': '" + fence + "', 'Texture': {'WrapMode': 'Repeat', 'WrapModeV': 'Clamp', 'WrapModeW': 'Mirror', 'Platforms': {'Android': {'MaxSize': 1024}}}}]}") + " -apply");
+            string beep = Folder + "/Beep.wav";
+            string song = Folder + "/Song.wav";
+            AudioImportTests.WriteWav(beep);
+            AudioImportTests.WriteWav(song);
+            Ok("EditImporter", Spec("{'Targets': [{'AssetPath': '" + song + @"', 'Audio': {'SampleRateSetting': 'OverrideSampleRate', 'SampleRate': 22050,
+                'Platforms': {'Android': {'Quality': 0.5}}}}]}") + " -apply");
             string model = NewModel();
             Check(new Dictionary<string, Shape>
             {
+                { "ImporterExport audio", ExportShape().Add(Export("ImporterExport", beep)).Add(Export("ImporterExport", song)) },
                 { "ImporterExport texture", ExportShape().Add(Export("ImporterExport", rock)).Add(Export("ImporterExport", fence)) },
                 { "ImporterExport sprites", ExportShape().Add(Export("ImporterExport", sheet)) },
                 { "ImporterExport model", ExportShape().Add(Export("ImporterExport", model)).Add(Export("ImporterExport", NewModel(true))) },
@@ -760,7 +767,11 @@ namespace DotAsset.Tests
         {
             // An empty list shows no item type, so the plan has an entry and the failed run a target.
             JObject dry = Ok("DeleteAsset", "-scandir=" + Folder, Door).ToJson();
-            foreach (JObject entry in dry["Plan"])
+            // One whose plan shows a value cut.
+            string item = Folder + "/Sword.asset";
+            AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<ItemDefinition>(), item);
+            JObject cut = Ok("EditAsset", Spec("{'Targets': [{'AssetPath': '" + item + "', 'Properties': {'displayName': 'Sword'}}]}") + " -maxstring=2").ToJson();
+            foreach (JObject entry in dry["Plan"].Concat(cut["Plan"]))
             {
                 entry.RemoveAll();
             }
@@ -769,7 +780,7 @@ namespace DotAsset.Tests
             Check(new Dictionary<string, Shape>
             {
                 { "Run result", new Shape().Add(Written(written)) },
-                { "Run result dry", new Shape().Add(Written(dry)) },
+                { "Run result dry", new Shape().Add(Written(dry)).Add(Written(cut)) },
                 { "Run result failed", new Shape().Add(Written(failed)) },
                 { "Run result unknown", new Shape().Add(Written(new RunResult { RunName = "EditMaterial", Outcome = "unknown" }.ToJson())) },
             });

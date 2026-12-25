@@ -306,7 +306,7 @@ After `Properties` and `RevertProperties` the shader's own validation runs, as i
 }
 ```
 
-`AssetPath` names one asset, `AssetPaths` many; folders expand to the textures beneath them when there is a `Texture` block, to every asset with a source-file importer otherwise (textures, models, audio and the like, not `.mat`, `.prefab`, `.asset` or scripts). Each asset is reimported once after all its changes. Models, audio and other importers have no typed block, use `Properties`. The `Summary` `ImporterExport` prints for a model is there to read.
+`AssetPath` names one asset, `AssetPaths` many; folders expand to the textures beneath them when there is a `Texture` block, to the audio files when there is an `Audio` block, to every asset with a source-file importer otherwise (textures, models, audio and the like, not `.mat`, `.prefab`, `.asset` or scripts). Each asset is reimported once after all its changes. Audio files have the [`Audio`](#audio) block. Models and other importers have no typed block, use `Properties`. The `Summary` `ImporterExport` prints for a model is there to read.
 
 `Texture` keys (the same keys `ImporterExport` prints in `Summary`, so a summary edits and feeds back as is). A value from a list is a name in any case (`normalmap` works), never its number: `"7"` is refused, and a comma list only goes with flags. `TextureType` is applied first and `WrapMode` second, wherever they stand in the block. A value the texture already has is not written:
 
@@ -334,6 +334,29 @@ After `Properties` and `RevertProperties` the shader's own validation runs, as i
 The dry run's plan lists each value it would change, before and after: `Texture.<key>` for texture keys, `Texture.Platforms.<platform>` for a platform block, the serialized path for `Properties`. An asset that already has every value is left alone, not reimported or journaled. The journal keeps only the `.meta` (the source file is never written), so `UndoRun` puts the old settings back and reimports.
 
 A prefab references a sprite of a sheet by its id, and in a raw `m_SpriteSheet.m_Sprites` list the id stays with the position, not the name. A list that would give a sprite another one's id fails the target. Use `Texture.Sprites`, it keeps the ids by name. A raw list has to give `m_InternalID` and `m_SpriteID` for every sprite: the old values as `ImporterExport -full` lists them, and new, unused ones for a new frame.
+
+### Audio
+
+`Audio` sets the import settings of audio files, with the names of the inspector. `ImporterExport` prints the same keys in `Summary`. A target has `Texture` or `Audio`, not both.
+
+```json
+{ "Targets": [ { "AssetPaths": ["Assets/Audio/Theme.wav"], "Audio": {
+    "LoadType": "Streaming", "Compression": "Vorbis", "Quality": 0.7, "Preload": false,
+    "Platforms": { "Android": { "SampleRateSetting": "OverrideSampleRate", "SampleRate": 22050 } } } } ] }
+```
+
+| Key | Values |
+| --- | --- |
+| `ForceToMono`, `Normalize`, `LoadInBackground`, `Ambisonic` | bool |
+| `LoadType` | `DecompressOnLoad`, `CompressedInMemory`, `Streaming` |
+| `Preload` | bool, Preload Audio Data. A new WAV can come in with it off |
+| `Compression` | `PCM`, `Vorbis`, `ADPCM`, or another `AudioCompressionFormat` name the platform has |
+| `Quality` | 0 to 1 |
+| `SampleRateSetting` | `PreserveSampleRate`, `OptimizeSampleRate`, `OverrideSampleRate` |
+| `SampleRate` | Hz, needs `OverrideSampleRate` |
+| `Platforms` | `{"<platform>": {"Override" (default true), "LoadType", "Preload", "Compression", "Quality", "SampleRateSetting", "SampleRate"}}`. A new override starts from the default settings, `"Override": false` removes it. Platform names: `Standalone`, `Android`, `iPhone`, `WebGL`, ... A platform whose build support is not installed may refuse an override |
+
+The plan lists `Audio.<key>` and `Audio.Platforms.<platform>`.
 
 ### Sprite sheets
 

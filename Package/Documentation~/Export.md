@@ -314,6 +314,17 @@ A clip always has its timing. `EaseInDuration`, `EaseOutDuration`, `BlendInDurat
 
 A sheet (`SpriteMode` `Multiple`) also has `Sprites`, each with `Name`, `Rect`, `Pivot` and `Border`, in the form [`Texture.Sprites`](Edit.md#sprite-sheets) takes back. `-full` lists their ids in `Properties`.
 
+Audio files add one in `EditImporter`'s [`Audio`](Edit.md#audio) keys:
+
+```json
+"Summary": { "ForceToMono": false, "Normalize": true, "LoadInBackground": false, "Ambisonic": false, "LoadType": "Streaming",
+             "Preload": false, "Compression": "Vorbis", "Quality": 0.7, "SampleRateSetting": "PreserveSampleRate",
+             "Platforms": { "Android": { "LoadType": "CompressedInMemory", "Preload": true, "Compression": "ADPCM",
+                                         "Quality": 1, "SampleRateSetting": "PreserveSampleRate" } } }
+```
+
+`SampleRate` appears with `OverrideSampleRate`.
+
 Models add one with scale, animation, mesh and material import settings, the clip list, and `Meshes`, the meshes the import made:
 
 ```json

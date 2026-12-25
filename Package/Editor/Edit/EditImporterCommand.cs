@@ -7,8 +7,8 @@ using UnityEngine;
 
 namespace DotAsset
 {
-    // Changes import settings and reimports. "Texture" takes the keys ImporterExport's Summary prints, "Properties"
-    // takes raw importer property paths for anything else (models, audio, custom importers).
+    // Changes import settings and reimports. "Texture" and "Audio" take the keys ImporterExport's Summary prints,
+    // "Properties" takes raw importer property paths for anything else (models, custom importers).
     // A target names one asset in "AssetPath", or many in "AssetPaths" where folders expand to the assets beneath.
     // Usage: dotasset.py EditImporter --args '-spec="C:/temp/textures.json" -apply'
     // Documentation~/Edit.md
@@ -23,7 +23,7 @@ namespace DotAsset
 
         public override string Summary
         {
-            get { return "Import settings of textures (typed) and any importer (raw properties), then reimport"; }
+            get { return "Import settings of textures and audio (typed) and any importer (raw properties), then reimport"; }
         }
 
         public override bool TakesAssetList
@@ -45,7 +45,7 @@ namespace DotAsset
             }
             for (int i = 0; i < targets.Count; i++)
             {
-                if (!Spec.CheckKeys(ctx, targets[i], "Targets[" + i + "]", "AssetPath", "AssetPaths", "Texture", "Properties"))
+                if (!Spec.CheckKeys(ctx, targets[i], "Targets[" + i + "]", "AssetPath", "AssetPaths", "Texture", "Audio", "Properties"))
                 {
                     return ExitCode.Refused;
                 }
@@ -64,6 +64,14 @@ namespace DotAsset
                 if (platformError != null)
                 {
                     ctx.Log.Error("Targets[" + i + "].Texture.Platforms: " + platformError);
+                    return ExitCode.Refused;
+                }
+                JToken audio = Json.Get(targets[i], "Audio");
+                string audioError = audio == null ? null
+                    : tex != null ? " and \"Texture\" are for different files, give each a target of its own" : AudioBlock.Check(audio);
+                if (audioError != null)
+                {
+                    ctx.Log.Error("Targets[" + i + "].Audio" + audioError);
                     return ExitCode.Refused;
                 }
                 JToken sheet = Json.Get(tex, "Sprites");
@@ -86,8 +94,7 @@ namespace DotAsset
             int all = 0;
             foreach (JToken target in targets)
             {
-                bool hasBlock = Json.Has(target, "Texture") || Json.Has(target, "Properties");
-                files.Add(hasBlock ? Paths(ctx, target) : new List<string>());
+                files.Add(HasBlock(target) ? Paths(ctx, target) : new List<string>());
                 all += files[files.Count - 1].Count;
             }
 
@@ -96,9 +103,9 @@ namespace DotAsset
             for (int i = 0; i < targets.Count; i++)
             {
                 JToken target = targets[i];
-                if (!Json.Has(target, "Texture") && !Json.Has(target, "Properties"))
+                if (!HasBlock(target))
                 {
-                    ctx.FailTarget("Targets[" + i + "]", "needs \"Texture\" or \"Properties\", there is nothing to change");
+                    ctx.FailTarget("Targets[" + i + "]", "needs \"Texture\", \"Audio\" or \"Properties\", there is nothing to change");
                     continue;
                 }
                 List<string> paths = files[i];
@@ -121,6 +128,11 @@ namespace DotAsset
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 
+        static bool HasBlock(JToken target)
+        {
+            return Json.Has(target, "Texture") || Json.Has(target, "Audio") || Json.Has(target, "Properties");
+        }
+
         static List<string> Paths(RunContext ctx, JToken target)
         {
             var list = new List<string>();
@@ -135,7 +147,9 @@ namespace DotAsset
                 list.AddRange(many.Select(t => (string)t));
             }
             bool textureOnly = Json.Has(target, "Texture");
-            return AssetScan.Expand(list, p => textureOnly ? AssetImporter.GetAtPath(p) is TextureImporter : AssetScan.HasSourceImporter(p), ctx.Log);
+            bool audioOnly = Json.Has(target, "Audio");
+            return AssetScan.Expand(list, p => textureOnly ? AssetImporter.GetAtPath(p) is TextureImporter
+                : audioOnly ? AssetImporter.GetAtPath(p) is AudioImporter : AssetScan.HasSourceImporter(p), ctx.Log);
         }
 
         static bool WriteOne(RunContext ctx, string path, JToken target)
@@ -179,6 +193,24 @@ namespace DotAsset
                         errors.Add("Texture.Sprites: " + sheetError);
                     }
                 }
+                JToken audio = Json.Get(target, "Audio");
+                if (audio != null)
+                {
+                    var ai = importer as AudioImporter;
+                    if (ai == null)
+                    {
+                        ctx.FailTarget(path, "\"Audio\" needs an audio file, this importer is a " + importer.GetType().Name);
+                        return false;
+                    }
+                    var platforms = (Json.Obj(audio, "Platforms") ?? new JObject()).Properties().Select(p => p.Name).ToList();
+                    JObject before = AudioState(ai, platforms);
+                    string audioError = AudioBlock.Apply(ai, audio);
+                    Diff("Audio", before, AudioState(ai, platforms), changes);
+                    if (audioError != null)
+                    {
+                        errors.Add(audioError);
+                    }
+                }
                 var props = Json.Obj(target, "Properties");
                 if (errors.Count == 0 && props != null)
                 {
@@ -216,7 +248,7 @@ namespace DotAsset
                 {
                     ctx.Log.Info("would reimport " + path);
                     ctx.PlanChanges(path, changes);
-                    ctx.PlanFile("reimport", path, tex != null ? "Texture settings" : null);
+                    ctx.PlanFile("reimport", path, tex != null ? "Texture settings" : audio != null ? "Audio settings" : null);
                     return true;
                 }
                 EditorUtility.SetDirty(importer);
@@ -317,6 +349,27 @@ namespace DotAsset
                     ["CompressionQuality"] = ps.compressionQuality,
                     ["CrunchedCompression"] = ps.crunchedCompression,
                 };
+            }
+            return state;
+        }
+
+        // As TextureState, for audio. SampleRate is compared whether or not it is in use.
+        static JObject AudioState(AudioImporter a, List<string> platforms)
+        {
+            JObject state = ImporterExportCommand.AudioSummary(a);
+            state.Remove("Platforms");
+            state["SampleRate"] = (long)a.defaultSampleSettings.sampleRateOverride;
+            foreach (string name in platforms)
+            {
+                if (!a.ContainsSampleSettingsOverride(name))
+                {
+                    state["Platforms." + name] = null;
+                    continue;
+                }
+                AudioImporterSampleSettings s = a.GetOverrideSampleSettings(name);
+                JObject block = ImporterExportCommand.SampleSummary(s);
+                block["SampleRate"] = (long)s.sampleRateOverride;
+                state["Platforms." + name] = block;
             }
             return state;
         }

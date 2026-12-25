@@ -30,6 +30,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Add tags, layers and sorting layers, set which layers collide, set the build scenes, all by name | `EditProjectSettings` `AddTags`, `Layers`, `SortingLayers`, `Collisions`, `Scenes` | Edit |
 | Change material values, textures, keywords, shader, render queue, variant parent | `EditMaterial` | Edit |
 | Change texture import settings (type, sRGB, compression, max size, mipmaps, platform overrides), or any importer field | `EditImporter` | Edit |
+| Change audio import settings (load type, compression, quality, sample rate, mono, platform overrides) | `EditImporter` `Audio` | Edit |
 | Slice a sprite sheet, or slice it again without breaking the sprites in use | `EditImporter` `Texture.Sprites` | Edit |
 | Add or change Animator parameters, layers, states, blend trees, transitions and conditions | `EditAnimatorController` | Edit |
 | Rename a parameter and every condition and blend tree that reads it | `EditAnimatorController` op `RenameParameter` | Edit |

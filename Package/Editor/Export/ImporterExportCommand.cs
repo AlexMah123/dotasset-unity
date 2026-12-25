@@ -7,7 +7,7 @@ using UnityEngine;
 namespace DotAsset
 {
     // Import settings from the .meta file, read through the importer: textures, models, audio, anything with one.
-    // Textures and models also get a Summary block with the settings agents ask about most, in EditImporter's terms.
+    // Textures, audio and models also get a Summary block with the settings agents ask about most, in EditImporter's terms.
     // A model's summary also lists its meshes: vertices, triangles, submeshes, blend shapes and bones.
     // Usage: dotasset.py ImporterExport Assets/Art/Textures[,Assets/Art/Hero.fbx] [--args "-full"]
     // Documentation~/Export.md
@@ -35,6 +35,11 @@ namespace DotAsset
                 {
                     json["Summary"] = TextureSummary(texture);
                 }
+                var audio = importer as AudioImporter;
+                if (audio != null)
+                {
+                    json["Summary"] = AudioSummary(audio);
+                }
                 var model = importer as ModelImporter;
                 if (model != null)
                 {
@@ -44,6 +49,52 @@ namespace DotAsset
                 ExportHelper.Save(ctx, path, json);
                 return true;
             });
+        }
+
+        // Keys match EditImporter's "Audio" block.
+        public static JObject AudioSummary(AudioImporter a)
+        {
+            var summary = new JObject
+            {
+                ["ForceToMono"] = a.forceToMono,
+                // The inspector's Normalize has no property.
+                ["Normalize"] = new SerializedObject(a).FindProperty("m_Normalize").boolValue,
+                ["LoadInBackground"] = a.loadInBackground,
+                ["Ambisonic"] = a.ambisonic,
+            };
+            summary.Merge(SampleSummary(a.defaultSampleSettings));
+            var platforms = new JObject();
+            // "Nintendo Switch" is another name of "Switch".
+            foreach (string platform in AudioBlock.Platforms.Where(n => n != "Nintendo Switch"))
+            {
+                if (a.ContainsSampleSettingsOverride(platform))
+                {
+                    platforms[platform] = SampleSummary(a.GetOverrideSampleSettings(platform));
+                }
+            }
+            if (platforms.Count > 0)
+            {
+                summary["Platforms"] = platforms;
+            }
+            return summary;
+        }
+
+        // SampleRate counts only with OverrideSampleRate, a spec that gives it otherwise is refused.
+        internal static JObject SampleSummary(AudioImporterSampleSettings s)
+        {
+            var summary = new JObject
+            {
+                ["LoadType"] = s.loadType.ToString(),
+                ["Preload"] = s.preloadAudioData,
+                ["Compression"] = s.compressionFormat.ToString(),
+                ["Quality"] = Json.F(s.quality),
+                ["SampleRateSetting"] = s.sampleRateSetting.ToString(),
+            };
+            if (s.sampleRateSetting == AudioSampleRateSetting.OverrideSampleRate)
+            {
+                summary["SampleRate"] = (long)s.sampleRateOverride;
+            }
+            return summary;
         }
 
         // Keys match EditImporter's "Texture" block, so a summary edits and feeds back as is.

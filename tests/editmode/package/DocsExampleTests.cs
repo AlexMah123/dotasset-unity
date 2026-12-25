@@ -191,6 +191,7 @@ namespace DotAsset.Tests
                     case ".anim": runs.Add("EditAnimationClip"); break;
                     case ".png":
                     case ".obj":
+                    case ".wav":
                     case "": runs.Add("EditImporter"); break;
                     default: return null;
                 }
@@ -230,6 +231,9 @@ namespace DotAsset.Tests
                 case "Textures/Rock.png":
                 case "Textures/Rock_old.png":
                     Png(path);
+                    break;
+                case "Audio/Theme.wav":
+                    AudioImportTests.WriteWav(path);
                     break;
                 case "Models/Hero.obj":
                     File.WriteAllText(Absolute(path), "o Body\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");

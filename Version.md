@@ -6,6 +6,22 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 A patch (1.0.x) holds fixes, test upgrades and docs. A minor version (1.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. A change that breaks existing calls comes only in 2.0.0. [Stability](Package/Documentation~/AI-Guide.md#stability) says what that covers.
 
+### 1.1.0
+
+What the first game made with DotAsset asked for. Nothing to change when you come from 1.0.1.
+
+- New: `CreateAsset -rebuild` builds a prefab that exists again from its changed spec. The GUID and the local IDs stay, so scenes, variants and fields that point into it hold. What the spec does not name is gone, changes made by hand too, and the run names every link that breaks. `UndoRun` brings the old prefab back. See [Import.md](Package/Documentation~/Import.md#build-a-prefab-again)
+- New: `CreateAsset` makes a TextMeshPro font asset from a TTF or OTF, `Kind` `FontAsset`. See [Import.md](Package/Documentation~/Import.md#textmeshpro-fonts)
+- New: an `Audio` block in `EditImporter`: load type, compression, quality, sample rate, preload and mono by name, for each platform too. `ImporterExport` prints the same keys in `Summary`
+- New: `-maxarray` and `-maxstring` for Edit and Migrate runs set how much of a value the plan of a dry run shows. It cuts lists after 20 items, and now says so in `PlanNote`
+- New: `(Missing Script)` in an export has the `Script` path when the script file is still there, and a warning says why Unity cannot use it. The runs that refuse a missing script give the same reason
+- Fixed: `RemoveMissingScripts`, the run and the op, leaves a component alone when its script file is still there, and says why. Before, it deleted one whose script is in a `.dll` that no longer has the class
+- Changed: `AuditMissingReference` R2 reports those components too, so a project that has some now gets exit 3
+- Fixed: a run that fails, or a dry run, no longer leaves unsaved changes in a `--serve` host that made it refuse every run after it. A run of your own that forgets to save is told so
+- Fixed: the progress of `EditImporter` with several files in one target went past its total
+- Docs: how to add a post-processing effect to a volume profile, and the key `NewName` of `Rename` on the skill page
+- Tests: 203 unit tests, 1388 EditMode tests
+
 ### 1.0.1
 
 Fixes found while a game was made with 1.0.0, and hidden test runs that make no sound. Nothing to change when you come from 1.0.0. Names, specs and formats are the same, the variable `DOTASSET_SILENT` is new.

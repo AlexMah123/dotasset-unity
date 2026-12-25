@@ -142,6 +142,14 @@ namespace DotAsset.Tests
             return ghost;
         }
 
+        // A script whose file is there without a class Unity knows.
+        static string LeftOutPrefab()
+        {
+            string left = SavePrefab(new GameObject("LeftOut", typeof(RunTestOld)));
+            Replace(left, AssetDatabase.AssetPathToGUID(ScriptPath<RunTestOld>()), AssetDatabase.AssetPathToGUID("Packages/com.alexmah.dotasset.tests/Runtime/RunTestLeftOut.cs"));
+            return left;
+        }
+
         [Test]
         public void PrefabExport()
         {
@@ -156,6 +164,7 @@ namespace DotAsset.Tests
                 .Add(ExportBroken("PrefabExport", host))
                 .Add(ExportBroken("PrefabExport", host, "-full -expand"))
                 .Add(Export("PrefabExport", GhostPrefab()))
+                .Add(Export("PrefabExport", LeftOutPrefab()))
                 .Add(ExportBroken("PrefabExport", outerPath, "-subtree=Outer/Host/Twin"))
                 .Add(ExportBroken("PrefabExport", outerPath));
             Check("PrefabExport", shape);
@@ -502,7 +511,7 @@ namespace DotAsset.Tests
             AudioImportTests.WriteWav(beep);
             AudioImportTests.WriteWav(song);
             Ok("EditImporter", Spec("{'Targets': [{'AssetPath': '" + song + @"', 'Audio': {'SampleRateSetting': 'OverrideSampleRate', 'SampleRate': 22050,
-                'Platforms': {'Android': {'Quality': 0.5}}}}]}") + " -apply");
+                'Platforms': {'Android': {'Quality': 0.5}, 'Standalone': {'SampleRateSetting': 'PreserveSampleRate'}}}}]}") + " -apply");
             string model = NewModel();
             Check(new Dictionary<string, Shape>
             {
@@ -630,8 +639,9 @@ namespace DotAsset.Tests
         [Test]
         public void AuditMissingReference()
         {
-            // R2, a script that is gone, and R2 for an empty script reference, whose class the file names.
+            // R2, a script that is gone, one whose file is there, and an empty script reference, whose class the file names.
             GhostPrefab();
+            LeftOutPrefab();
             string empty = SavePrefab(new GameObject("Empty", typeof(RunTestOld)));
             Replace(empty, "m_Script: {fileID: 11500000, guid: " + AssetDatabase.AssetPathToGUID(ScriptPath<RunTestOld>()) + ", type: 3}", "m_Script: {fileID: 0}");
             // R1 and R3, a deleted material, and R4, a deleted prefab.

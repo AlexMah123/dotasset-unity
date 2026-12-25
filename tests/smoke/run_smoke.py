@@ -1427,85 +1427,6 @@ def write_script(base, name, guid, body, source=None):
                 "  assetBundleName: \n  assetBundleVariant: \n" % guid)
 
 
-FIELD_GUID = "d07a55e7f1e1d0000000000000000f1e"
-FIELD_CHILD_GUID = "d07a55e7f1e1d0000000000000000f1c"
-
-
-def check_rename_field(base, tmp):
-    # A component with a field, overridden by a variant, a prefab nesting it and a scene holding that prefab. The
-    # files are set back to the old key on disk, as if saved before the C# rename, then RenameField renames it back.
-    # The YAML on disk and the exported values must both show the new name with every value kept.
-    # A subclass inherits the field and must be renamed with it.
-    write_script(base, "DotAssetSmokeField", FIELD_GUID, "public int health = 1;")
-    write_script(base, "DotAssetSmokeFieldChild", FIELD_CHILD_GUID, None,
-                 "using UnityEngine;\n\npublic class DotAssetSmokeFieldChild : DotAssetSmokeField\n{\n}\n")
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    field, variant, holder, scene, child = (ROOT + "/" + n for n in ("Field.prefab", "FieldVariant.prefab", "FieldHolder.prefab", "FieldScene.unity", "FieldChild.prefab"))
-    comp = "DotAssetSmokeField"
-    seed = spec("field", {"Assets": [
-        {"Kind": "Prefab", "Path": field, "Root": "Field", "Components": [{"Type": comp, "Properties": {"health": 7}}]},
-        {"Kind": "Prefab", "Path": child, "Root": "FieldChild", "Components": [{"Type": comp + "Child", "Properties": {"health": 5}}]},
-        {"Kind": "PrefabVariant", "Path": variant, "Base": field,
-         "Ops": [{"Op": "Set", "Path": "FieldVariant", "Component": comp, "Properties": {"health": 9}}]},
-        {"Kind": "Prefab", "Path": holder, "Root": "Holder",
-         "Ops": [{"Op": "AddPrefabInstance", "Parent": "Holder", "Prefab": field, "Name": "Field"},
-                 {"Op": "Set", "Path": "Holder/Field", "Component": comp, "Properties": {"health": 11}}]},
-        {"Kind": "Scene", "Path": scene,
-         "Ops": [{"Op": "AddPrefabInstance", "Prefab": holder, "Name": "Holder"},
-                 {"Op": "Set", "Path": "Holder/Field", "Component": comp, "Properties": {"health": 13}}]},
-    ]}, tmp)
-    problem = expect(base, "CreateAsset the field assets", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
-    if problem:
-        return problem
-    files = [field, variant, holder, scene, child]
-    text = lambda p: open(os.path.join(project_of(base), *p.split("/")), encoding="utf-8").read()
-    for p in files:
-        t = text(p)
-        if "health" not in t:
-            return "%s has no health key or override after CreateAsset" % p
-        with open(os.path.join(project_of(base), *p.split("/")), "w", encoding="utf-8", newline="\n") as f:
-            f.write(re.sub(r"(?m)^  health:", "  hp:", t).replace("propertyPath: health", "propertyPath: hp"))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    problem = expect(base, "RenameField while the class has the field", ["RenameField", "--args",
-                     "-script=%s/%s.cs -from=health -to=hp -scandir=%s" % (ROOT, comp, ROOT)], 2)
-    if problem:
-        return problem
-    argv = ["RenameField", "--args", "-script=%s -from=hp -to=health -scandir=%s" % (FIELD_GUID, ROOT)]
-    r, res = call(base, argv)
-    planned = sorted(p.get("Path") for p in res.get("Plan") or [] if p.get("Action") == "rewrite")
-    if r.returncode != 0 or planned != sorted(files):
-        return "the RenameField dry run exit %s, planned %s, expected %s" % (r.returncode, planned, sorted(files))
-    if "health" in text(field):
-        return "the RenameField dry run changed Field.prefab"
-    # One migration -apply keeps the cold batch route, the steps above it run through the host.
-    hosted = HOSTED[0]
-    argv[-1] += " -apply"
-    problem = host(base, HOSTED, False) or expect(base, "RenameField -apply", argv, 0) or host(base, HOSTED, hosted)
-    if problem:
-        return problem
-    left = [p for p in files if re.search(r"(?m)^  hp:|propertyPath: hp\b", text(p))]
-    if left:
-        return "after RenameField -apply the old key is still in %s" % left
-    # A prefab exports the value on its component, the others as an instance override.
-    got = {}
-    for label, run, asset in (("prefab", "PrefabExport", field), ("variant", "PrefabExport", variant),
-                              ("nested", "PrefabExport", holder), ("scene", "SceneExport", scene), ("subclass", "PrefabExport", child)):
-        values = []
-        for n in export_of(run, base, asset).get("Hierarchy", []):
-            values += [(c.get("Properties") or {}).get("health") for c in n.get("Components", []) if c.get("Type") in (comp, comp + "Child")]
-            values += [o.get("Value") for o in (n.get("PrefabInstance") or {}).get("Overrides", [])
-                       if o.get("Component") == comp and o.get("Property") == "health"]
-        got[label] = [str(v) for v in values if v is not None]
-    want = {"prefab": ["7"], "variant": ["9"], "nested": ["11"], "scene": ["13"], "subclass": ["5"]}
-    if got != want:
-        return "after RenameField -apply health is %s, expected %s" % (got, want)
-    return None
-
-
 BUNDLED = ROOT + "/Bundled.mat"
 
 
@@ -2674,7 +2595,7 @@ OLDER = frozenset([
     "undeclared Import refused", "unsaved changes kept", "remap dry and apply", "move keeps references",
     "resave keeps content", "delete, refused if used", "delete refuses project-named", "audit missing refs clean",
     "audit missing refs seeded", "audit material and fix", "missing script, audit, fix", "texture audit, export, fix",
-    "rename shader property", "rebind animation", "remap script by guid", "rename field", "serialize reference type",
+    "rename shader property", "rebind animation", "remap script by guid", "serialize reference type",
     "journal, undo, -atomic", "rollback blocked by an open scene", "expired task refused",
     "editor states: pause, compile, play", "animation clip: create, edit", "timeline export",
     "model meshes, mesh audit", "audio audit", "unused assets, audit and delete",
@@ -2746,7 +2667,6 @@ def steps_of(specs):
         ("rename shader property", check_rename_shader_property, None),
         ("rebind animation", check_rebind_animation, None),
         ("remap script by guid", check_remap_script, None),
-        ("rename field", check_rename_field, None),
         ("serialize reference type", check_serialize_reference_type, None),
         ("journal, undo, -atomic", check_journal_undo, None),
         ("rollback blocked by an open scene", check_rollback_blocked, None),

@@ -294,13 +294,13 @@ namespace DotAsset
                 foreach (GameObject go in HierarchyPath.DepthFirst(root))
                 {
                     GameObject holder = go;
-                    int missing = GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
+                    int missing = MissingScripts.Count(go);
                     if (missing == 0)
                     {
                         continue;
                     }
                     GameObject source = PrefabUtility.GetCorrespondingObjectFromSource(holder);
-                    while (source != null && GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(source) >= missing)
+                    while (source != null && MissingScripts.Count(source) >= missing)
                     {
                         holder = source;
                         source = PrefabUtility.GetCorrespondingObjectFromSource(holder);

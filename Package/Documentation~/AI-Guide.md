@@ -263,6 +263,7 @@ Not promised: the wording of log lines, summaries and plan `Detail` (the `error:
 | `Unity could not save <file>, another program holds it` (`move` for a move) | Nothing of that target was written. The run already waited about 2 s, for a virus scanner or a sync client for example. Close the program that has the file open and run it again |
 | `type '<name>' not found` | A cause other than a wrong name is added to the error: the first compile error, or the script Unity has not imported |
 | `Unity changed <property> ... after the write` | `OnValidate` or a range check replaced the value, nothing was saved. Write a value the object keeps |
+| `(Missing Script)` with a `Script` path, or `the script file ... is there, but ...` | The component is intact, do not remove it. Fix what the text names, see [Missing Script](Migrate.md#missing-script) |
 | `RemapScript`, `RenameField` or the fast pass of `AuditMissingReference` reports nothing | They read YAML: set Project Settings > Editor > Asset Serialization Mode to Force Text |
 | Renaming a C# field loses its data | See [Which one after a change](Migrate.md#which-one-after-a-change) |
 | `MoveAsset` warns that a script mentions the path | Fix `Resources.Load` strings and hard-coded paths by hand |

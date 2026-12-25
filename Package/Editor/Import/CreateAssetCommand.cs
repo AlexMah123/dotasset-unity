@@ -606,6 +606,7 @@ namespace DotAsset
         {
             if (!ParentFolder(path, out error) || !ctx.ReadyToSave(out error))
             {
+                error = UnusableScripts.Explain(error, root);
                 return false;
             }
             bool success;
@@ -625,7 +626,7 @@ namespace DotAsset
             }
             if (!success)
             {
-                error = "Unity refused to save " + path;
+                error = UnusableScripts.Explain("Unity refused to save " + path, root);
             }
             return success;
         }

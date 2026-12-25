@@ -223,6 +223,11 @@ namespace DotAsset
             {
                 return null;
             }
+            string there = UnusableScripts.InFiles(new[] { holder });
+            if (there != null)
+            {
+                return path + " has a Missing Script, Unity does not save it. " + there;
+            }
             return path + " has a Missing Script, Unity does not save it. RemapScript or RemoveMissingScripts first"
                 + (holder == path ? string.Empty : ", on " + holder + " it comes from");
         }

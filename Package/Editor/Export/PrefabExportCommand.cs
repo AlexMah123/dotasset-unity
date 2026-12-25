@@ -25,11 +25,14 @@ namespace DotAsset
         {
             using (var defaults = new DefaultValues())
             {
-                return ExportHelper.Run(ctx, p => AssetScan.HasExtension(p, ".prefab"), p => ExportOne(ctx, p, defaults));
+                var scripts = new UnusableScripts();
+                ExitCode code = ExportHelper.Run(ctx, p => AssetScan.HasExtension(p, ".prefab"), p => ExportOne(ctx, p, defaults, scripts));
+                scripts.Warn(ctx.Log);
+                return code;
             }
         }
 
-        static bool ExportOne(RunContext ctx, string path, DefaultValues defaults)
+        static bool ExportOne(RunContext ctx, string path, DefaultValues defaults, UnusableScripts scripts)
         {
             var asset = AssetDatabase.LoadMainAssetAtPath(path) as GameObject;
             if (asset == null)
@@ -66,7 +69,7 @@ namespace DotAsset
                     json["VariantOf"] = source != null ? AssetDatabase.GetAssetPath(source) : null;
                 }
                 var opt = ReadOptions.FromArgs(ctx.Args, RefScope.ForRoot(root));
-                var exporter = new HierarchyExporter(opt, defaults, ctx.Args.Has("full"), ctx.Args.Has("expand"));
+                var exporter = new HierarchyExporter(opt, defaults, ctx.Args.Has("full"), ctx.Args.Has("expand"), scripts, path);
 
                 GameObject start = root;
                 string subtree = ctx.Args.Get("subtree");

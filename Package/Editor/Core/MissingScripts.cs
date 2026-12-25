@@ -17,10 +17,10 @@ namespace DotAsset
         public const string EmptyScript = "m_Script: {fileID: 0}";
 
         static readonly Regex Document = new Regex(@"^--- !u!114 &(-?\d+)[ \t]*\r?$", RegexOptions.Compiled | RegexOptions.Multiline);
-        static readonly Regex Script = new Regex(@"^  m_Script: \{fileID: -?\d+(?:, guid: ([0-9a-f]{32}))?", RegexOptions.Compiled | RegexOptions.Multiline);
+        static readonly Regex Script = new Regex(@"^  m_Script: \{fileID: (-?\d+)(?:, guid: ([0-9a-f]{32}))?", RegexOptions.Compiled | RegexOptions.Multiline);
         static readonly Regex NameLine = new Regex(@"^  m_Name: *(.*?)\r?$", RegexOptions.Compiled | RegexOptions.Multiline);
         static readonly Regex ClassLine = new Regex(@"^  m_EditorClassIdentifier: *(.*?)\r?$", RegexOptions.Compiled | RegexOptions.Multiline);
-        static readonly Regex GameObjectLine = new Regex(@"^  m_GameObject: \{fileID: (?!0\})", RegexOptions.Compiled | RegexOptions.Multiline);
+        static readonly Regex GameObjectLine = new Regex(@"^  m_GameObject: \{fileID: (?!0\})(-?\d+)", RegexOptions.Compiled | RegexOptions.Multiline);
         static readonly Regex MainId = new Regex(@"^  mainObjectFileID: (-?\d+)", RegexOptions.Compiled | RegexOptions.Multiline);
 
         public sealed class Entry
@@ -29,6 +29,9 @@ namespace DotAsset
 
             // Null when the script reference is empty.
             public string Guid;
+
+            // The fileID of the script reference, which picks the class in an assembly.
+            public long ScriptId;
             public string Name;
 
             // m_EditorClassIdentifier, the only trace of the class when the reference is empty. Often empty itself.
@@ -36,6 +39,9 @@ namespace DotAsset
 
             // False for a ScriptableObject.
             public bool OnGameObject;
+
+            // The GameObject in the same file, 0 without one.
+            public long GameObjectId;
 
             public string Label
             {
@@ -56,13 +62,16 @@ namespace DotAsset
                 {
                     continue;
                 }
+                Match owner = GameObjectLine.Match(body);
                 entries.Add(new Entry
                 {
                     LocalId = long.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
-                    Guid = script.Groups[1].Success ? script.Groups[1].Value : null,
+                    Guid = script.Groups[2].Success ? script.Groups[2].Value : null,
+                    ScriptId = long.Parse(script.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
                     Name = NameLine.Match(body).Groups[1].Value,
                     Class = ClassLine.Match(body).Groups[1].Value,
-                    OnGameObject = GameObjectLine.IsMatch(body),
+                    OnGameObject = owner.Success,
+                    GameObjectId = owner.Success ? long.Parse(owner.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0,
                 });
             }
             return entries;
@@ -109,6 +118,13 @@ namespace DotAsset
             return entries.Where(e => !loaded.Contains(e.LocalId)).ToList();
         }
 
+        // The components of go that do not load. Unity's own count leaves out those whose script is there with a class that
+        // is no component.
+        public static int Count(GameObject go)
+        {
+            return go.GetComponents<Component>().Count(c => c == null);
+        }
+
         // The same for the components of an open scene. Objects a scene holds without a GameObject cannot be asked for,
         // so they are never listed.
         public static List<Entry> NotLoaded(GameObject[] roots, List<Entry> entries)
@@ -117,7 +133,7 @@ namespace DotAsset
             int missing = 0;
             foreach (GameObject go in roots.SelectMany(HierarchyPath.DepthFirst))
             {
-                missing += GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(go);
+                missing += Count(go);
                 foreach (MonoBehaviour c in go.GetComponents<MonoBehaviour>())
                 {
                     if (c != null)
@@ -170,12 +186,15 @@ namespace DotAsset
             {
                 return "the missing script is the main object's, removing it would leave no asset. RemapScript its GUID, or delete the file";
             }
+            var scripts = new UnusableScripts();
             foreach (Entry e in missing.Where(e => e.Guid != null))
             {
                 string script = AssetDatabase.GUIDToAssetPath(e.Guid);
                 if (!string.IsNullOrEmpty(script) && AssetDatabase.GetMainAssetTypeAtPath(script) != null)
                 {
-                    return "the script of " + e.Label + " is still there (" + script + "), but Unity finds no class for it. Fix the script, its data is intact";
+                    UnusableScripts.Cause cause = scripts.Of(e);
+                    return "the script of " + e.Label + " is still there (" + script + "), but Unity finds no class for it. Fix the script, its data is intact"
+                        + (cause == null ? string.Empty : ": " + cause.Text);
                 }
             }
 #if UNITY_6000_0_OR_NEWER

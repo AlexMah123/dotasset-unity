@@ -14,7 +14,8 @@ namespace DotAsset
     // Finds references that point at nothing.
     //   R1  a GUID that no asset in the project has (the asset was deleted, or its .meta lost)
     //   R2  a script GUID that no script has, or an empty script reference on an object Unity cannot load: a Missing
-    //       Script component or ScriptableObject
+    //       Script component or ScriptableObject. Also one whose script file is there without a class Unity can use, with
+    //       "Script" and its own message, and never in the fix spec: its values are not lost
     //   R3  a reference that loads as nothing: a deleted or renamed sub-object inside an existing asset. Without
     //       -deep only parts of imported files (a mesh in a model, a sprite) are looked up. -deep loads every
     //       asset, which also finds parts of YAML assets, and repeats R1 hits
@@ -48,7 +49,7 @@ namespace DotAsset
         {
             var report = new AuditReport(ctx);
             report.Rule("R1", "reference to a GUID no asset has");
-            report.Rule("R2", "Missing Script: script GUID no script has, or an empty script reference on an object Unity cannot load");
+            report.Rule("R2", "Missing Script: script GUID no script has, an empty script reference on an object Unity cannot load, or a script file that is there without a class Unity can use");
             report.Rule("R3", "reference that loads as nothing: a deleted sub-object, or the R1 cases again when both passes run");
             report.Rule("R4", "prefab instance whose source prefab is missing");
             report.Rule("R5", "[SerializeReference] data whose type no compiled class has");
@@ -65,6 +66,8 @@ namespace DotAsset
             // Per run: in the editor the class outlives the run, and assets come and go between runs.
             guidExists.Clear();
             parts.Clear();
+            scripts = new UnusableScripts();
+            intact.Clear();
             var lostParts = new List<string>();
 
             if (AssetScan.IsForceText())
@@ -141,7 +144,7 @@ namespace DotAsset
             if (missingScripts.Count > 0 || emptyScripts.Count > 0)
             {
                 var fixFiles = missingScripts.Values.SelectMany(v => v).Concat(emptyScripts).Distinct()
-                    .Where(f => AssetScan.HasExtension(f, ".prefab", ".unity") || Removable(f)).OrderBy(f => f).Select(f => (object)f).ToArray();
+                    .Where(f => !intact.Contains(f) && (AssetScan.HasExtension(f, ".prefab", ".unity") || Removable(f))).OrderBy(f => f).Select(f => (object)f).ToArray();
                 if (fixFiles.Length > 0)
                 {
                     // Only main objects or controllers affected: nothing for RemoveMissingScripts, RemapScript is the fix.
@@ -155,6 +158,11 @@ namespace DotAsset
             }
             return report.Finish();
         }
+
+        // Per run: the scripts looked at, and the files with a component whose script is there. RemoveMissingScripts would
+        // delete that one too, so they are not in the fix spec.
+        static UnusableScripts scripts = new UnusableScripts();
+        static readonly HashSet<string> intact = new HashSet<string>();
 
         static bool Removable(string path)
         {
@@ -238,11 +246,10 @@ namespace DotAsset
             }
         }
 
-        // R2 for an empty script reference, and R7: the text only tells which files to ask Unity about.
+        // R2 for an empty script reference or a script Unity cannot use, and R7: the text only tells which files to ask Unity about.
         static void Confirm(RunContext ctx, string path, string text, AuditReport report, List<string> emptyScripts, HashSet<string> scanned)
         {
-            var empty = text.IndexOf(MissingScripts.EmptyScript, StringComparison.Ordinal) < 0
-                ? new List<MissingScripts.Entry>() : MissingScripts.Entries(text).Where(e => e.Guid == null).ToList();
+            var empty = MissingScripts.Entries(text).Where(e => e.Guid == null || scripts.Of(e) != null).ToList();
             bool calls = EventCalls.Suspicious(text);
             if (empty.Count == 0 && !calls)
             {
@@ -274,6 +281,19 @@ namespace DotAsset
             }
             foreach (MissingScripts.Entry entry in empty)
             {
+                UnusableScripts.Cause cause = scripts.Of(entry);
+                if (cause != null)
+                {
+                    JObject there = report.Add("R2", "Error", path, "Missing Script on " + entry.Label + ": " + cause.Text);
+                    there["Guid"] = entry.Guid;
+                    there["LocalId"] = entry.LocalId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (cause.Script != null)
+                    {
+                        there["Script"] = cause.Script;
+                    }
+                    intact.Add(path);
+                    continue;
+                }
                 JObject issue = report.Add("R2", "Error", path, "Missing Script (empty script reference) on " + entry.Label
                     + (entry.Class.Length > 0 ? ", its class was " + entry.Class : ", the file does not name its class"));
                 issue["LocalId"] = entry.LocalId.ToString(System.Globalization.CultureInfo.InvariantCulture);

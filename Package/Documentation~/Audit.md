@@ -75,7 +75,7 @@ T4 (Read/Write) is in the fix spec too, though a script may need the pixels; rem
 | Rule | Severity | Finds |
 | --- | --- | --- |
 | R1 | Error | a reference to a GUID no asset has: the asset was deleted, or its `.meta` was lost |
-| R2 | Error | Missing Script: a component or ScriptableObject whose script GUID no script has, or whose script reference is empty (`m_Script: {fileID: 0}`) and that Unity cannot load. Unity saves some of its own editor classes with an empty reference too, those load and are not reported |
+| R2 | Error | Missing Script: a component or ScriptableObject whose script GUID no script has, or whose script reference is empty (`m_Script: {fileID: 0}`) and that Unity cannot load. Unity saves some of its own editor classes with an empty reference too, those load and are not reported. An issue with `Script` is another case: that file is there, but Unity knows no usable class in it. The message says why, and the file is left out of the fix spec, because `RemoveMissingScripts` would delete values that are not lost. See [Missing Script](Migrate.md#missing-script) |
 | R3 | Error | a reference that loads as nothing, to a part that is gone inside a file that still exists. Without `-deep` only parts of imported files (a mesh, material or clip in a model, a sprite in a sheet). `-deep` also finds parts of prefabs and `.asset` files, and repeats R1 hits |
 | R4 | Error | `-deep`: a prefab instance whose source prefab is missing |
 | R5 | Error | `[SerializeReference]` data saved under a type no compiled class has, after a class was renamed or moved. Unity reads it as null. A resave of a prefab that holds it would delete it, `ResaveAsset` refuses that |

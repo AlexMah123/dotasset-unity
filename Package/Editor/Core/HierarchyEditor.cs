@@ -275,7 +275,7 @@ namespace DotAsset
                     }
                     if (trial != null && !ctx.DryRun && (!Try(ctx, trial, ops, aside) || (trial.Touched && !canSave(session, out error))))
                     {
-                        ctx.FailTarget(path, error ?? (trial.Errors.Count > 0 ? trial.Errors[0] : ctx.TargetError));
+                        ctx.FailTarget(path, UnusableScripts.Explain(error ?? (trial.Errors.Count > 0 ? trial.Errors[0] : ctx.TargetError), path));
                         continue;
                     }
                     HierarchyEditor editor = ctx.DryRun && trial != null ? trial : editorFor(session);
@@ -285,7 +285,7 @@ namespace DotAsset
                     }
                     if (!editor.Apply(ops) || ctx.TargetFailed())
                     {
-                        ctx.FailTarget(path, editor.Errors.Count > 0 ? editor.Errors[0] : ctx.TargetError);
+                        ctx.FailTarget(path, UnusableScripts.Explain(editor.Errors.Count > 0 ? editor.Errors[0] : ctx.TargetError, path));
                         continue;
                     }
                     if (ctx.DryRun)
@@ -311,7 +311,7 @@ namespace DotAsset
                     }
                     if (!session.Save(out error))
                     {
-                        ctx.FailTarget(path, error ?? ctx.TargetError);
+                        ctx.FailTarget(path, UnusableScripts.Explain(error ?? ctx.TargetError, path));
                         continue;
                     }
                     ctx.WarnIfSavedWithErrors(path);

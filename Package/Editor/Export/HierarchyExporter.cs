@@ -19,9 +19,19 @@ namespace DotAsset
         readonly DefaultValues defaults;
         readonly bool full;
         readonly bool expand;
+        readonly UnusableScripts scripts;
+        readonly string file;
 
         public HierarchyExporter(ReadOptions opt, DefaultValues defaults, bool full, bool expand)
+            : this(opt, defaults, full, expand, new UnusableScripts(), null)
         {
+        }
+
+        // file is the exported one, which scripts names in its warning.
+        internal HierarchyExporter(ReadOptions opt, DefaultValues defaults, bool full, bool expand, UnusableScripts scripts, string file)
+        {
+            this.scripts = scripts;
+            this.file = file;
             this.opt = opt;
             this.defaults = defaults;
             this.full = full;
@@ -109,18 +119,31 @@ namespace DotAsset
         JArray Components(GameObject go)
         {
             var list = new JArray();
+            var causes = new Queue<UnusableScripts.Cause>(scripts.On(go));
             foreach (Component c in go.GetComponents<Component>())
             {
-                list.Add(Component(c));
+                list.Add(c != null || causes.Count == 0 ? Component(c) : MissingScript(causes.Dequeue(), scripts, file));
             }
             return list;
+        }
+
+        // cause is null for a script that is gone. One that is there is named, and noted for the warning.
+        internal static JObject MissingScript(UnusableScripts.Cause cause, UnusableScripts scripts, string file)
+        {
+            var entry = new JObject { ["Type"] = "(Missing Script)", ["Missing"] = true };
+            if (cause != null && cause.Script != null)
+            {
+                entry["Script"] = cause.Script;
+            }
+            scripts.Note(cause, file);
+            return entry;
         }
 
         public JObject Component(Component c)
         {
             if (c == null)
             {
-                return new JObject { ["Type"] = "(Missing Script)", ["Missing"] = true };
+                return MissingScript(null, scripts, file);
             }
             var entry = new JObject { ["Type"] = TypeResolver.DisplayName(c.GetType()) };
             int index = HierarchyPath.IndexAmongSameType(c);

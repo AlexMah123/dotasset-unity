@@ -27,11 +27,14 @@ namespace DotAsset
         {
             using (var defaults = new DefaultValues())
             {
-                return ExportHelper.Run(ctx, p => AssetScan.HasExtension(p, ".unity"), p => ExportOne(ctx, p, defaults));
+                var scripts = new UnusableScripts();
+                ExitCode code = ExportHelper.Run(ctx, p => AssetScan.HasExtension(p, ".unity"), p => ExportOne(ctx, p, defaults, scripts));
+                scripts.Warn(ctx.Log);
+                return code;
             }
         }
 
-        static bool ExportOne(RunContext ctx, string path, DefaultValues defaults)
+        static bool ExportOne(RunContext ctx, string path, DefaultValues defaults, UnusableScripts scripts)
         {
             if (AssetDatabase.GetMainAssetTypeAtPath(path) != typeof(SceneAsset))
             {
@@ -66,7 +69,7 @@ namespace DotAsset
                     ctx.Log.Warn(OpenSceneFiles.Changed(path) + ". The export shows the open one");
                 }
                 var opt = ReadOptions.FromArgs(ctx.Args, RefScope.ForScene(scene));
-                var exporter = new HierarchyExporter(opt, defaults, ctx.Args.Has("full"), ctx.Args.Has("expand"));
+                var exporter = new HierarchyExporter(opt, defaults, ctx.Args.Has("full"), ctx.Args.Has("expand"), scripts, path);
 
                 IList<GameObject> roots = scene.GetRootGameObjects();
                 string subtree = ctx.Args.Get("subtree");

@@ -68,7 +68,7 @@ The tests that need Unity run in a test project that installs the package from t
 
 ## The release bar
 
-A release needs the smoke test to pass three times in a row on every [tested Unity version](../README.md#tested-unity-versions), with the editor closed and open. For v1.1.0 that was 30 of 30 runs, over four version projects and a larger one of about 2,000 assets (textures, materials, prefabs and scenes). Patches within a tested version are expected to work, since Unity keeps the API stable within a version. Rerun the smoke test when you move to a new Unity version.
+A release needs the smoke test to pass on every [tested Unity version](../README.md#tested-unity-versions), with the editor closed and open: once for a patch, three times in a row for a minor or major release and for a patch that touches how DotAsset starts, talks to or closes Unity, how it saves and undoes, or the smoke test. After a failed run its cause is found first, then that project has to pass three times in a row. For v1.1.0 that was 30 of 30 runs, over four version projects and a larger one of about 2,000 assets (textures, materials, prefabs and scenes). Patches within a tested version are expected to work, since Unity keeps the API stable within a version. Rerun the smoke test when you move to a new Unity version.
 
 On 2026-10-25, runs over that whole larger project took 3.5 to 6 seconds headless and under 2 seconds with the editor open. These times have not been measured again since.
 

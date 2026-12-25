@@ -56,7 +56,13 @@ No release step (bump, matrix, tag) starts without the owner's go. Order: implem
 
 Test before smoke: every change carries a Python unit test or EditMode test that fails on the old code and passes on the new, before any smoke run. Move logic where a test can reach it if needed. Red first: run it on the parent commit and put the red result in the commit message. A reported issue whose test does not fail there is "not reproduced" and dropped, not investigated further (rule compliance and pure test additions are exempt). The smoke step adds only what one process cannot show: both routes, editor open, a real import, another program holding a file.
 
-A release needs the smoke test to pass three times in a row on every tested Unity version (2022.3, 6.0, 6.3, 6.7), headless (most steps through a `--serve` host) and with the editor open (`--launch` before, `--quit` after), then an annotated `v<version>` tag whose message carries the passes per project and route. Never edit the package or smoke test while a pass runs.
+A release needs the smoke test to pass on every tested Unity version (2022.3, 6.0, 6.3, 6.7) and the larger project, headless (most steps through a `--serve` host) and with the editor open (`--launch` before, `--quit` after). How often depends on the risk:
+
+- Patch: one pass
+- Minor or major: three passes in a row. The same for a patch that changes how DotAsset starts, talks to or closes Unity, how it saves and undoes, or the smoke test itself
+- After a failed run, in any release: find the cause first, then that project needs three clean passes in a row
+
+Then an annotated `v<version>` tag whose message carries the passes per project and route. Never edit the package or smoke test while a pass runs.
 
 ## Code rules
 

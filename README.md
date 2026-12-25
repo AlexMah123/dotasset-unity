@@ -198,7 +198,7 @@ Most writes go through Unity's own API. `RemapScript`, `RenameField` and `Rename
 
 ## Tested Unity versions
 
-Runs, arguments, specs and the JSON stay as they are until 2.0.0, see [Stability](Package/Documentation~/AI-Guide.md#stability). Every release passes the smoke test three times in a row on these versions, with the editor closed and open:
+Runs, arguments, specs and the JSON stay as they are until 2.0.0, see [Stability](Package/Documentation~/AI-Guide.md#stability). Every release passes the smoke test on these versions, with the editor closed and open, a minor or major release three times in a row:
 
 | Unity | Version tested | Result | Date |
 | :-- | :-- | :-- | :-- |

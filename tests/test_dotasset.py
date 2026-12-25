@@ -2173,6 +2173,8 @@ class PackageFiles(unittest.TestCase):
         "Audit/AuditReport.cs": (3, "the report and its own fix spec, -report checked by PathRefusal"),
         "Core/Cli.cs": (2, "the -resultFile of a command-line run"),
         "Import/CreateAssetCommand.cs": (2, "a temp spec for the AnimatorController ops, deleted after"),
+        "Import/PrefabRebuild.cs": (2, "it asks where a package's prefab is on disk, and puts the old prefab back, kept by "
+                                       "RunContext.TryKeep, when Unity cannot import the new one"),
         "UI/DotAssetWindow.cs": (2, "Library/DotAsset and the wrapper copy the window offers"),
         "Core/SettingsFile.cs": (6, "one ProjectSettings/ file through a .tmp next to it, kept by RunJournal.KeepSettings, "
                                      "and a copy under Temp/ to read it from, deleted after"),

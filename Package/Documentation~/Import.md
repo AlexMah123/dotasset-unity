@@ -8,9 +8,10 @@ Builds new assets from a spec. Changing existing assets is [Edit](Edit.md), movi
 python dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
 ```
 
-Import writes without `-apply` (it is accepted and ignored): creating is not destructive, and an existing path is never overwritten. It is skipped with a warning and counted under `already existed`.
+Import writes without `-apply` (it is accepted and ignored): creating is not destructive, and an existing path is never overwritten, except a prefab with `-rebuild`. It is skipped with a warning and counted under `already existed`.
 
 The arguments are `-spec=<path>` and `-atomic`: when one entry fails, what the run already created is removed again.
+`-rebuild` builds a prefab that exists [again from its entry](#build-a-prefab-again).
 
 Entries run in order, so a later entry can use what an earlier one created. Each entry is all or nothing: a failing entry leaves no file behind and the run continues with the next. Folders that a `Path` needs are created. A path under `ProjectSettings/` is refused (exit 2).
 
@@ -77,12 +78,45 @@ A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "las
 
 ## Change what a spec made
 
-`CreateAsset` builds an asset once. Run again with a changed spec, it skips the asset, because the path exists. The ops of the spec cannot be run on the asset either, since ops that add would [add a second time](Edit.md#runs). There are two ways:
+`CreateAsset` builds an asset once. Run again with a changed spec, it skips the asset, because the path exists. The ops of the spec cannot be run on the asset either, since ops that add would [add a second time](Edit.md#runs). There are three ways:
 
+- **Build it again** with `-rebuild`, for a prefab. The GUID stays, and the links into the prefab hold. See [below](#build-a-prefab-again).
 - **Change it in place** with [`EditPrefab`](Edit.md#editprefab) or [`EditScene`](Edit.md#editscene). The GUID stays, and so does every reference to the asset. This is the way for anything that something else uses.
 - **Delete and create.** `DeleteAsset`, then `CreateAsset` with the changed spec. The new asset has a new GUID, so every scene, prefab and field that used the old one has lost it. This works when a spec builds those users too. Delete them all in one `DeleteAsset` run, then create them all again, the prefabs before the scene. `DeleteAsset` refuses a scene in the build list, and an asset that anything else still uses. Read what its dry run lists before you add `-force`.
 
 Keep the spec, or the script that writes it, in version control when you mean to build the asset again.
+
+### Build a prefab again
+
+```bash
+python dotasset.py CreateAsset --args '-spec="C:/temp/crate.json" -rebuild'
+```
+
+With `-rebuild`, an entry of `Kind` `Prefab` whose file exists is built from the spec like a new one and replaces what the file held. Say the spec in `crate.json` made the prefab, and now the mass is 8 instead of 5:
+
+```json
+{ "Assets": [
+  { "Kind": "Prefab", "Path": "Assets/Prefabs/Crate.prefab", "Root": "Crate",
+    "Components": [ "BoxCollider", { "Type": "Rigidbody", "Properties": { "m_Mass": 8 } } ],
+    "Ops": [ { "Op": "AddGameObject", "Parent": "Crate", "Name": "Mesh", "Components": ["MeshFilter", "MeshRenderer"] } ] }
+] }
+```
+
+Only the mass changes in the file. The spec needs every op that makes the prefab, not only the new ones.
+
+**Kept:** the GUID, and the local ID of every GameObject and component that is in the same place before and after. So instances in scenes, variants with their overrides, and fields that name a component inside the prefab still work. The same place means the same path, for siblings of one name also the same order, and for components the same type and order.
+
+**Lost:** everything the spec does not name. **Changes made by hand in the prefab, or by `EditPrefab`, are gone after a rebuild**, put them into the spec first. `UndoRun` brings the old prefab back.
+
+The log warns, by path, about every link that may break:
+
+| Warning | What it means |
+| --- | --- |
+| `gone, the spec does not name them: Crate/Lid` | Removed, with everything below it. A renamed or moved child counts as removed and new. To keep its links, rename or move it with `EditPrefab` first (`Rename`, `Reparent`), then rebuild from a spec that has it in the new place |
+| `Crate/Lid has a new ID` | Something is still there under that path, but it is another thing: a nested prefab in place of a plain GameObject, or an instance of another prefab |
+| `Crate had 3 children named Peg, now 2` | They keep their IDs in order. When the first one was removed, a link to it now means the next one. Different names avoid this |
+
+A spec that changes nothing leaves the file alone, "the values are already there, not saved". An entry that fails leaves the old prefab as it was. An entry also fails for a prefab that is open in Prefab Mode or has unsaved changes, for a variant, and for a file another program holds. Other kinds are skipped as without `-rebuild`, change those in place. The project must save its assets as text (Asset Serialization Mode `Force Text`), otherwise the run is refused (exit 2). The last line counts `rebuilt` and `unchanged` prefabs on their own.
 
 ## Native types
 
@@ -207,7 +241,7 @@ After a model was exported again, run `AuditMissingReference`: it reports a mesh
 
 | Code | Meaning |
 | --- | --- |
-| 0 | every entry created or already existed |
+| 0 | every entry created, rebuilt or already existed |
 | 1 | at least one entry failed, the others were created (with `-atomic` they are removed again) |
 | 2 | the spec could not be read, or has an unknown key |
 

@@ -20,7 +20,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import struct
 import subprocess
 import sys
@@ -1682,177 +1681,55 @@ class held_open:
         self.kernel.CloseHandle(self.handle)
 
 
-def check_journal_undo(base, tmp):
-    # A material edited, undone, moved and moved back by UndoRun with its GUID, then -atomic across two targets.
-    mat = ROOT + "/Journal.mat"
-    seed = spec("journal_mat", {"Assets": [{"Kind": "Material", "Path": mat, "Properties": {}}]}, tmp)
-    problem = expect(base, "CreateAsset Journal.mat", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
+def undo_material(base, tmp, name):
+    """A new material for a step that undoes. Returns its path, a function that reads its render queue and one that
+    sets it with EditMaterial."""
+    mat = "%s/%s.mat" % (ROOT, name)
+    problem = expect(base, "CreateAsset " + mat, ["CreateAsset", "--args", '-spec="%s"' % spec(
+        "new_" + name, {"Assets": [{"Kind": "Material", "Path": mat, "Properties": {}}]}, tmp)], 0)
+    if problem:
+        raise RuntimeError(problem)
+
+    def edit(value, *more):
+        path = spec("edit_" + name, {"Targets": [{"AssetPath": mat, "RenderQueue": value}]}, tmp)
+        r, res = call(base, ["EditMaterial", "--args", '-spec="%s" -apply' % path] + list(more))
+        if r.returncode != 0 or not journal_of(res):
+            raise RuntimeError(run_failed("EditMaterial -apply, journal %s," % journal_of(res), r))
+        return journal_of(res)
+
+    return mat, lambda: export_of("MaterialExport", base, mat).get("RenderQueue"), edit
+
+
+def check_undo_caller_held(base, tmp):
+    # --caller travels through the wrapper into the journal: -run=last refuses another caller's run. A file another
+    # program holds fails the undo and leaves the run open, so the same undo goes through once the file is free.
+    mat, queue, edit = undo_material(base, tmp, "Journal")
+    before = queue()
+    edit(2480, "--caller", "smoke-a")
+    undo = ["UndoRun", "--args", "-run=last -apply", "--caller"]
+    problem = expect(base, "UndoRun last, another caller", undo + ["smoke-b"], 2)
     if problem:
         return problem
-    queue = lambda: export_of("MaterialExport", base, mat).get("RenderQueue")
-    before = queue()
-
-    def edit(value, extra=""):
-        path = spec("journal_edit_%d" % value, {"Targets": [{"AssetPath": mat, "RenderQueue": value}]}, tmp)
-        return call(base, ["EditMaterial", "--args", '-spec="%s" -apply%s' % (path, extra)])
-
-    r, res = edit(2470)
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return "EditMaterial -apply exit %s, journal %s: %s" % (r.returncode, run_id, res.get("Outputs"))
-    r, res = call(base, ["UndoRun", "--args", "-run=" + run_id])
-    if r.returncode != 0 or not any(p.get("Path") == mat and p.get("Action") == "rewrite" for p in res.get("Plan") or []):
-        return "the UndoRun dry run exit %s, plan %s" % (r.returncode, res.get("Plan"))
-    if queue() != 2470:
-        return "the UndoRun dry run changed Journal.mat"
-    problem = expect(base, "UndoRun -apply", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
+    with held_open(os.path.join(project_of(base), *mat.split("/"))):
+        problem = expect(base, "UndoRun of a held file", undo + ["smoke-a"], 1)
+    if problem:
+        return problem
+    if queue() != 2480:
+        return "a refused or failed UndoRun changed Journal.mat"
+    problem = expect(base, "UndoRun once free", undo + ["smoke-a"], 0)
     if problem:
         return problem
     if queue() != before:
         return "after UndoRun the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "UndoRun twice", ["UndoRun", "--args", "-run=%s -apply" % run_id], 2)
-    if problem:
-        return problem
+    return None
 
-    # A read-only file, as a VCS checkout leaves one, refuses the undo without marking the run undone. Once it is
-    # writable the same undo goes through, and only then counts as done.
-    r, res = edit(2475)
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return "EditMaterial -apply exit %s, journal %s: %s" % (r.returncode, run_id, res.get("Outputs"))
-    mat_file = os.path.join(project_of(base), *mat.split("/"))
-    os.chmod(mat_file, stat.S_IREAD)
-    try:
-        problem = expect(base, "UndoRun of a read-only file", ["UndoRun", "--args", "-run=%s -apply" % run_id], 1)
-    finally:
-        os.chmod(mat_file, stat.S_IREAD | stat.S_IWRITE)
-    if problem:
-        return problem
-    if queue() != 2475:
-        return "a refused UndoRun of a read-only file changed Journal.mat"
-    problem = expect(base, "UndoRun once writable", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    if queue() != before:
-        return "after UndoRun once writable the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "UndoRun of the read-only case twice", ["UndoRun", "--args", "-run=%s -apply" % run_id], 2)
-    if problem:
-        return problem
 
-    # A file another program holds open passes every check before the restore and fails at its copy. That failed
-    # undo must stay open too, so the same undo goes through once the file is free.
-    r, res = edit(2480)
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return "EditMaterial -apply exit %s, journal %s: %s" % (r.returncode, run_id, res.get("Outputs"))
-    with held_open(mat_file):
-        problem = expect(base, "UndoRun of a held file", ["UndoRun", "--args", "-run=%s -apply" % run_id], 1)
-    if problem:
-        return problem
-    if queue() != 2480:
-        return "a failed UndoRun of a held file changed Journal.mat"
-    problem = expect(base, "UndoRun once free", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    if queue() != before:
-        return "after UndoRun once free the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "UndoRun of the held case twice", ["UndoRun", "--args", "-run=%s -apply" % run_id], 2)
-    if problem:
-        return problem
-
-    # A move undone: the file returns to its path with its GUID, the folder the move created goes.
-    meta = os.path.join(project_of(base), *(mat + ".meta").split("/"))
-    with open(meta, encoding="utf-8") as f:
-        guid = re.search(r"guid: (\w+)", f.read()).group(1)
-    moved = ROOT + "/Moved/Journal.mat"
-    problem = expect(base, "MoveAsset -apply", ["MoveAsset", "--args", "-from=%s -to=%s -apply" % (mat, moved), "--caller", "smoke-a"], 0)
-    if problem:
-        return problem
-    # A journal from before 0.9.5 (no Seq) whose name sorts last must not count as the newest run.
-    legacy = os.path.join(project_of(base), "Library", "DotAsset", "Journal", "99991231-235959-999")
-    os.makedirs(legacy, exist_ok=True)
-    with open(os.path.join(legacy, "journal.json"), "w", encoding="utf-8") as f:
-        json.dump({"Id": "99991231-235959-999", "RunName": "MoveAsset", "Entries": []}, f)
-    # -run=last refuses another caller's run (B5), the caller reaching the journal through the wrapper.
-    problem = expect(base, "UndoRun last, another caller", ["UndoRun", "--args", "-run=last -apply", "--caller", "smoke-b"], 2)
-    problem = problem or expect(base, "UndoRun last", ["UndoRun", "--args", "-run=last -apply", "--caller", "smoke-a"], 0)
-    shutil.rmtree(legacy, ignore_errors=True)
-    if problem:
-        return problem
-    if not on_disk(base, mat) or on_disk(base, ROOT + "/Moved"):
-        return "after undoing the move Journal.mat is %s at its old path and Moved/ %s" % (
-            "back" if on_disk(base, mat) else "not", "is left" if on_disk(base, ROOT + "/Moved") else "is gone")
-    with open(meta, encoding="utf-8") as f:
-        if guid not in f.read():
-            return "undoing the move gave Journal.mat a new GUID"
-
-    # A file added to a folder the run created refuses the undo, which would delete it with the folder. Once the file
-    # is gone the undo goes through.
-    held = ROOT + "/Held/Journal.mat"
-    r, res = call(base, ["MoveAsset", "--args", "-from=%s -to=%s -apply" % (mat, held)])
-    run_id = journal_of(res)
-    if r.returncode != 0 or not run_id:
-        return run_failed("MoveAsset into a new folder", r)
-    later = os.path.join(project_of(base), *(ROOT + "/Held/Later.txt").split("/"))
-    with open(later, "w", encoding="utf-8") as f:
-        f.write("added after the move")
-    problem = expect(base, "UndoRun with a file added to the folder", ["UndoRun", "--args", "-run=%s -apply" % run_id], 1)
-    if problem:
-        return problem
-    if not os.path.exists(later) or not on_disk(base, held):
-        return "a refused UndoRun removed the folder the move created or what is in it"
-    for p in (later, later + ".meta"):
-        if os.path.exists(p):
-            os.remove(p)
-    problem = expect(base, "UndoRun once the added file is gone", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    if not on_disk(base, mat) or on_disk(base, ROOT + "/Held"):
-        return "after undoing the move into Held/ Journal.mat is %s at its old path and Held/ %s" % (
-            "back" if on_disk(base, mat) else "not", "is left" if on_disk(base, ROOT + "/Held") else "is gone")
-
-    # -atomic: the second target fails, the first one is restored. Without it the first stays written.
-    both = spec("journal_atomic", {"Targets": [{"AssetPath": mat, "RenderQueue": 2480},
-                                                 {"AssetPath": ROOT + "/Missing.mat", "RenderQueue": 2480}]}, tmp)
-    problem = expect(base, "EditMaterial -atomic", ["EditMaterial", "--args", '-spec="%s" -apply -atomic' % both], 1)
-    if problem:
-        return problem
-    if queue() != before:
-        return "after a failed -atomic run the render queue is %s, expected %s" % (queue(), before)
-    problem = expect(base, "EditMaterial without -atomic", ["EditMaterial", "--args", '-spec="%s" -apply' % both], 1)
-    if problem:
-        return problem
-    if queue() != 2480:
-        return "without -atomic the target that worked was not written"
-
-    # A later change refuses the undo of the earlier run, nothing restored.
-    r, res = edit(2490)
-    first = journal_of(res)
-    edit(2491)
-    problem = expect(base, "UndoRun after a later change", ["UndoRun", "--args", "-run=%s -apply" % first], 1)
-    if problem:
-        return problem
-    if queue() != 2491:
-        return "a refused UndoRun changed Journal.mat"
-
-    # A run that died before it closed its journal: only journal.log is left, its last line cut off. Any run, a
-    # MaterialExport here, finalizes it before anyone edits, so an edit by hand afterwards refuses the undo.
-    r, res = edit(2500)
-    cut = journal_of(res)
-    problem = plant_cut_log(base, cut)
-    if problem:
-        return problem
-    if queue() != 2500:
-        return "the export that recovers the interrupted run reads render queue %s, expected 2500" % queue()
-    problem = undo_interrupted(base, mat, cut, queue)
-    if problem:
-        return problem
-
-    # The same with the log there before the editor or the warm host starts: the queue finalizes it as it starts,
-    # before any run. The run was a queue task the editor died in: the sweep reports it as an unknown outcome
-    # naming its journal. Another task whose result was written just before the editor died keeps that result.
-    r, res = edit(2500)
-    cut = journal_of(res)
+def check_interrupted_restart(base, tmp):
+    # A run that died with its editor or host: the next one finalizes its journal as it starts and reports the task as
+    # an unknown outcome naming that journal. A task whose result was written just before the end keeps that result.
+    mat, queue, edit = undo_material(base, tmp, "Interrupted")
+    before = queue()
+    cut = edit(2500)
     died, finished = uuid.uuid4().hex, uuid.uuid4().hex
     problem = restart_with(base, lambda: plant_cut_log(base, cut, died) or plant_stale_tasks(base, mat, died, finished))
     if problem:
@@ -1863,9 +1740,11 @@ def check_journal_undo(base, tmp):
     r, _ = call(base, ["--result", died])
     if r.returncode != 4 or "editor stopped" not in r.stderr or "its journal %s was recovered" % cut not in r.stderr:
         return run_failed("--result of a task the editor died in, expected exit 4 naming journal " + cut, r)
-    problem = undo_interrupted(base, mat, cut, queue)
+    problem = expect(base, "UndoRun of the interrupted run", ["UndoRun", "--args", "-run=%s -apply" % cut], 0)
     if problem:
-        return "after a restart: " + problem
+        return problem
+    if queue() != before:
+        return "after undoing the interrupted run the render queue is %s, expected %s" % (queue(), before)
     return None
 
 
@@ -1961,32 +1840,6 @@ def plant_stale_tasks(base, mat, died, finished):
             json.dump({"Id": task, "RunName": "EditMaterial", "Assets": [], "ExtraArgs": '-spec="%s.json" -apply' % mat}, f)
     with open(os.path.join(queue_dir, "done", finished + ".json"), "w", encoding="utf-8") as f:
         json.dump({"RunName": "AuditMaterial", "ExitCode": 3, "Summary": "planted result", "Lines": [], "Outputs": []}, f)
-    return None
-
-
-def undo_interrupted(base, mat, run_id, queue):
-    """mat edited by hand after its interrupted run was recovered refuses the undo. With the edit taken back the undo
-    restores the render queue from before the run. A problem or None."""
-    path = os.path.join(project_of(base), *mat.split("/"))
-    with open(path, "rb") as f:
-        recovered = f.read()
-    edited = recovered.replace(b"m_CustomRenderQueue: 2500", b"m_CustomRenderQueue: 2505")
-    if edited == recovered:
-        return "no m_CustomRenderQueue: 2500 in %s to edit by hand" % mat
-    with open(path, "wb") as f:
-        f.write(edited)
-    try:
-        r, _ = call(base, ["UndoRun", "--args", "-run=%s -apply" % run_id])
-    finally:
-        with open(path, "wb") as f:
-            f.write(recovered)
-    if r.returncode != 1 or "changed after" not in r.stdout + r.stderr:
-        return run_failed("UndoRun after an edit by hand, expected exit 1 and 'changed after'", r)
-    r, _ = call(base, ["UndoRun", "--args", "-run=%s -apply" % run_id])
-    if r.returncode != 0 or "stopped before it finished" not in r.stdout + r.stderr:
-        return run_failed("UndoRun of an interrupted run", r)
-    if queue() != 2491:
-        return "after undoing the interrupted run the render queue is %s, expected 2491" % queue()
     return None
 
 
@@ -2420,6 +2273,8 @@ NEEDS = {
     "project settings, restart": "restart: Unity could write its old settings back when it closes, or not load the new ones.",
     "bad op fails": "routes: the exit code of a failed run, from a Unity started for it alone.",
     "migrate apply": "routes: the one Migrate run that writes in a Unity started for it alone.",
+    "undo: caller and held file": "file held: another program holds the file, and --caller travels through the wrapper.",
+    "interrupted run, restart": "restart: the starting queue recovers the journal and the task a dead editor left.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2436,7 +2291,7 @@ OLDER = frozenset([
     "resave keeps content", "delete, refused if used", "delete refuses project-named", "audit missing refs clean",
     "audit missing refs seeded", "audit material and fix", "missing script, audit, fix",
     "rename shader property", "rebind animation", "remap script by guid",
-    "journal, undo, -atomic", "rollback blocked by an open scene", "expired task refused",
+    "rollback blocked by an open scene", "expired task refused",
     "editor states: pause, compile, play", "animation clip: create, edit", "timeline export",
     "model meshes, mesh audit", "audio audit", "unused assets, audit and delete",
 ])
@@ -2506,7 +2361,8 @@ def steps_of(specs):
         ("rename shader property", check_rename_shader_property, None),
         ("rebind animation", check_rebind_animation, None),
         ("remap script by guid", check_remap_script, None),
-        ("journal, undo, -atomic", check_journal_undo, None),
+        ("undo: caller and held file", check_undo_caller_held, None),
+        ("interrupted run, restart", check_interrupted_restart, None),
         ("rollback blocked by an open scene", check_rollback_blocked, None),
         ("expired task refused", check_expired_task, None),
         ("editor states: pause, compile, play", check_editor_states, None),

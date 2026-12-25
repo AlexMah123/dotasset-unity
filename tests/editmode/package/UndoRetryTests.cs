@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -59,6 +60,161 @@ namespace DotAsset.Tests
             Assert.AreEqual(0, retried.ExitCode, string.Join("\n", retried.Lines.ToArray()));
             Assert.AreEqual(before, Queue());
             Assert.AreEqual(2, RunDispatcher.Run("UndoRun", new string[0], run, false).ExitCode, "a second undo is refused");
+        }
+
+        // Undo.mat with the render queue, through EditMaterial. Returns the -run=<id> -apply that undoes it.
+        string Edit(int queue)
+        {
+            File.WriteAllText(spec, "{\"Targets\": [{\"AssetPath\": \"" + Mat + "\", \"RenderQueue\": " + queue + "}]}");
+            return RunOf(Finish(0, "EditMaterial", "-spec=\"" + spec + "\" -apply"));
+        }
+
+        static RunResult Finish(int code, string run, string args)
+        {
+            UnityEngine.TestTools.LogAssert.ignoreFailingMessages = true;
+            RunResult r = RunDispatcher.Run(run, new string[0], args, false);
+            Assert.AreEqual(code, r.ExitCode, run + " " + args + "\n" + string.Join("\n", r.Lines.ToArray()));
+            return r;
+        }
+
+        [Test]
+        public void TheDryRunNamesTheFileAndRestoresNothing()
+        {
+            string run = Edit(2470);
+            RunResult dry = Finish(0, "UndoRun", run.Replace(" -apply", string.Empty));
+            Assert.IsTrue(dry.Plan.Any(p => (string)p["Path"] == Mat && (string)p["Action"] == "rewrite"), "Undo.mat is not planned as a rewrite");
+            Assert.AreEqual(2470, Queue(), "the dry run restored Undo.mat");
+            StringAssert.Contains("m_CustomRenderQueue: 2470", File.ReadAllText(DotAssetPaths.Absolute(Mat)));
+            Finish(0, "UndoRun", run);
+        }
+
+        // As a VCS checkout leaves a file. The refused undo is not counted as done.
+        [Test]
+        public void AReadOnlyFileRefusesTheUndoUntilItIsWritable()
+        {
+            int before = Queue();
+            string run = Edit(2475);
+            string file = DotAssetPaths.Absolute(Mat);
+            File.SetAttributes(file, FileAttributes.ReadOnly);
+            RunResult refused;
+            try
+            {
+                refused = Finish(1, "UndoRun", run);
+            }
+            finally
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+            StringAssert.Contains("read-only on disk", string.Join("\n", refused.Lines.ToArray()));
+            Assert.AreEqual(2475, Queue(), "the refused undo changed the material");
+            Finish(0, "UndoRun", run);
+            Assert.AreEqual(before, Queue());
+            Finish(2, "UndoRun", run);
+        }
+
+        [Test]
+        public void ALaterChangeRefusesTheUndo()
+        {
+            string first = Edit(2490);
+            Edit(2491);
+            RunResult refused = Finish(1, "UndoRun", first);
+            StringAssert.Contains("changed after EditMaterial wrote it", string.Join("\n", refused.Lines.ToArray()));
+            Assert.AreEqual(2491, Queue(), "the refused undo changed the material");
+        }
+
+        // A journal from before 0.9.5 has no Seq. Its name sorts last here, which must not make it the newest run.
+        [Test]
+        public void LastPassesOverAJournalWithoutASeq()
+        {
+            int before = Queue();
+            Edit(2470);
+            const string id = "99991231-235959-999";
+            string legacy = DotAssetPaths.Combine(RunJournal.Root, id);
+            Directory.CreateDirectory(legacy);
+            try
+            {
+                File.WriteAllText(DotAssetPaths.Combine(legacy, RunJournal.FileName), "{\"Id\": \"" + id + "\", \"RunName\": \"MoveAsset\", \"Entries\": []}");
+                Finish(0, "UndoRun", "-run=last -apply");
+            }
+            finally
+            {
+                // The undo prunes the oldest journals as it closes, this one counts as the oldest.
+                if (Directory.Exists(legacy))
+                {
+                    Directory.Delete(legacy, true);
+                }
+            }
+            Assert.AreEqual(before, Queue(), "-run=last did not undo the edit");
+        }
+
+        const string Moved = Folder + "/Moved";
+
+        static string MoveIntoANewFolder()
+        {
+            string run = RunOf(Finish(0, "MoveAsset", "-from=" + Mat + " -to=" + Moved + "/Undo.mat -apply"));
+            Assert.IsFalse(File.Exists(DotAssetPaths.Absolute(Mat)), "Undo.mat was not moved");
+            return run;
+        }
+
+        [Test]
+        public void AMoveUndoneKeepsTheGuidAndTakesTheNewFolderAway()
+        {
+            string guid = AssetDatabase.AssetPathToGUID(Mat);
+            Finish(0, "UndoRun", MoveIntoANewFolder());
+            Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(Mat)), "Undo.mat is not back");
+            StringAssert.Contains("guid: " + guid, File.ReadAllText(DotAssetPaths.Absolute(Mat) + ".meta"));
+            Assert.IsFalse(Directory.Exists(DotAssetPaths.Absolute(Moved)), "the folder the move made is left");
+        }
+
+        // The undo would delete the added file with the folder.
+        [Test]
+        public void AFileAddedToTheNewFolderRefusesTheUndo()
+        {
+            string run = MoveIntoANewFolder();
+            string later = DotAssetPaths.Absolute(Moved + "/Later.txt");
+            File.WriteAllText(later, "added after the move");
+            RunResult refused = Finish(1, "UndoRun", run);
+            StringAssert.Contains(Moved + ". Reason: changed after MoveAsset wrote it", string.Join("\n", refused.Lines.ToArray()));
+            Assert.IsTrue(File.Exists(later) && File.Exists(DotAssetPaths.Absolute(Moved + "/Undo.mat")), "the refused undo removed a file");
+            File.Delete(later);
+            File.Delete(later + ".meta");
+            Finish(0, "UndoRun", run);
+            Assert.IsTrue(File.Exists(DotAssetPaths.Absolute(Mat)), "Undo.mat is not back");
+            Assert.IsFalse(Directory.Exists(DotAssetPaths.Absolute(Moved)), "the folder the move made is left");
+        }
+
+        // Any run finalizes the journal of a run that died, here an export. An edit by hand after that is a later change.
+        [Test]
+        public void TheNextRunRecoversARunThatDiedBeforeAnyoneEdits()
+        {
+            int before = Queue();
+            string run = Edit(2500);
+            string dir = DotAssetPaths.Combine(RunJournal.Root, run.Substring(5).Replace(" -apply", string.Empty));
+            string closed = DotAssetPaths.Combine(dir, RunJournal.FileName);
+            JObject json = RunJournal.Load(closed);
+            var log = new System.Collections.Generic.List<string> { new JObject { ["Id"] = json["Id"], ["Seq"] = json["Seq"], ["RunName"] = json["RunName"] }.ToString(Newtonsoft.Json.Formatting.None) };
+            foreach (JObject entry in (JArray)json["Entries"])
+            {
+                entry.Remove("After");
+                log.Add(entry.ToString(Newtonsoft.Json.Formatting.None));
+            }
+            File.WriteAllText(DotAssetPaths.Combine(dir, "journal.log"), string.Join("\n", log.ToArray()) + "\n{\"Path\": \"Assets/cut off");
+            File.Delete(closed);
+
+            Finish(0, "TypeCatalogExport", "-filter=RunTestField");
+            Assert.IsTrue(File.Exists(closed), "the export did not recover the run");
+
+            string file = DotAssetPaths.Absolute(Mat);
+            string text = File.ReadAllText(file);
+            StringAssert.Contains("m_CustomRenderQueue: 2500", text);
+            File.WriteAllText(file, text.Replace("m_CustomRenderQueue: 2500", "m_CustomRenderQueue: 2505"));
+            RunResult refused = Finish(1, "UndoRun", run);
+            StringAssert.Contains("changed after", string.Join("\n", refused.Lines.ToArray()));
+            StringAssert.Contains("m_CustomRenderQueue: 2505", File.ReadAllText(file), "the refused undo took the edit by hand away");
+            File.WriteAllText(file, text);
+            RunResult undone = Finish(0, "UndoRun", run);
+            StringAssert.Contains("stopped before it finished", string.Join("\n", undone.Lines.ToArray()));
+            Assert.AreEqual(before, Queue());
         }
 
         static string RunOf(RunResult r)

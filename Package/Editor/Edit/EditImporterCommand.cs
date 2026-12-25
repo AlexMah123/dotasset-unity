@@ -81,7 +81,18 @@ namespace DotAsset
                 }
             }
 
+            // Every target's files first, progress counts them against all of them.
+            var files = new List<List<string>>();
+            int all = 0;
+            foreach (JToken target in targets)
+            {
+                bool hasBlock = Json.Has(target, "Texture") || Json.Has(target, "Properties");
+                files.Add(hasBlock ? Paths(ctx, target) : new List<string>());
+                all += files[files.Count - 1].Count;
+            }
+
             int written = 0;
+            int done = 0;
             for (int i = 0; i < targets.Count; i++)
             {
                 JToken target = targets[i];
@@ -90,7 +101,7 @@ namespace DotAsset
                     ctx.FailTarget("Targets[" + i + "]", "needs \"Texture\" or \"Properties\", there is nothing to change");
                     continue;
                 }
-                List<string> paths = Paths(ctx, target);
+                List<string> paths = files[i];
                 if (paths.Count == 0)
                 {
                     ctx.FailTarget("Targets[" + i + "]", Json.Has(target, "AssetPath") || Json.Has(target, "AssetPaths")
@@ -99,7 +110,7 @@ namespace DotAsset
                 }
                 foreach (string path in paths)
                 {
-                    ctx.Progress(written, targets.Count, path);
+                    ctx.Progress(done++, all, path);
                     if (WriteOne(ctx, path, target))
                     {
                         written++;

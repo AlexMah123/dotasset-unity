@@ -476,6 +476,29 @@ namespace DotAsset.Tests
             Assert.AreEqual(7, item.x);
         }
 
+        // The class moved to another namespace: the audit names it as the candidate, and the rename takes that name.
+        [Test]
+        public void AMovedSerializeReferenceClassIsTheAuditsCandidate()
+        {
+            string asset = Folder + "/Ref.asset";
+            var holder = ScriptableObject.CreateInstance<RunTestRefHolder>();
+            holder.item = new RunTestRefItem { x = 7 };
+            AssetDatabase.CreateAsset(holder, asset);
+            Rewrite(asset, "class: RunTestRefItem, ns: DotAsset.Tests,", "class: RunTestRefItem, ns: DotAsset.Before,");
+            const string old = "DotAsset.Tests DotAsset.Before.RunTestRefItem", now = "DotAsset.Tests DotAsset.Tests.RunTestRefItem";
+            JObject report = Report("AuditMissingReference", 3, "", Folder);
+            Assert.IsTrue(HasIssue(report, "R5", asset), report.ToString());
+            JToken group = report["MissingTypes"].FirstOrDefault(g => (string)g["Type"] == old);
+            Assert.IsNotNull(group, report.ToString());
+            CollectionAssert.Contains(group["Candidates"].Select(c => (string)c).ToArray(), now);
+
+            Ok("RenameSerializeReferenceType", "-from=\"" + old + "\" -to=\"" + now + "\" -scandir=" + Folder + " -apply");
+            JToken item = Export("AssetExport", asset)["Objects"].First(o => (bool?)o["Main"] == true)["Properties"]["item"];
+            Assert.AreEqual(now, (string)item["$type"]);
+            Assert.AreEqual(7, (int)item["x"]);
+            Assert.IsFalse(HasIssue(Report("AuditMissingReference", AnyIssues, "", Folder), "R5", asset), "R5 is still reported after the rename");
+        }
+
         const string RefsAssembly = "DotAsset.Tests.Runtime";
         const string Gone = RefsAssembly + " DotAsset.Tests.RunTestGone";
 

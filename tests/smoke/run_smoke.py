@@ -1531,13 +1531,6 @@ def check_unused_asset(base, tmp):
     return None
 
 
-REF_GUID = "d07a55e7f1e1d0000000000000000aef"
-REF_SOURCE = ("using System;\nusing UnityEngine;\n\n"
-              "[Serializable] public abstract class DotAssetSmokeRefBase { public int x; }\n"
-              "%s[Serializable] public class DotAssetSmokeRefItem : DotAssetSmokeRefBase { }%s\n"
-              "public class DotAssetSmokeRef : ScriptableObject { [SerializeReference] public DotAssetSmokeRefBase item = new %sDotAssetSmokeRefItem(); }\n")
-
-
 NEXT_GUID = "d07a55e7f1e1d0000000000000000ae7"
 BROKEN_GUID = "d07a55e7f1e1d0000000000000000b0c"
 
@@ -1653,45 +1646,6 @@ def change_open_scene(base, tmp, scene):
         problem = expect(quick, "EditMaterial once the scene is loaded again", ["EditMaterial", "--args", '-spec="%s" -apply' % mat], 0)
         if problem:
             return problem
-    return None
-
-
-def check_serialize_reference_type(base, tmp):
-    # [SerializeReference] data saved under DotAssetSmokeRefItem, then the class moves into a namespace. The audit must
-    # report R5 with the moved class as a candidate, and the rename must bring the data back under it, x kept.
-    asset = ROOT + "/Ref.asset"
-    write_script(base, "DotAssetSmokeRef", REF_GUID, None, REF_SOURCE % ("", "", ""))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    seed = spec("ref", {"Assets": [{"Kind": "ScriptableObject", "Type": "DotAssetSmokeRef", "Path": asset,
-                                    "Properties": {"item": {"x": 7}}}]}, tmp)
-    problem = expect(base, "CreateAsset Ref.asset", ["CreateAsset", "--args", '-spec="%s"' % seed], 0)
-    if problem:
-        return problem
-    write_script(base, "DotAssetSmokeRef", REF_GUID, None, REF_SOURCE % ("namespace DotAssetSmokeNs { ", " }", "DotAssetSmokeNs."))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    old, new = "Assembly-CSharp DotAssetSmokeRefItem", "Assembly-CSharp DotAssetSmokeNs.DotAssetSmokeRefItem"
-    code, report, _ = audit(base, "AuditMissingReference", ROOT)
-    groups = [g for g in report.get("MissingTypes") or [] if g.get("Type") == old]
-    if code != 3 or not issues(report, "R5", asset) or not groups or new not in groups[0].get("Candidates", []):
-        return "AuditMissingReference exit %s, R5 %s, MissingTypes %s" % (code, issues(report, "R5", asset), report.get("MissingTypes"))
-    argv = ["RenameSerializeReferenceType", "--args", '-from="%s" -to=DotAssetSmokeNs.DotAssetSmokeRefItem -scandir=%s' % (old, ROOT)]
-    r, res = call(base, argv)
-    if r.returncode != 0 or not any(p.get("Action") == "rewrite" and p.get("Path") == asset for p in res.get("Plan") or []):
-        return "the RenameSerializeReferenceType dry run exit %s, plan %s" % (r.returncode, res.get("Plan"))
-    argv[-1] += " -apply"
-    problem = expect(base, "RenameSerializeReferenceType -apply", argv, 0)
-    if problem:
-        return problem
-    item = next((o.get("Properties") or {} for o in export_of("AssetExport", base, asset).get("Objects", []) if o.get("Main")), {}).get("item")
-    if not item or item.get("$type") != new or item.get("x") != 7:
-        return "after the rename item is %s, expected %s with x 7" % (item, new)
-    _, report, _ = audit(base, "AuditMissingReference", ROOT)
-    if issues(report, "R5", asset):
-        return "AuditMissingReference still reports R5 after the rename"
     return None
 
 
@@ -2595,7 +2549,7 @@ OLDER = frozenset([
     "undeclared Import refused", "unsaved changes kept", "remap dry and apply", "move keeps references",
     "resave keeps content", "delete, refused if used", "delete refuses project-named", "audit missing refs clean",
     "audit missing refs seeded", "audit material and fix", "missing script, audit, fix", "texture audit, export, fix",
-    "rename shader property", "rebind animation", "remap script by guid", "serialize reference type",
+    "rename shader property", "rebind animation", "remap script by guid",
     "journal, undo, -atomic", "rollback blocked by an open scene", "expired task refused",
     "editor states: pause, compile, play", "animation clip: create, edit", "timeline export",
     "model meshes, mesh audit", "audio audit", "unused assets, audit and delete",
@@ -2667,7 +2621,6 @@ def steps_of(specs):
         ("rename shader property", check_rename_shader_property, None),
         ("rebind animation", check_rebind_animation, None),
         ("remap script by guid", check_remap_script, None),
-        ("serialize reference type", check_serialize_reference_type, None),
         ("journal, undo, -atomic", check_journal_undo, None),
         ("rollback blocked by an open scene", check_rollback_blocked, None),
         ("expired task refused", check_expired_task, None),

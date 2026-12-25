@@ -142,6 +142,17 @@ namespace DotAsset.Tests
             return node == null ? null : (node["Components"] ?? new JArray()).FirstOrDefault(c => (string)c["Type"] == type);
         }
 
+        // What the journal of a run holds of path, and the folder of the journal.
+        protected static RunJournal.Entry JournalEntry(RunResult r, string path, out string dir)
+        {
+            string journal = r.Outputs.FirstOrDefault(o => o.EndsWith("journal.json"));
+            Assert.IsNotNull(journal, "the run kept no journal\n" + string.Join("\n", r.Lines.ToArray()));
+            dir = Path.GetDirectoryName(Absolute(journal));
+            RunJournal.Entry entry = RunJournal.EntriesOf(RunJournal.Load(Absolute(journal))).FirstOrDefault(e => e.Path == path);
+            Assert.IsNotNull(entry, path + " is not in the journal");
+            return entry;
+        }
+
         protected static string Text(string asset)
         {
             return File.ReadAllText(DotAssetPaths.Absolute(asset));

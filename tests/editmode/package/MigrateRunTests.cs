@@ -379,6 +379,36 @@ namespace DotAsset.Tests
             Assert.IsTrue(JToken.DeepEquals(hierarchy, Export("PrefabExport", Crate)["Hierarchy"]), "the resave changed Crate");
         }
 
+        // A resave writes only the .meta of an imported file, and of every file with -metaonly. The journal copies no more
+        // than that, and the whole file of the rest.
+        [Test]
+        public void ResaveAssetJournalsWhatItCanWrite()
+        {
+            string png = Folder + "/Rock.png";
+            WritePng(png);
+            byte[] source = File.ReadAllBytes(Absolute(png));
+            RunResult full = Ok("ResaveAsset", "-apply", png, Red, Crate, Scene);
+            AssertJournaled(full, png, false);
+            foreach (string native in new[] { Red, Crate, Scene })
+            {
+                AssertJournaled(full, native, true);
+            }
+            CollectionAssert.AreEqual(source, File.ReadAllBytes(Absolute(png)), "the resave changed the texture itself");
+
+            string red = Text(Red);
+            AssertJournaled(Ok("ResaveAsset", "-metaonly -apply", Red), Red, false);
+            Assert.AreEqual(red, Text(Red), "-metaonly changed the material itself");
+        }
+
+        static void AssertJournaled(RunResult r, string path, bool whole)
+        {
+            string dir;
+            RunJournal.Entry entry = JournalEntry(r, path, out dir);
+            Assert.AreEqual(!whole, entry.MetaOnly, path + " MetaOnly");
+            Assert.AreEqual(whole, File.Exists(Path.Combine(dir, entry.Backup)), path + " itself in the journal");
+            Assert.IsTrue(File.Exists(Path.Combine(dir, entry.Backup + ".meta")), path + ".meta in the journal");
+        }
+
         // voc-2: Unity 6.7 leaves a file alone when nothing would change, the run counted it as resaved all the same.
         [Test]
         public void ResaveAssetSaysWhichFilesItDidNotChange()

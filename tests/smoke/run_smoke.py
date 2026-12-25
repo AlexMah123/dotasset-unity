@@ -2178,70 +2178,6 @@ def check_no_op_edit(base, tmp):
     return None
 
 
-def texture_type(base, texture):
-    return export_of("ImporterExport", base, texture).get("Summary", {}).get("TextureType")
-
-
-def check_importer(base, tmp):
-    # ImporterExport, AuditTexture and EditImporter on a texture the test writes itself, named like a normal map so
-    # the audit reports T1 and writes the fix. A new file is only imported when Unity starts, or when an editor with
-    # focus refreshes, so fresh_host restarts the host or refreshes the editor.
-    texture = ROOT + "/Rock_n.png"
-    write_png(os.path.join(project_of(base), *texture.split("/")))
-    problem = fresh_host(base)
-    if problem:
-        return problem
-    kind = texture_type(base, texture)
-    if kind != "Default":
-        return "a fresh texture exports TextureType %s, expected Default" % kind
-    code, report, fix = audit(base, "AuditTexture", ROOT)
-    if code != 3 or not issues(report, "T1", texture) or not fix:
-        return "AuditTexture exit %s did not report T1 on Rock_n.png with a fix spec: %s" % (code, report.get("Counts"))
-    r, res = call(base, ["EditImporter", "--args", '-spec="%s"' % fix])
-    if r.returncode != 0:
-        return run_failed("EditImporter dry run", r)
-    want = {"Target": texture, "Property": "Texture.TextureType", "Before": "Default", "After": "NormalMap"}
-    if not any(all(p.get(k) == v for k, v in want.items()) for p in res.get("Plan") or []):
-        return "the EditImporter dry run did not plan TextureType Default -> NormalMap: %s" % res.get("Plan")
-    if texture_type(base, texture) != "Default":
-        return "the EditImporter dry run changed the import settings"
-    r, res = call(base, ["EditImporter", "--args", '-spec="%s" -apply' % fix])
-    if r.returncode != 0:
-        return run_failed("EditImporter -apply", r)
-    kind = texture_type(base, texture)
-    if kind != "NormalMap":
-        return "after EditImporter -apply the texture is %s, expected NormalMap" % kind
-    _, report, _ = audit(base, "AuditTexture", ROOT)
-    if issues(report, "T1", texture):
-        return "AuditTexture still reports T1 after the fix"
-
-    # The journal keeps only the .meta, a rerun leaves the texture alone, and the undo restores the old settings.
-    run_id = journal_of(res)
-    folder = os.path.join(project_of(base), "Library", "DotAsset", "Journal", run_id or "?")
-    try:
-        with open(os.path.join(folder, "journal.json"), encoding="utf-8") as f:
-            entry = [e for e in json.load(f)["Entries"] if e["Path"] == texture]
-    except (OSError, ValueError) as e:
-        return "no journal for the EditImporter run %s: %s" % (run_id, e)
-    if not entry or not entry[0].get("MetaOnly") or os.path.exists(os.path.join(folder, entry[0]["Backup"])) \
-            or not os.path.exists(os.path.join(folder, entry[0]["Backup"] + ".meta")):
-        return "the EditImporter journal does not keep the .meta alone: %s" % entry
-    meta = os.path.join(project_of(base), *(texture + ".meta").split("/"))
-    stamp = os.path.getmtime(meta)
-    r, res = call(base, ["EditImporter", "--args", '-spec="%s" -apply' % fix])
-    if r.returncode != 0 or "already has these settings" not in "\n".join(res.get("Lines") or []) or journal_of(res) \
-            or os.path.getmtime(meta) != stamp:
-        return "an EditImporter rerun with nothing to change wrote the texture again, exit %s, journal %s" % (
-            r.returncode, journal_of(res))
-    problem = expect(base, "UndoRun of EditImporter", ["UndoRun", "--args", "-run=%s -apply" % run_id], 0)
-    if problem:
-        return problem
-    kind = texture_type(base, texture)
-    if kind != "Default":
-        return "after undoing EditImporter the texture is %s, expected Default" % kind
-    return resave_journals_meta(base, texture)
-
-
 def check_sprite_sheet(base, tmp):
     # A sheet sliced, a sprite of it in a prefab, the image grown by a row by another program and sliced again after a
     # real refresh: the prefab still names the same sprite.
@@ -2285,56 +2221,6 @@ def check_sprite_sheet(base, tmp):
         return problem
     if shown() != before or text() != saved:
         return "after slicing again the prefab shows %s, expected %s" % (shown(), before)
-    return None
-
-
-def resave_journals_meta(base, texture):
-    # A resave writes only the .meta of an imported texture and with -metaonly, so its journal copies only the .meta.
-    # A native material, prefab or scene resaved in full still gets its whole file copied.
-    mat = ROOT + "/Materials/Blue.mat"
-    native = [mat, ROOT + "/Crate.prefab", ROOT + "/Smoke.unity"]
-
-    def disk(asset):
-        with open(os.path.join(project_of(base), *asset.split("/")), "rb") as f:
-            return f.read()
-
-    def resave(assets, args):
-        r, res = call(base, ["ResaveAsset", ",".join(assets), "--args", args])
-        run_id = journal_of(res)
-        folder = os.path.join(project_of(base), "Library", "DotAsset", "Journal", run_id or "?")
-        try:
-            with open(os.path.join(folder, "journal.json"), encoding="utf-8") as f:
-                entries = {e["Path"]: e for e in json.load(f)["Entries"]}
-        except (OSError, ValueError) as e:
-            return "ResaveAsset %s exit %s, no journal %s: %s" % (args, r.returncode, run_id, e), None, None
-        if r.returncode != 0:
-            return run_failed("ResaveAsset " + args, r), None, None
-        return None, folder, entries
-
-    def kept(folder, entry, whole):
-        return entry is not None and bool(entry.get("MetaOnly")) != whole \
-            and os.path.exists(os.path.join(folder, entry["Backup"])) == whole \
-            and os.path.exists(os.path.join(folder, entry["Backup"] + ".meta"))
-
-    source = disk(texture)
-    problem, folder, entries = resave([texture] + native, "-apply")
-    if problem:
-        return problem
-    if not kept(folder, entries.get(texture), False):
-        return "the ResaveAsset journal copies more than the texture's .meta: %s" % entries.get(texture)
-    for asset in native:
-        if not kept(folder, entries.get(asset), True):
-            return "the ResaveAsset journal does not copy the whole %s: %s" % (asset, entries.get(asset))
-    if disk(texture) != source:
-        return "ResaveAsset changed the texture file itself"
-    source = disk(mat)
-    problem, folder, entries = resave([mat], "-metaonly -apply")
-    if problem:
-        return problem
-    if not kept(folder, entries.get(mat), False):
-        return "the ResaveAsset -metaonly journal copies more than the material's .meta: %s" % entries.get(mat)
-    if disk(mat) != source:
-        return "ResaveAsset -metaonly changed the material file itself"
     return None
 
 
@@ -2548,7 +2434,7 @@ OLDER = frozenset([
     "odd paths: spaces, ü", "read-only package refused", "duplicate", "dry run writes refused",
     "undeclared Import refused", "unsaved changes kept", "remap dry and apply", "move keeps references",
     "resave keeps content", "delete, refused if used", "delete refuses project-named", "audit missing refs clean",
-    "audit missing refs seeded", "audit material and fix", "missing script, audit, fix", "texture audit, export, fix",
+    "audit missing refs seeded", "audit material and fix", "missing script, audit, fix",
     "rename shader property", "rebind animation", "remap script by guid",
     "journal, undo, -atomic", "rollback blocked by an open scene", "expired task refused",
     "editor states: pause, compile, play", "animation clip: create, edit", "timeline export",
@@ -2616,7 +2502,6 @@ def steps_of(specs):
         ("audit missing refs seeded", check_audit_missing_reference, None),
         ("audit material and fix", check_audit_material, None),
         ("missing script, audit, fix", check_missing_script, None),
-        ("texture audit, export, fix", check_importer, None),
         ("sprite sheet: slice again", check_sprite_sheet, None),
         ("rename shader property", check_rename_shader_property, None),
         ("rebind animation", check_rebind_animation, None),

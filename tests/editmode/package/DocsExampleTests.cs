@@ -21,6 +21,7 @@ namespace DotAsset.Tests
         static readonly string[] SpecPages = { "Edit.md", "Import.md", "Migrate.md", "SKILL.md" };
 
         EditorBuildSettingsScene[] buildScenes;
+        bool essentials;
 
         [SetUp]
         public void KeepBuildSettings()
@@ -33,6 +34,13 @@ namespace DotAsset.Tests
         {
             EditorBuildSettings.scenes = buildScenes;
             AssetDatabase.DeleteAsset(Root);
+#if DOTASSET_REAL_TMP
+            if (essentials)
+            {
+                TmpEssentials.Remove();
+            }
+#endif
+            essentials = false;
         }
 
         [Test]
@@ -43,6 +51,12 @@ namespace DotAsset.Tests
             {
                 Assert.Ignore("needs com.unity.ugui and URP");
             }
+            // A FontAsset example needs TextMeshPro, which 2022.3 has in a package of its own.
+            bool fonts = false;
+#if DOTASSET_REAL_TMP
+            essentials = TmpEssentials.Import();
+            fonts = true;
+#endif
             var failures = new List<string>();
             int specs = 0;
             foreach (string page in SpecPages)
@@ -61,6 +75,10 @@ namespace DotAsset.Tests
                         block.Add(lines[i]);
                     }
                     specs++;
+                    if (block.Any(l => l.Contains("\"FontAsset\"")) && !fonts)
+                    {
+                        continue;
+                    }
                     try
                     {
                         RunBlock(string.Join("\n", block.ToArray()));
@@ -235,6 +253,11 @@ namespace DotAsset.Tests
                     File.WriteAllText(Absolute(path), "o Body\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
                     AssetDatabase.ImportAsset(path);
                     break;
+#if DOTASSET_REAL_TMP
+                case "Fonts/Title.ttf":
+                    Assert.IsTrue(AssetDatabase.CopyAsset(TmpEssentials.Font(), path));
+                    break;
+#endif
                 case "A.mat":
                 case "Materials/Rust.mat":
                 case "Materials/Red.mat":

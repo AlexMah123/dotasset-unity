@@ -21,6 +21,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Do a job of your project's own that no run here does (write a run in C#) | your own `DotAssetCommand`, see [Own-Runs.md](Own-Runs.md) | any |
 | Create folders, ScriptableObjects, materials, prefabs, variants, controllers, animation clips, scenes | `CreateAsset` | Import |
 | Create physics materials, render textures, terrain layers, avatar masks, override controllers, lighting settings | `CreateAsset` (`Kind` `Native`) | Import |
+| Make a TextMeshPro font asset from a TTF or OTF | `CreateAsset` (`Kind` `FontAsset`) | Import |
 | Add, delete, rename, move GameObjects in a prefab; add or remove components; set fields and references | `EditPrefab` | Edit |
 | The same in a scene, including a scene open in the editor | `EditScene` | Edit |
 | Copy a GameObject with everything below it, place it where it belongs | `EditPrefab` / `EditScene` op `Duplicate` with `Position` | Edit |

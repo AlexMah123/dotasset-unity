@@ -36,6 +36,7 @@ Package/                  the UPM package (com.alexmah.dotasset)
   Editor/Core/            dispatcher, task queue, headless entry, value codec, sessions
   Editor/<Group>/         one <RunName>Command.cs per run
   Editor/UnityCli/        the Unity CLI adapter, compiled only with com.unity.pipeline
+  Editor/TextMeshPro/     the FontAsset kind of CreateAsset, compiled only with TextMeshPro
   Scripts~/dotasset.py    the wrapper
 Package/Documentation~/   the manual for agents, ships in the package
 Docs/                     this page and the comparison

@@ -133,7 +133,14 @@ namespace DotAsset
             }
             else
             {
+                var leftovers = new Leftovers();
+                // With the rollback of -atomic, so the files are back before the memory follows them.
                 code = Execute(ctx);
+                string unsaved = leftovers.AfterRun(code == ExitCode.Failed || code == ExitCode.Refused, ctx.DryRun);
+                if (unsaved != null)
+                {
+                    log.Warn(unsaved);
+                }
                 if (ctx.Writes)
                 {
                     OpenGraphs.Watch();

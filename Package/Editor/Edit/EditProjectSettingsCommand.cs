@@ -206,7 +206,7 @@ namespace DotAsset
             {
                 return null;
             }
-            var wc = new WriteContext { Scope = RefScope.None, UseUndo = false, Changes = changes };
+            var wc = new WriteContext { Scope = RefScope.None, UseUndo = false, Changes = changes, Shown = ctx.Shown };
             return PropertyIO.Write(copy, properties, arrayOps, wc) ? null : wc.Errors[0];
         }
 

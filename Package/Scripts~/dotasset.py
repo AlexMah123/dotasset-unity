@@ -580,6 +580,8 @@ def print_result(result, quiet):
         print("plan: " + plan_line(entry), flush=True)
     if result.get("PlanTruncated"):
         print("plan: truncated, narrow the run to see the rest", flush=True)
+    if result.get("PlanNote"):
+        print("plan: " + result["PlanNote"], flush=True)
     for out in result.get("Outputs") or []:
         if not os.path.exists(out):
             print("missing output: " + out, flush=True)
@@ -607,6 +609,8 @@ def print_agent(result):
     if plan_totals(result):
         print("plan: " + plan_totals(result), flush=True)
     capped("plan: ", [plan_line(e) for e in result.get("Plan") or []], result.get("PlanTruncated"))
+    if result.get("PlanNote"):
+        print("plan: " + result["PlanNote"], flush=True)
     if code not in (EXIT_SUCCESS, EXIT_ISSUES) and result.get("LogFile"):
         print("log: " + result["LogFile"], flush=True)
 

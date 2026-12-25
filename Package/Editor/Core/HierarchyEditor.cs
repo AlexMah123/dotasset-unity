@@ -47,6 +47,7 @@ namespace DotAsset
         // Set on dry runs, in the order the ops run: {Action "op", Detail} for every op but Set, and every property
         // value the ops changed, {Object, Property, Before, After}.
         public List<JObject> PlanChanges;
+        internal PlanLength Shown;
 
         // What the current op did, in the words of its log line.
         string done;
@@ -282,6 +283,7 @@ namespace DotAsset
                     if (ctx.DryRun)
                     {
                         editor.PlanChanges = new List<JObject>();
+                        editor.Shown = ctx.Shown;
                     }
                     if (!editor.Apply(ops) || ctx.TargetFailed())
                     {
@@ -1076,7 +1078,7 @@ namespace DotAsset
 
         bool WriteProperties(Object target, JObject properties, JArray arrayOps, string label)
         {
-            var wc = new WriteContext { Scope = scope, UseUndo = useUndo, Changes = new List<JObject>() };
+            var wc = new WriteContext { Scope = scope, UseUndo = useUndo, Changes = new List<JObject>(), Shown = Shown };
             if (!PropertyIO.Write(target, properties, arrayOps, wc))
             {
                 foreach (string e in wc.Errors)

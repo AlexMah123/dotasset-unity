@@ -32,7 +32,7 @@ A number property written through `Properties` (a float or integer field, a mate
 
 A dry run executes everything a real run does and checks it just as hard; it only skips the save and then drops the changes. It works on both routes, including a scene open in the editor (the changes are reverted through undo). The framework also guards the dry run itself: a save, create, move, delete or file rewrite under `Assets/` or `Packages/` that slips through is refused, logged as `the dry run tried to <action> <path>`, and fails the run (exit 1).
 
-A dry run also returns its plan: `Plan` in the `--json` result and `plan:` lines in the wrapper's output. A value change is `{Target, Object, Property, Before, After}`, where `Property` is the serialized property path. `Before` and `After` are shortened (20 array items, 200 characters, 4 levels), the comparison is not: when the two would look the same, the entry names the first value inside that differs, such as `items.Array.data[24]`, and a long string is shown from shortly before the difference (`[from character 280]...`). A file the run would write is `{Action, Path, Detail}`. A structural op is listed too, in the order the ops run: every `EditPrefab` and `EditScene` op but `Set` as `{Action: "op", Path, Detail}` with the line the run logs (`deleted Crate/Mesh`, `removed BoxCollider from Crate`). `EditAnimatorController` lists as `op` what it adds, removes or renames (`added state Base Layer/Ajar`, `renamed parameter Open to IsOpen, 1 use(s) updated`), and as value changes what it sets, under the op's key names: `Object` is the parameter, the layer, the state (`Base Layer/Locomotion/Run`), the state machine (`Property` `DefaultState`) or the transition (`Base Layer/Closed -> Opened`, with ` [1]` when `Index` picked it), a blend tree is the `Motion` value as its block, and a value that is already there is not listed. `EditMaterial` lists `write <file>` and then each value that changes, under the names `MaterialExport` prints (`_BaseColor`, `Keywords`, `RenderQueue`); a material nothing changes in plans nothing. The plan holds at most 500 entries, past that `PlanTruncated` is true. `PlanTotals` (`{Changes, Files, Targets}`) always counts every entry, an op as a change, and the wrapper prints it as the first `plan:` line, so read that line for the size of the run and the entries as examples.
+A dry run also returns its plan: `Plan` in the `--json` result and `plan:` lines in the wrapper's output. A value change is `{Target, Object, Property, Before, After}`, where `Property` is the serialized property path. `Before` and `After` are shortened (20 array items, 200 characters, 4 levels), the comparison is not: when the two would look the same, the entry names the first value inside that differs, such as `items.Array.data[24]`, and a long string is shown from shortly before the difference (`[from character 280]...`). A file the run would write is `{Action, Path, Detail}`. A structural op is listed too, in the order the ops run: every `EditPrefab` and `EditScene` op but `Set` as `{Action: "op", Path, Detail}` with the line the run logs (`deleted Crate/Mesh`, `removed BoxCollider from Crate`). `EditAnimatorController` lists as `op` what it adds, removes or renames (`added state Base Layer/Ajar`, `renamed parameter Open to IsOpen, 1 use(s) updated`), and as value changes what it sets, under the op's key names: `Object` is the parameter, the layer, the state (`Base Layer/Locomotion/Run`), the state machine (`Property` `DefaultState`) or the transition (`Base Layer/Closed -> Opened`, with ` [1]` when `Index` picked it), a blend tree is the `Motion` value as its block, and a value that is already there is not listed. `EditMaterial` lists `write <file>` and then each value that changes, under the names `MaterialExport` prints (`_BaseColor`, `Keywords`, `RenderQueue`); a material nothing changes in plans nothing. The plan holds at most 500 entries, past that `PlanTruncated` is true. `-maxarray=N` and `-maxstring=N` set how many items and characters `Before` and `After` show, for every Edit run, what is written stays whole. When the plan cut something, `PlanNote` says so and the wrapper prints it as the last `plan:` line. `PlanTotals` (`{Changes, Files, Targets}`) always counts every entry, an op as a change, and the wrapper prints it as the first `plan:` line, so read that line for the size of the run and the entries as examples.
 
 A scene open in the editor is edited in place on one undo group and saved. Some of what a run adds is completed by Unity on a later frame (a new Light gets its baking state), which marks the scene changed again; the editor queue saves it again before it reports the run, so the scene is left clean and the next edit is not refused. If someone edits the scene in that short wait, their changes are left unsaved and the run reports it with a warning. If Unity reloads scripts in that wait, the run still reports its own result, with a warning to check the scene. `--open-scene` opens a scene for this without anyone at the machine.
 
@@ -306,7 +306,7 @@ After `Properties` and `RevertProperties` the shader's own validation runs, as i
 }
 ```
 
-`AssetPath` names one asset, `AssetPaths` many; folders expand to the textures beneath them when there is a `Texture` block, to every asset with a source-file importer otherwise (textures, models, audio and the like, not `.mat`, `.prefab`, `.asset` or scripts). Each asset is reimported once after all its changes. Models, audio and other importers have no typed block, use `Properties`. The `Summary` `ImporterExport` prints for a model is there to read.
+`AssetPath` names one asset, `AssetPaths` many; folders expand to the textures beneath them when there is a `Texture` block, to the audio files when there is an `Audio` block, to every asset with a source-file importer otherwise (textures, models, audio and the like, not `.mat`, `.prefab`, `.asset` or scripts). Each asset is reimported once after all its changes. Audio files have the [`Audio`](#audio) block. Models and other importers have no typed block, use `Properties`. The `Summary` `ImporterExport` prints for a model is there to read.
 
 `Texture` keys (the same keys `ImporterExport` prints in `Summary`, so a summary edits and feeds back as is). A value from a list is a name in any case (`normalmap` works), never its number: `"7"` is refused, and a comma list only goes with flags. `TextureType` is applied first and `WrapMode` second, wherever they stand in the block. A value the texture already has is not written:
 
@@ -334,6 +334,29 @@ After `Properties` and `RevertProperties` the shader's own validation runs, as i
 The dry run's plan lists each value it would change, before and after: `Texture.<key>` for texture keys, `Texture.Platforms.<platform>` for a platform block, the serialized path for `Properties`. An asset that already has every value is left alone, not reimported or journaled. The journal keeps only the `.meta` (the source file is never written), so `UndoRun` puts the old settings back and reimports.
 
 A prefab references a sprite of a sheet by its id, and in a raw `m_SpriteSheet.m_Sprites` list the id stays with the position, not the name. A list that would give a sprite another one's id fails the target. Use `Texture.Sprites`, it keeps the ids by name. A raw list has to give `m_InternalID` and `m_SpriteID` for every sprite: the old values as `ImporterExport -full` lists them, and new, unused ones for a new frame.
+
+### Audio
+
+`Audio` sets the import settings of audio files, with the names of the inspector. `ImporterExport` prints the same keys in `Summary`. A target has `Texture` or `Audio`, not both.
+
+```json
+{ "Targets": [ { "AssetPaths": ["Assets/Audio/Theme.wav"], "Audio": {
+    "LoadType": "Streaming", "Compression": "Vorbis", "Quality": 0.7, "Preload": false,
+    "Platforms": { "Android": { "SampleRateSetting": "OverrideSampleRate", "SampleRate": 22050 } } } } ] }
+```
+
+| Key | Values |
+| --- | --- |
+| `ForceToMono`, `Normalize`, `LoadInBackground`, `Ambisonic` | bool |
+| `LoadType` | `DecompressOnLoad`, `CompressedInMemory`, `Streaming` |
+| `Preload` | bool, Preload Audio Data. A new WAV can come in with it off |
+| `Compression` | `PCM`, `Vorbis`, `ADPCM`, or another `AudioCompressionFormat` name the platform has |
+| `Quality` | 0 to 1 |
+| `SampleRateSetting` | `PreserveSampleRate`, `OptimizeSampleRate`, `OverrideSampleRate` |
+| `SampleRate` | Hz, needs `OverrideSampleRate` |
+| `Platforms` | `{"<platform>": {"Override" (default true), "LoadType", "Preload", "Compression", "Quality", "SampleRateSetting", "SampleRate"}}`. A new override starts from the default settings, `"Override": false` removes it. Platform names: `Standalone`, `Android`, `iPhone`, `WebGL`, ... A platform whose build support is not installed may refuse an override |
+
+The plan lists `Audio.<key>` and `Audio.Platforms.<platform>`.
 
 ### Sprite sheets
 

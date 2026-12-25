@@ -238,7 +238,7 @@ namespace DotAsset
             {
                 foreach (string path in touched)
                 {
-                    JObject change = Change(old, so, path, wc.Scope);
+                    JObject change = Change(old, so, path, wc);
                     if (change != null)
                     {
                         wc.Changes.Add(change);
@@ -252,7 +252,7 @@ namespace DotAsset
             var applied = new SerializedObject(target);
             foreach (string path in written)
             {
-                JObject change = Change(so, applied, path, wc.Scope);
+                JObject change = Change(so, applied, path, wc);
                 if (change != null)
                 {
                     wc.Fail(null, "Unity changed " + (string)change["Property"] + " on " + Describe(target) + " after the write (OnValidate or a range check): wrote "
@@ -309,7 +309,7 @@ namespace DotAsset
         // {"Property", "Before", "After"} when the value at path differs between two SerializedObjects of one target,
         // or null. The values are shortened. When the difference is past what they show, the entry is about the first
         // value that differs, by its own path, and a long string is shown from there.
-        static JObject Change(SerializedObject was, SerializedObject now, string path, RefScope scope)
+        static JObject Change(SerializedObject was, SerializedObject now, string path, WriteContext wc)
         {
             SerializedProperty a = was.FindProperty(path);
             SerializedProperty b = now.FindProperty(path);
@@ -322,7 +322,7 @@ namespace DotAsset
             {
                 return null;
             }
-            ReadOptions opt = ReadOptions.ForPlan(scope);
+            ReadOptions opt = ReadOptions.ForPlan(wc.Scope, wc.Shown);
             JToken before = a != null ? ValueCodec.Read(a, opt) : JValue.CreateNull();
             JToken after = b != null ? ValueCodec.Read(b, opt) : JValue.CreateNull();
             if (a != null && b != null && JToken.DeepEquals(before, after))

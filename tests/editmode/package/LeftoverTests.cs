@@ -152,7 +152,9 @@ namespace DotAsset.Tests
             CollectionAssert.IsEmpty(HostRefresh.DirtyFiles());
         }
 
-        // A scene from --open-scene that uses the asset still does, and keeps its own unsaved changes.
+        // A scene from --open-scene that uses the asset still does, and keeps its own unsaved changes. The reference fails
+        // here when the drop destroys the objects instead of unloading them. The part on the scene's own changes has never
+        // failed, the drop only looks at asset files.
         [Test]
         public void AnOpenSceneKeepsItsReferenceAndItsChanges()
         {
@@ -167,6 +169,10 @@ namespace DotAsset.Tests
             user.gameObject.name = "Renamed";
             EditorSceneManager.MarkSceneDirty(open);
             Run("EditLeftoverProbe", "-apply -fail", Red, Stats);
+            CollectionAssert.IsEmpty(HostRefresh.DirtyFiles(), "nothing was dropped");
+            var held = new SerializedObject(user);
+            Assert.IsNotNull(held.FindProperty("material").objectReferenceValue, "the scene lost its material");
+            Assert.IsNotNull(held.FindProperty("any").objectReferenceValue, "the scene lost its asset");
             Assert.IsTrue(open.isDirty);
             Assert.AreEqual("Renamed", user.gameObject.name);
             Assert.IsTrue(EditorSceneManager.SaveScene(open));

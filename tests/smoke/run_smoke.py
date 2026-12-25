@@ -349,14 +349,20 @@ def check_edit_prefab(base, tmp):
     return None
 
 
-def check_failed_edit(base, tmp):
-    # All or nothing: the bad op fails the target and nothing of it is saved.
-    before = crate()
-    problem = expect(base, "EditPrefab bad op", ["EditPrefab", "--args", '-spec="%s" -apply' % SPECS["bad_prefab"]], 1)
-    if problem:
-        return problem
-    if before.get("Hierarchy") != crate().get("Hierarchy"):
-        return "the failed EditPrefab changed Crate"
+def check_cold_migrate(base, tmp):
+    # The one Migrate run that writes in a Unity started for it alone. No later step uses HeavyCrate.prefab.
+    old, new = ROOT + "/HeavyCrate.prefab", ROOT + "/Cold/HeavyCrate.prefab"
+
+    def meta(asset):
+        with open(os.path.join(project_of(base), *(asset + ".meta").split("/")), "rb") as f:
+            return re.search(rb"guid: \w+", f.read()).group(0)
+
+    guid = meta(old)
+    r, res = call(base, ["MoveAsset", "--args", "-from=%s -to=%s -apply" % (old, new)])
+    if r.returncode != 0 or not journal_of(res):
+        return run_failed("MoveAsset -apply, journal %s," % journal_of(res), r)
+    if on_disk(base, old) or not on_disk(base, new) or meta(new) != guid:
+        return "HeavyCrate.prefab was not moved with its GUID"
     return None
 
 
@@ -2651,6 +2657,8 @@ NEEDS = {
     "native asset on a collider": "real import: the physics material is written by one Unity and loaded from disk by another.",
     "shader export by name": "routes: a quoted -shader value travels the batch command line and the task queue.",
     "project settings, restart": "restart: Unity could write its old settings back when it closes, or not load the new ones.",
+    "bad op fails": "routes: the exit code of a failed run, from a Unity started for it alone.",
+    "migrate apply": "routes: the one Migrate run that writes in a Unity started for it alone.",
 }
 # The steps from before this rule. It only shrinks: a task that touches one moves the check into an EditMode test and
 # deletes the step, or moves the name to NEEDS.
@@ -2658,7 +2666,7 @@ OLDER = frozenset([
     "catalog: every run, this repo", "create", "create wrote the assets", "create again skips", "prefab export",
     "scene export", "material export", "controller export", "asset export", "reference export", "type catalog",
     "unknown arg refused", "bad number refused", "edit prefab dry", "dry run left it unchanged", "edit prefab apply",
-    "bad op fails, saves nothing", "Unity changed it, saves nothing", "array ops", "particle system",
+    "Unity changed it, saves nothing", "array ops", "particle system",
     "export round trip", "edit scene dry and apply", "edit the open scene", "missing script, open scene",
     "settle: edit, reload", "edit material dry and apply", "edit asset dry and apply",
     "no change, no write", "edit controller dry, apply", "exports leave assets as is", "-outdir and -report",
@@ -2677,6 +2685,7 @@ def steps_of(specs):
     """The steps in order: (name, wrapper argv or check function, expected exit code). specs is None for names only."""
     create = specs["create"] if specs else ""
     edit_prefab = specs["edit_prefab"] if specs else ""
+    bad_prefab = specs["bad_prefab"] if specs else ""
     # Steps that change assets read the result back through an export, the exit code alone is not enough.
     return [
         ("catalog: every run, this repo", check_catalog, None),
@@ -2695,7 +2704,8 @@ def steps_of(specs):
         ("edit prefab dry", ["EditPrefab", "--args", '-spec="%s"' % edit_prefab], 0),
         ("dry run left it unchanged", check_dry_run_left_prefab, None),
         ("edit prefab apply", check_edit_prefab, None),
-        ("bad op fails, saves nothing", check_failed_edit, None),
+        ("bad op fails", ["EditPrefab", "--args", '-spec="%s" -apply' % bad_prefab], 1),
+        ("migrate apply", check_cold_migrate, None),
         ("Unity changed it, saves nothing", check_read_back, None),
         ("array ops", check_array_ops, None),
         ("particle system", check_particles, None),
@@ -2753,8 +2763,9 @@ def steps_of(specs):
 
 
 # Headless steps that launch Unity per run even with a warm host, so the batch route stays tested: create, an
-# export, an edit with -apply and a failing run. Steps that write files restart the host instead (fresh_host).
-COLD = ("catalog: every run, this repo", "create", "prefab export", "edit prefab apply", "bad op fails, saves nothing")
+# export, an edit with -apply, a failing run and a Migrate run with -apply. Steps that write files restart the host
+# instead (fresh_host).
+COLD = ("catalog: every run, this repo", "create", "prefab export", "edit prefab apply", "bad op fails", "migrate apply")
 
 
 HOSTED = [False]

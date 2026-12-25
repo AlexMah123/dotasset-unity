@@ -23,6 +23,7 @@ namespace DotAsset
     //   {"Kind": "AnimationClip", "Path": "Assets/Anim/Walk.anim", "FrameRate": 30, "Legacy": false, "Settings": {...}, "Ops": [...]}
     //   {"Kind": "Scene", "Path": "Assets/Scenes/Test.unity", "Setup": "Empty" | "Default", "Ops": [...]}
     // An existing path is skipped with a warning, never overwritten. Each entry is all or nothing.
+    // -rebuild builds an existing prefab again from its entry, see PrefabRebuild.
     // Usage: dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
     // Documentation~/Import.md
     public sealed class CreateAssetCommand : DotAssetCommand
@@ -46,7 +47,7 @@ namespace DotAsset
 
         public override IEnumerable<string> Arguments
         {
-            get { return new[] { "spec" }; }
+            get { return new[] { "spec", "rebuild" }; }
         }
 
         public override ExitCode Execute(RunContext ctx)
@@ -150,7 +151,15 @@ namespace DotAsset
                 }
             }
 
+            bool rebuild = ctx.Args.Has("rebuild");
+            if (rebuild && !AssetScan.IsForceText())
+            {
+                ctx.Log.Error("-rebuild rewrites YAML, set Project Settings > Editor > Asset Serialization Mode to Force Text first");
+                return ExitCode.Refused;
+            }
             int created = 0;
+            int rebuilt = 0;
+            int same = 0;
             int existed = 0;
             for (int i = 0; i < entries.Count; i++)
             {
@@ -158,9 +167,12 @@ namespace DotAsset
                 string kind = Json.Str(entry, "Kind");
                 string path = DotAssetPaths.Normalize(Json.Str(entry, "Path"));
                 ctx.Progress(i, entries.Count, path);
-                if (kind == "Folder" ? AssetDatabase.IsValidFolder(path) : AssetDatabase.GetMainAssetTypeAtPath(path) != null)
+                bool exists = kind == "Folder" ? AssetDatabase.IsValidFolder(path) : AssetDatabase.GetMainAssetTypeAtPath(path) != null;
+                bool again = exists && rebuild && kind == "Prefab";
+                if (exists && !again)
                 {
-                    ctx.Log.Warn(path + " already exists, skipped");
+                    ctx.Log.Warn(path + " already exists, skipped" + (rebuild ? ", -rebuild works for prefabs only"
+                        : kind == "Prefab" ? ", -rebuild builds it again from the spec" : string.Empty));
                     existed++;
                     continue;
                 }
@@ -174,6 +186,7 @@ namespace DotAsset
                 createdFolders.Clear();
                 string error = null;
                 bool ok;
+                bool changed = true;
                 try
                 {
                     switch (kind)
@@ -191,7 +204,7 @@ namespace DotAsset
                             ok = CreateMaterial(ctx, entry, path, out error);
                             break;
                         case "Prefab":
-                            ok = CreatePrefab(ctx, entry, path, out error);
+                            ok = CreatePrefab(ctx, entry, path, again, out changed, out error);
                             break;
                         case "PrefabVariant":
                             ok = CreateVariant(ctx, entry, path, out error);
@@ -231,11 +244,23 @@ namespace DotAsset
                     RemoveCreatedFolders(ctx);
                     continue;
                 }
+                if (!changed)
+                {
+                    same++;
+                    ctx.Log.Info(path + ": the values are already there, not saved");
+                    continue;
+                }
                 ctx.WarnIfSavedWithErrors(path);
+                if (again)
+                {
+                    rebuilt++;
+                    ctx.Log.Info("rebuilt " + kind + " " + path);
+                    continue;
+                }
                 created++;
                 ctx.Log.Info("created " + kind + " " + path);
             }
-            ctx.Log.Info("created " + created + ", already existed " + existed + ", failed " + ctx.FailedTargets.Count);
+            ctx.Log.Info("created " + created + (rebuild ? ", rebuilt " + rebuilt + ", unchanged " + same : string.Empty) + ", already existed " + existed + ", failed " + ctx.FailedTargets.Count);
             return ctx.FailedTargets.Count > 0 ? ExitCode.Failed : ExitCode.Success;
         }
 
@@ -533,9 +558,15 @@ namespace DotAsset
             return Shader.Find("Standard");
         }
 
-        static bool CreatePrefab(RunContext ctx, JToken entry, string path, out string error)
+        // again: a prefab is at path and is built again from the entry. changed is false when that made no difference.
+        static bool CreatePrefab(RunContext ctx, JToken entry, string path, bool again, out bool changed, out string error)
         {
-            error = null;
+            changed = true;
+            error = again ? PrefabRebuild.Refused(ctx, path) : null;
+            if (error != null)
+            {
+                return false;
+            }
             if (!path.EndsWith(".prefab"))
             {
                 error = "a prefab path ends in .prefab";
@@ -592,7 +623,7 @@ namespace DotAsset
                     error = editor.Errors[0];
                     return false;
                 }
-                return SavePrefab(ctx, root, path, out error);
+                return again ? PrefabRebuild.Save(ctx, root, path, out changed, out error) : SavePrefab(ctx, root, path, out error);
             }
             finally
             {

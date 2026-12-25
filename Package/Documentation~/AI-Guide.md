@@ -21,6 +21,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Do a job of your project's own that no run here does (write a run in C#) | your own `DotAssetCommand`, see [Own-Runs.md](Own-Runs.md) | any |
 | Create folders, ScriptableObjects, materials, prefabs, variants, controllers, animation clips, scenes | `CreateAsset` | Import |
 | Create physics materials, render textures, terrain layers, avatar masks, override controllers, lighting settings | `CreateAsset` (`Kind` `Native`) | Import |
+| Build a prefab again from its changed spec, and keep the links to it | `CreateAsset` with `-rebuild` | Import |
 | Add, delete, rename, move GameObjects in a prefab; add or remove components; set fields and references | `EditPrefab` | Edit |
 | The same in a scene, including a scene open in the editor | `EditScene` | Edit |
 | Copy a GameObject with everything below it, place it where it belongs | `EditPrefab` / `EditScene` op `Duplicate` with `Position` | Edit |
@@ -277,5 +278,5 @@ Not promised: the wording of log lines, summaries and plan `Detail` (the `error:
 | A headless run times out or cannot start | A first start imports the project: raise `--timeout` or keep an editor open. A project that does not compile cannot run headless, the wrapper prints the `error CS` lines |
 | `--serve` ends with `Unity exited with ... before its task queue came up` | Often the project does not compile. The lines below it show the `error CS` lines and the host's log, `Library/DotAsset/Queue/batch/serve.unity.log` |
 | A picture of the game taken in a `--serve` host is plain grey | The host was started without `--graphics` and has no graphics device. `--quit` it and start it with `--serve --graphics`, or take the picture in a [PlayMode test](Game-Start.md#pictures-of-the-game) with Unity closed |
-| `CreateAsset` with a changed spec changes nothing | It skips what exists, and exits 0. See [Change what a spec made](Import.md#change-what-a-spec-made) |
+| `CreateAsset` with a changed spec changes nothing | It skips what exists, and exits 0. For a prefab add `-rebuild`. See [Change what a spec made](Import.md#change-what-a-spec-made) |
 | `shader <name> does not compile` (`CreateAsset`, `EditMaterial`) | No material on that shader is written. Fix the shader, then run the spec again. Unity 6000.7 compiles a shader only when something draws with it: until then neither these runs nor `AuditMaterial` M2 know its errors |

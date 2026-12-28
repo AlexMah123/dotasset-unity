@@ -32,7 +32,7 @@ DotAsset is one of the pieces. It does not compile, test or build your game.
 | :-- | :-- |
 | C# code, shaders, input actions | Text files, written by you or an agent |
 | Prefabs, scenes, materials, data assets, import and project settings | DotAsset |
-| Compiling, tests, builds | The [Unity CLI](https://unity.com/blog/meet-the-unity-cli), or an MCP server |
+| Compiling, tests, builds, [pictures of editor windows](Package/Documentation~/Unity-CLI-and-MCP.md#pictures-of-the-editor) | The [Unity CLI](https://unity.com/blog/meet-the-unity-cli), or an MCP server |
 | Models, textures, sounds | Your usual programs. Unity imports the files, DotAsset sets how and checks them |
 
 No Unity project yet? [Game-Start](Package/Documentation~/Game-Start.md) goes from an empty folder to a project with a passing test and a Windows build, without opening a Unity window. It also says what the first steps of a real game taught, such as [pictures of the game](Package/Documentation~/Game-Start.md#pictures-of-the-game) and [several agents at once](Package/Documentation~/Game-Start.md#several-agents-at-once).

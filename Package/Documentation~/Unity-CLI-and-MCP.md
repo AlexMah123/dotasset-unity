@@ -56,11 +56,23 @@ unity cmd job batch --operations '[{"command":"asset write_text","params":{"path
 
 No command in the 0.9.1 list repoints references from one asset or script to another across scenes, prefabs and assets, or refuses to delete an asset that another asset or a project setting still references. Doing this through `eval` means writing the C# yourself.
 
-## Capture commands
+## Pictures of the editor
 
-Seen in beta.13:
+Tried on 2026-12-28 with Unity CLI 1.4.0 and `com.unity.pipeline` 1.2.0. `capture editor_window` writes any open editor window to a PNG, the Inspector for example, `capture scene_view` the Scene view and `capture game_view` the Game view. `capture screenshot` from the betas is gone.
 
-`capture game_view`, `capture scene_view` and `capture screenshot`.
+A picture of the Inspector, in Bash:
+
+```bash
+unity command gameobject set_selection --paths '["Assets/Prefabs/Crate.prefab"]'
+unity command script eval 'UnityEditor.ActiveEditorTracker.sharedTracker.ForceRebuild();'
+unity command capture editor_window --window Inspector --output-path Screenshots/inspector.png
+```
+
+- The second line is needed when the editor is minimized, as after `--launch`: the Inspector does not follow the selection there, and the picture is an empty grey window.
+- `--paths` takes a list. A plain path is refused.
+- `capture scene_view --source screen` shows the Scene window with its toolbars and gizmos, without `--source` only the scene.
+- It needs an editor with windows. A headless Unity, a `--serve` host too, draws none, and `capture editor_window` fails there.
+- To check values, an export is cheaper than a picture: it gives them as text, in a headless Unity too.
 
 ## `unity mcp`
 

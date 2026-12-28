@@ -11,7 +11,7 @@ description: Create, read, edit, move and audit Unity assets (prefabs, scenes, c
 2. Put `dotasset.py` at the project root: **Copy dotasset.py** in `Window > DotAsset`, or from `Library/PackageCache/com.alexmah.dotasset@*/Scripts~/`.
 3. Copy this file to `.claude/skills/dotasset/`.
 
-Full manual: the package's `Documentation~/AI-Guide.md`. New project: `Game-Start.md`. Own C# runs: `Own-Runs.md`.
+Full manual: the package's `Documentation~/AI-Guide.md`. New project: `Game-Start.md`. Own C# runs: `Own-Runs.md`. Screenshots: `Unity-CLI-and-MCP.md`.
 
 ## Call
 
@@ -20,16 +20,16 @@ python dotasset.py <RunName> "<AssetList>" --args "<-key=value ...>" --agent
 ```
 
 - Python 3.8+. `-apply` and the run's arguments go inside `--args`.
-- Run in the project, or pass `--project DIR`. It uses the open editor, else headless Unity. Many runs: `--serve` a host (`--launch` opens the editor), `--quit` closes it.
-- Output: `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` or `log:` lines. The wrapper's own start with `[dotasset]`. No `exit` line: use the process exit code.
+- Run in the project, or pass `--project DIR`. Uses the open editor, else headless Unity. Many runs: `--serve` a host (`--launch` opens the editor), `--quit` closes it.
+- Output: `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` or `log:` lines. The wrapper's start with `[dotasset]`. No `exit` line: use the process exit code.
 - `--list` prints every run, its `out:` JSON the arguments.
-- Also MCP tools (`--mcp`) or Unity CLI (`unity command dotasset run`).
+- Also MCP tools (`--mcp`), Unity CLI (`unity command dotasset run`).
 
 ## Create and edit
 
 Write a spec, pass `--args '-spec="C:/temp/s.json"'`, no AssetList.
 
-`CreateAsset` writes at once (no `-apply`) and skips what exists. `-rebuild` remakes a prefab from its full spec: links stay, hand edits are lost. Kinds: `Folder`, `ScriptableObject`, `Material`, `Prefab`, `PrefabVariant`, `AnimatorController`, `AnimationClip`, `Scene`, `FontAsset` (TextMeshPro), `Native` (physics material etc.).
+`CreateAsset` writes at once (no `-apply`), skips what exists. `-rebuild` remakes a prefab from its full spec: links stay, hand edits are lost. Kinds: `Folder`, `ScriptableObject`, `Material`, `Prefab`, `PrefabVariant`, `AnimatorController`, `AnimationClip`, `Scene`, `FontAsset` (TextMeshPro), `Native` (physics material).
 
 ```json
 { "Assets": [
@@ -52,7 +52,7 @@ Edits (`EditPrefab`, `EditScene`, `EditAsset`, `EditProjectSettings`, `EditMater
 Hierarchy ops: `AddGameObject`, `AddPrefabInstance`, `Duplicate`, `Delete`, `Rename`, `Reparent`, `SetGameObject`, `AddComponent`, `RemoveComponent`, `Set`, `RevertOverrides`, `UnpackPrefab`, `RemoveMissingScripts`.
 The first three take `Name`, `Position`, `Rotation`, `Scale`. `Rename` takes `NewName`.
 
-Paths start at the root, which is named after the prefab file: `Player/Model/Hand.R`. A reference is a value in `Properties`: an asset `"m_Materials": ["Assets/M/Red.mat"]`; in the same prefab or scene `"target": {"Object": "Player/Hand", "Component": "Transform"}`; a sub-asset `{"Asset": "Assets/A.png", "Sub": "name"}`; `null` clears.
+Paths start at the root, named after the prefab file: `Player/Model/Hand.R`. References in `Properties`: an asset `"m_Materials": ["Assets/M/Red.mat"]`; in the same prefab or scene `"target": {"Object": "Player/Hand", "Component": "Transform"}`; a sub-asset `{"Asset": "Assets/A.png", "Sub": "name"}`; `null` clears.
 
 The next run sees files you write (scripts, PNGs). Read its warnings.
 

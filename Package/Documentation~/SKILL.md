@@ -29,7 +29,7 @@ python dotasset.py <RunName> "<AssetList>" --args "<-key=value ...>" --agent
 
 Write a spec, pass `--args '-spec="C:/temp/s.json"'`, no AssetList.
 
-`CreateAsset` writes at once (no `-apply`), skips what exists. `-rebuild` remakes a prefab from its full spec: links stay, hand edits are lost. Kinds: `Folder`, `ScriptableObject`, `Material`, `Prefab`, `PrefabVariant`, `AnimatorController`, `AnimationClip`, `Scene`, `FontAsset` (TextMeshPro), `Native` (physics material).
+`CreateAsset` writes at once (no `-apply`), skips what exists. `-rebuild` remakes a prefab from its full spec: links stay, hand edits are lost. Kinds: `Folder`, `ScriptableObject`, `Material`, `Prefab`, `PrefabVariant`, `AnimatorController`, `AnimationClip`, `Scene`, `FontAsset` (TextMeshPro), `Native` (see `Import.md`).
 
 ```json
 { "Assets": [

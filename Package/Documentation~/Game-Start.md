@@ -61,16 +61,16 @@ cd MyGame
 
 ## 3. Git and the project's rules (2 s)
 
-Two files belong in the project folder: `.gitignore` and `CLAUDE.md`, the rules for agents that work on the game. If you have this page as a file, copy them from the folder `GameTemplate` next to it: `gitignore.txt` becomes `.gitignore`, `CLAUDE.md` keeps its name. Otherwise download them:
+Three files belong in the project folder: `.gitignore`, `CLAUDE.md` (the rules for agents that work on the game) and `.gitattributes`. If you have this page as a file, copy the first two from the folder `GameTemplate` next to it: `gitignore.txt` becomes `.gitignore`, `CLAUDE.md` keeps its name. Otherwise download the two:
 
 ```bash
 curl.exe -fsSL -o .gitignore https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.1.1/Package/Documentation~/GameTemplate/gitignore.txt
 curl.exe -fsSL -o CLAUDE.md https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.1.1/Package/Documentation~/GameTemplate/CLAUDE.md
 ```
 
-They print nothing when they work. Check that both files exist, then:
+They print nothing when they work. Check that both files exist.
 
-A third file, `.gitattributes`, keeps Unity's files with the line endings it writes, and puts large files into Git LFS. Set it up before the first commit: GitHub refuses a file over 100 MB, and moving a file to LFS later rewrites the history.
+Write the third, `.gitattributes`, yourself. It keeps Unity's files with the line endings it writes, and puts large files into Git LFS. Set it up before the first commit: GitHub refuses a file over 100 MB, and moving a file to LFS later rewrites the history.
 
 ```
 * text=auto eol=lf
@@ -83,6 +83,8 @@ A third file, `.gitattributes`, keeps Unity's files with the line endings it wri
 *.mp3 filter=lfs diff=lfs merge=lfs -text
 *.ogg filter=lfs diff=lfs merge=lfs -text
 ```
+
+Then make the first commit:
 
 ```bash
 git init -b main

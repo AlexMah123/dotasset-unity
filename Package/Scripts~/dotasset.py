@@ -1762,7 +1762,9 @@ MCP_TOOLS = [
          "timeout": {"type": "integer", "minimum": 1, "description": "Seconds to wait (default: the wrapper's --timeout). A run that outlasts it can still "
                                                                       "finish and write, its task: line names the task for dotasset.py --result"}}}},
     {"name": "dotasset_list",
-     "description": "Every DotAsset run the project knows, with its group, summary and arguments",
+     "description": "Lists every DotAsset run the project knows, the project's own included, one line each: "
+                    "RunName (Group): Summary. -arguments. Call it when you do not know a run's name or its arguments. "
+                    "It changes nothing. The keys of a -spec file are not in it, the manual has them",
      "inputSchema": {"type": "object", "properties": {}}},
 ]
 

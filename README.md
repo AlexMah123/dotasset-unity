@@ -37,7 +37,7 @@ DotAsset is one of the pieces. It does not compile, test or build your game.
 
 No Unity project yet? [Game-Start](Package/Documentation~/Game-Start.md) goes from an empty folder to a project with a passing test and a Windows build, without opening a Unity window. It also says what the first steps of a real game taught, such as [pictures of the game](Package/Documentation~/Game-Start.md#pictures-of-the-game) and [several agents at once](Package/Documentation~/Game-Start.md#several-agents-at-once).
 
-It has been used this way for the first steps of one game so far, on Unity 6.7 with URP. How a game looks and plays still needs a person to try it.
+It has been used this way for one game so far, through three playable builds, on Unity 6.7 with URP. How a game looks and plays still needs a person to try it.
 
 ## Try it in five minutes
 
@@ -46,7 +46,7 @@ You need Unity 2022.3 or 6000.x on Windows (signed in once in Unity Hub), Git on
 **1. Add the package.** In Unity: Window > Package Manager > + > Add package from git URL.
 
 ```
-https://github.com/AlexMah123/dotasset-unity.git?path=/Package
+https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v1.1.1
 ```
 
 Without a Unity window, add it to `dependencies` in `Packages/manifest.json` instead:
@@ -55,12 +55,12 @@ Without a Unity window, add it to `dependencies` in `Packages/manifest.json` ins
 "com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v1.1.1"
 ```
 
-`#v1.1.1` pins the version, in the window too. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
+`#v1.1.1` pins the release. Without it you get the newest state of the repository, unreleased work included. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
 
 **2. Get the wrapper.** In `Window > DotAsset`, click **Copy dotasset.py**. It puts one Python file without dependencies at the project root. Without a window, download the same file (in PowerShell write `curl.exe`):
 
 ```bash
-curl -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.1.1/Package/Scripts~/dotasset.py
+curl -fsSL -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.1.1/Package/Scripts~/dotasset.py
 ```
 
 Copy it again after every upgrade. An old copy prints a warning. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
@@ -134,7 +134,7 @@ The export is a JSON file under `Library/DotAsset/Export/`. It lists the values 
 | **Migrate**: changes across the project | `MoveAsset` `DuplicateAsset` `DeleteAsset` `ResaveAsset` `RemapReference` `RemapScript` `RenameField` `RenameSerializeReferenceType` `RemoveMissingScripts` `RebindAnimation` `RenameShaderProperty` `UndoRun` |
 | **Audit**: find problems | `AuditMissingReference` `AuditTexture` `AuditMaterial` `AuditMesh` `AuditAudio` `AuditUnusedAsset` |
 
-The groups fit together: an export's `Properties` block is what a `Set` op takes, and an audit writes a `.fix.json` that the matching run takes as it is. `python dotasset.py --list` prints every run, your own included.
+The groups fit together: an export's `Properties` block is what a `Set` op takes, and most audits write a `.fix.json` that the matching run takes as it is. `python dotasset.py --list` prints every run, your own included.
 
 ## Supported assets
 
@@ -254,7 +254,7 @@ Checked 2026-12-23 and 2026-12-24 from documentation and source code. The other 
 | A task waits and never runs | The editor is compiling, importing, paused, in play mode or showing a dialog. Check `--status` |
 | `another DotAsset headless run has the project, waiting` | Runs without a window take turns. For many runs, start `--serve` once |
 | `--launch` times out | Compile errors, a Safe Mode prompt or a license dialog. The error names the log |
-| A scene cannot be created | The editor shows an Untitled scene with unsaved changes, or next to other scenes. Save it, or open a saved scene with `--open-scene` |
+| A scene cannot be created | An Untitled scene is open in the editor, and it has unsaved changes or is open together with other scenes. Save it, or open a saved scene with `--open-scene` |
 | `--quit` is refused | Unsaved changes, or another caller started that editor. Check before `--force` or `--not-mine` |
 
 ## Documentation

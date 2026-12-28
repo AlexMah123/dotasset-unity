@@ -1,6 +1,6 @@
 # Unity CLI and MCP: what they do today
 
-What Unity's own CLI and MCP server do for asset changes, tested on a real editor, and where DotAsset fits next to them. Both Unity tools change quickly, so every finding carries the version it was tested on. Those versions are betas and previews. CLI 1.0.0 and `com.unity.pipeline` 1.0.0 came out in November 2026, and only [`dotasset run` through the CLI](#dotasset-run-through-the-cli) has been checked on the stable releases (2026-12-23, CLI 1.4.0, Pipeline 1.2.0).
+What Unity's own CLI and MCP server do for asset changes, tested on a real editor, and where DotAsset fits next to them. Both Unity tools change quickly, so every finding carries the version it was tested on. Checked on the stable releases (CLI 1.4.0, Pipeline 1.2.0): [`dotasset run` through the CLI](#dotasset-run-through-the-cli) and `unity mcp --tools` on 2026-12-23, [pictures of the editor](#pictures-of-the-editor) on 2026-12-28. Everything else is from the beta test below, or from release notes where it says so.
 
 **Tested on:** 2026-10-30, Unity 6000.6.7f1, `com.unity.pipeline` 0.9.1-exp.1, Unity CLI 1.0.0-beta.13, Windows. A blank project with only the Pipeline package and the Input System added.
 
@@ -12,9 +12,9 @@ What Unity's own CLI and MCP server do for asset changes, tested on a real edito
 | Does a dry run execute anything? | No. It only validates the ops, so it shows nothing about what would change |
 | Is there a command that repoints references from one asset to another? | No |
 | Does a failed op make the CLI exit non-zero? | Not inside a batch: the batch exits 0 with `"success": true` |
-| Does `unity mcp` let you load only some tools? | No. Every tool is listed every time (about 26k tokens) |
+| Does `unity mcp` let you load only some tools? | Yes, with `--tools <list>` (tried on CLI 1.4.0). Without it every tool is listed every time (about 26k tokens) |
 
-Since then (release notes read 2026-11-01, not tested): beta.14 (2026-10-21) adds `unity mcp --tools <list>` and `--exclude-tools <list>`, so an agent can load only some tools (`--tools` did so in CLI 1.4.0, tried 2026-12-23). Its notes mention no change to the other answers above.
+`--exclude-tools <list>` leaves tools out (release notes of beta.14, not tested). The notes read on 2026-11-01 mention no change to the other answers above.
 
 ## Calling commands
 
@@ -24,19 +24,11 @@ unity cmd asset write_text --path Assets/A.txt --contents "a"
 ```
 
 - Parameters are `--name value`. `name=value` is rejected with `INVALID_COMMAND_ARGS`.
-- A misspelled parameter name (for example `--content` for `--contents`) can come back as "Command Not Found" with exit code 6, not as an argument error.
-- `unity list --json` printed every command and its parameters (about 144 KB) in beta.13. It was removed in beta.15. Beta.16 has `--format json`, which prints the result without the envelope (release notes, not tested).
+- `--format json` prints the result without the envelope (release notes of beta.16, not tested). `unity list --json` from the betas is gone.
 
 ## Exit codes
 
-Superseded: this table and the misspelled-parameter note above are from the beta.13 test of 2026-10-30. For `dotasset run`, retested 2026-12-23 on CLI 1.4.0, see [`dotasset run` through the CLI](#dotasset-run-through-the-cli).
-
-| Case | Exit code |
-| :-- | :-: |
-| Command succeeded | 0 |
-| Bad arguments | 1 |
-| Server-side failure (`COMMAND_FAILED`) | 6 |
-| `job batch` where an op failed | **0** |
+For `dotasset run` on CLI 1.4.0 see [`dotasset run` through the CLI](#dotasset-run-through-the-cli). In the beta.13 test a server-side failure (`COMMAND_FAILED`) exited 6, and a `job batch` where an op failed exited **0**.
 
 A batch reports each op's failure only inside the JSON (`results[].success`, plus `valid` and `applied` counts). A script or agent has to parse the output; the exit code alone does not say an op failed.
 
@@ -77,8 +69,8 @@ unity command capture editor_window --window Inspector --output-path Screenshots
 ## `unity mcp`
 
 - Runs a stdio MCP server. Its only subcommand in beta.13 is `configure`.
-- `tools/list` returns 166 tools in one response of about 104 KB (roughly 26k tokens). There is no pagination and no option to load a subset.
-- An agent pays that cost every session before making any call.
+- `tools/list` returns 166 tools in one response of about 104 KB (roughly 26k tokens). There is no pagination. `--tools <list>` loads only the tools you name.
+- Without `--tools`, an agent pays that cost every session before making any call.
 
 For comparison, one DotAsset run prints about 170–380 bytes (roughly 50–100 tokens) plus one line per target: a RemapReference migration printed 254–381 bytes and an EditMaterial dry run 170–235 bytes.
 
@@ -94,7 +86,7 @@ Use the Unity CLI and `unity mcp` for general editor work: installs, builds, tes
 
 DotAsset does not add editor control (running C#, compiling, tests, builds, play mode, captures). Those stay with the Unity CLI and MCP servers. DotAsset grows by asset type and by migration instead.
 
-Since DotAsset 0.11.0 the two meet: with `com.unity.pipeline` installed, `unity command dotasset run` and `unity command dotasset list` call DotAsset in the open editor or a warm `--serve` host, and `unity mcp` lists them. `unity command job batch` refuses `dotasset run`, so no batch claims to revert a DotAsset write. Tested 2026-12-23 with Pipeline 1.2.0 and CLI 1.4.0, see [`dotasset run` through the CLI](#dotasset-run-through-the-cli).
+With `com.unity.pipeline` installed, `unity command dotasset run` and `unity command dotasset list` call DotAsset in the open editor or a warm `--serve` host, and `unity mcp` lists them. `unity command job batch` refuses `dotasset run`, so no batch claims to revert a DotAsset write. Tested 2026-12-23 with Pipeline 1.2.0 and CLI 1.4.0, see [`dotasset run` through the CLI](#dotasset-run-through-the-cli).
 
 ## `dotasset run` through the CLI
 

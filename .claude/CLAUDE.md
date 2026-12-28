@@ -48,7 +48,7 @@ On Unity 2022.3.18 the whole EditMode suite crashes the editor in the setup of `
 
 ## Versioning and release
 
-The version lives in `Package/Editor/Core/DotAssetVersion.cs`, `Package/package.json` and `VERSION` in `Package/Scripts~/dotasset.py`. The README, `SKILL.md`, `Game-Start.md`, `Export.md` and the two GameTemplate files name it too, the unit tests find one left behind. Change all and add `### <version>` at the top of `Version.md`.
+The version lives in `Package/Editor/Core/DotAssetVersion.cs`, `Package/package.json` and `VERSION` in `Package/Scripts~/dotasset.py`. The README, `SKILL.md`, `Game-Start.md`, `Export.md`, `Package/Documentation~/GameTemplate/CLAUDE.md` and `Docs/Development.md` name it too, the unit tests find one left behind. `Docs/Comparison.md` names it as well, and no test checks that one. Change all and add `### <version>` at the top of `Version.md`.
 
 Patch for fixes, test upgrades and docs. Minor for anything new to call: a run, op, spec key, argument or wrapper option. A breaking change is a major, only when the owner asks for it. What is deprecated keeps working until then, with a warning. A verified fix ships as its own patch release, a minor carries the new features plus only the fixes found while building them.
 
@@ -88,4 +88,4 @@ Name suffix `Export` is Export, suffix `Import` or prefix `Create` is Import, pr
 5. `python tools/gen_meta.py` (git-installed packages ignore files without a `.meta`)
 6. Write its EditMode test (a unit test requires one). Update `Package/Documentation~/<Group>.md`, `Package/Documentation~/SKILL.md`, the decision table in `Package/Documentation~/AI-Guide.md`, the README matrix for a new asset type, and `Version.md`
 7. `python tools/compile_check.py` and `python -m unittest discover -s tests`
-8. A smoke step only for what one process cannot show, reading the result back through an export, never the exit code alone: name the reason in `NEEDS` in `tests/smoke/run_smoke.py`, then run `python tests/smoke/run_smoke.py --project <test project> --clean` headless and with the editor open. Otherwise the check is an EditMode test
+8. A smoke step only for what one process cannot show, reading the result back through an export, never the exit code alone: name the reason in `NEEDS` in `tests/smoke/run_smoke.py`, then run `python tools/on_project.py --project <test project> -- python tests/smoke/run_smoke.py --project <test project> --clean` headless and with the editor open. Otherwise the check is an EditMode test

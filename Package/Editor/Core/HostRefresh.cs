@@ -143,7 +143,7 @@ namespace DotAsset
                 yield return Unsaved(stage.assetPath, stage.assetPath + " is open in Prefab Mode with unsaved changes",
                     "Save or discard them first");
             }
-            foreach (string path in DirtyFiles())
+            foreach (string path in DirtyFiles().Where(p => !headless || !IsDynamicFont(p)))
             {
                 yield return Unsaved(path, path + " has unsaved changes in the editor", OpenWork.SaveHow(path));
             }
@@ -162,6 +162,22 @@ namespace DotAsset
         static KeyValuePair<Held, string> Found(Held held, string text)
         {
             return new KeyValuePair<Held, string>(held, text);
+        }
+
+        // A font asset that takes in each new letter a text lays out, which marks it as changed though nobody changed it. The
+        // letters come again with the next text. Read by its field, TextMeshPro may not be in the project.
+        internal static bool IsDynamicFont(string path)
+        {
+            Type type = AssetDatabase.GetMainAssetTypeAtPath(path);
+            if (type == null || (type.FullName != "TMPro.TMP_FontAsset" && type.FullName != "UnityEngine.TextCore.Text.FontAsset"))
+            {
+                return false;
+            }
+            using (var font = new SerializedObject(AssetDatabase.LoadMainAssetAtPath(path)))
+            {
+                SerializedProperty mode = font.FindProperty("m_AtlasPopulationMode");
+                return mode != null && mode.intValue != 0;
+            }
         }
 
         // Files of the project that hold unsaved changes in memory: main and sub-assets, import settings, project settings.

@@ -24,6 +24,10 @@ namespace DotAsset
             var urp = new HashSet<string>(UrpSave.Marked.Except(marked), StringComparer.Ordinal);
             var left = HostRefresh.DirtyObjects().Where(o => !before.Contains(o.Value) && !urp.Contains(o.Value))
                 .GroupBy(o => o.Value).OrderBy(g => g.Key, StringComparer.Ordinal).ToList();
+            if (!failed && !dryRun)
+            {
+                left.RemoveAll(g => HostRefresh.IsDynamicFont(g.Key));
+            }
             if (left.Count == 0)
             {
                 return null;

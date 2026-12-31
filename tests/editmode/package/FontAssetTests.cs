@@ -192,6 +192,49 @@ namespace DotAsset.Tests
             Assert.AreEqual(before, InMemory(), "a failed entry leaves objects in memory");
         }
 
+        // Laying out a new letter writes it into a dynamic font. No run did that, and there is nothing to save by hand.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OnlyWhatATextWritesIntoADynamicFontIsNoUnsavedWork(bool dynamic)
+        {
+            TMP_FontAsset font = TMP_FontAsset.CreateFontAsset(AssetDatabase.LoadAssetAtPath<UnityEngine.Font>(Font));
+            string path = Folder + "/Living SDF.asset";
+            AssetDatabase.CreateAsset(font, path);
+            AssetDatabase.AddObjectToAsset(font.atlasTexture, font);
+            AssetDatabase.AddObjectToAsset(font.material, font);
+            AssetDatabase.SaveAssetIfDirty(font);
+            Assert.AreEqual(AtlasPopulationMode.Dynamic, font.atlasPopulationMode);
+            CollectionAssert.DoesNotContain(HostRefresh.DirtyFiles(), path);
+            var leftovers = new Leftovers();
+            var go = new GameObject("Label");
+            try
+            {
+                var text = go.AddComponent<TextMeshPro>();
+                text.font = font;
+                text.text = "Quay \u00e9\u00df";
+                text.ForceMeshUpdate();
+                Assert.IsTrue(font.HasCharacter('\u00df'), "it was written into the font");
+                string reason;
+                if (!dynamic)
+                {
+                    font.atlasPopulationMode = AtlasPopulationMode.Static;
+                    StringAssert.Contains(path, leftovers.AfterRun(false, false));
+                    Assert.AreNotEqual(HostRefresh.Held.Nothing, HostRefresh.Look(true, out reason));
+                    return;
+                }
+                CollectionAssert.Contains(HostRefresh.DirtyFiles(), path);
+                Assert.IsNull(leftovers.AfterRun(false, false));
+                HostRefresh.Look(true, out reason);
+                StringAssert.DoesNotContain(path, reason ?? string.Empty, "a host would import nothing new");
+                HostRefresh.Look(false, out reason);
+                StringAssert.Contains(path, reason, "in an open editor it may be somebody's work");
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
+
         static TMP_FontAsset FromDisk()
         {
             AssetDatabase.ImportAsset(Made, ImportAssetOptions.ForceUpdate);

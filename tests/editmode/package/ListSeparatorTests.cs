@@ -8,6 +8,8 @@ namespace DotAsset.Tests
     {
         [TestCase("DeleteAsset", ";")]
         [TestCase("DeleteAsset", " ")]
+        [TestCase("DeleteAsset", "|")]
+        [TestCase("MaterialExport", "|")]
         [TestCase("MaterialExport", ";")]
         [TestCase("ResaveAsset", ";")]
         public void APathThatIsSeveralNamesTheComma(string run, string separator)

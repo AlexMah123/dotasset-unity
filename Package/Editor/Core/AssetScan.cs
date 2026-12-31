@@ -155,12 +155,12 @@ namespace DotAsset
             return "no asset at " + path + Waiting(path) + SeveralPaths(path);
         }
 
-        static readonly Regex JoinedPaths = new Regex(@";|\s(Assets|Packages)/");
+        static readonly Regex JoinedPaths = new Regex(@"[;|]|\s(Assets|Packages)/");
 
         // What such an error adds when the text reads like several paths, an AssetList is split at commas only.
         internal static string SeveralPaths(string path)
         {
-            return !string.IsNullOrEmpty(path) && JoinedPaths.IsMatch(path) ? ". Several paths are separated by a comma, not by ';' or a space" : string.Empty;
+            return !string.IsNullOrEmpty(path) && JoinedPaths.IsMatch(path) ? ". Several paths are separated by a comma, not by ';', '|' or a space" : string.Empty;
         }
 
         // What an error adds when it finds nothing at path, but the file is there. Empty when it is not.
@@ -174,7 +174,9 @@ namespace DotAsset
         static bool WaitsForImport(string path)
         {
             path = DotAssetPaths.Normalize(path);
-            return (path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal))
+            // .NET Framework throws for these when asked for the extension.
+            return path.IndexOfAny(Path.GetInvalidPathChars()) < 0
+                && (path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal))
                 && !path.Split('/').Any(p => p.StartsWith(".", StringComparison.Ordinal) || p.EndsWith("~", StringComparison.Ordinal))
                 && !HasExtension(path, ".tmp", ".meta")
                 && CreateAssetCommand.OnDiskNotImported(path);

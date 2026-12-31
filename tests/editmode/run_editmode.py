@@ -33,6 +33,9 @@ def install(project):
 
 
 def report(results):
+    # A failure message can hold characters the console code page cannot print.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     root = ET.parse(results).getroot()
     run = root if root.tag == "test-run" else root.find("test-run")
     total = int(run.get("total", "0"))

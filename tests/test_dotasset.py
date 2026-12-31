@@ -10,6 +10,7 @@ import argparse
 import ast
 import base64
 import importlib.util
+import io
 import glob
 import json
 import os
@@ -2853,6 +2854,27 @@ class SmokeLeakCheck(unittest.TestCase):
         time.sleep(0.05)
         self.write("ProjectSettings/TagManager.asset", "tags")
         self.assertEqual("", self.changes())
+
+
+class EditModeReport(unittest.TestCase):
+    def test_a_failure_the_console_cannot_print_is_printed(self):
+        spec = importlib.util.spec_from_file_location("run_editmode", os.path.join(ROOT, "tests", "editmode", "run_editmode.py"))
+        run_editmode = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(run_editmode)
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        results = os.path.join(folder, "results.xml")
+        with open(results, "w", encoding="utf-8") as f:
+            f.write('<test-run total="1" passed="0" failed="1" skipped="0"><test-case fullname="A.B" result="Failed">'
+                    '<failure><message>expected \u6728, found \u0414</message></failure></test-case></test-run>')
+        # What a Windows console or pipe gives without PYTHONIOENCODING.
+        console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with mock.patch.object(sys, "stdout", console):
+            self.assertFalse(run_editmode.report(results))
+            console.flush()
+        printed = console.buffer.getvalue().decode("cp1252")
+        self.assertIn("expected ?, found ?", printed)
+        self.assertIn("1 failed", printed)
 
 
 if __name__ == "__main__":

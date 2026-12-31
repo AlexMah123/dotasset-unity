@@ -69,14 +69,20 @@ namespace DotAsset
             scripts = new UnusableScripts();
             intact.Clear();
             var lostParts = new List<string>();
+            bool deep = ctx.Args.Has("deep");
+            bool textPass = AssetScan.IsForceText();
+            bool deepPass = deep || !textPass;
+            // One count over both passes, "progress done/total" tells how far the run is.
+            int total = files.Count * (textPass && deepPass ? 2 : 1);
+            int before = textPass ? files.Count : 0;
 
-            if (AssetScan.IsForceText())
+            if (textPass)
             {
                 for (int i = 0; i < files.Count; i++)
                 {
                     if (i % 100 == 0)
                     {
-                        ctx.Progress(i, files.Count, files[i]);
+                        ctx.Progress(i, total, files[i]);
                     }
                     TextPass(ctx, files[i], report, missingScripts, missingTypes, emptyScripts, scanned, lostParts);
                 }
@@ -86,17 +92,16 @@ namespace DotAsset
                 ctx.Log.Warn("Asset Serialization Mode is not Force Text, the GUID pass is skipped and -deep is on");
             }
 
-            if (ctx.Args.Has("deep") || !AssetScan.IsForceText())
+            if (deepPass)
             {
                 for (int i = 0; i < files.Count; i++)
                 {
-                    ctx.Progress(i, files.Count, "deep: " + files[i]);
+                    ctx.Progress(before + i, total, "deep: " + files[i]);
                     DeepPass(ctx, files[i], report);
                 }
-                new ClipPaths(ctx, report).Check(files);
+                new ClipPaths(ctx, report, () => ctx.Progress(total, total, "indexing references")).Check(files);
             }
             // -deep has loaded every file but the scenes.
-            bool deep = ctx.Args.Has("deep");
             foreach (string file in lostParts)
             {
                 if (file.EndsWith(".unity", StringComparison.OrdinalIgnoreCase))

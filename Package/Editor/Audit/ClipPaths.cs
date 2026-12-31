@@ -32,10 +32,14 @@ namespace DotAsset
         readonly Dictionary<string, List<Player>> players = new Dictionary<string, List<Player>>();
         Dictionary<string, List<string>> index;
 
-        public ClipPaths(RunContext ctx, AuditReport report)
+        // Shown in place of a count while the references are indexed, the audit keeps its own.
+        readonly Action indexing;
+
+        public ClipPaths(RunContext ctx, AuditReport report, Action indexing)
         {
             this.ctx = ctx;
             this.report = report;
+            this.indexing = indexing;
         }
 
         public void Check(IEnumerable<string> files)
@@ -68,7 +72,7 @@ namespace DotAsset
         void CheckClip(string file, string clip, string name, SortedSet<string> dead)
         {
             // Built on the first clip that needs it, a project without clips pays nothing.
-            index = index ?? AssetScan.Referencers(new[] { "Assets" }.Concat(AssetScan.WritablePackages()), ctx);
+            index = index ?? AssetScan.Referencers(new[] { "Assets" }.Concat(AssetScan.WritablePackages()), ctx, indexing);
             var holders = new HashSet<string>(StringComparer.Ordinal);
             if (!Holders(file, new HashSet<string>(StringComparer.Ordinal), holders))
             {

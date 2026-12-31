@@ -229,13 +229,26 @@ namespace DotAsset
         // dependency path -> assets under the roots that reference it directly
         public static Dictionary<string, List<string>> Referencers(IEnumerable<string> roots, RunContext ctx)
         {
+            return Referencers(roots, ctx, null);
+        }
+
+        // A run that counts its own progress gives step, called in place of the count of the indexing.
+        internal static Dictionary<string, List<string>> Referencers(IEnumerable<string> roots, RunContext ctx, Action step)
+        {
             var map = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             List<string> candidates = All(roots);
             for (int i = 0; i < candidates.Count; i++)
             {
                 if (i % 200 == 0)
                 {
-                    ctx.Progress(i, candidates.Count, "indexing references");
+                    if (step != null)
+                    {
+                        step();
+                    }
+                    else
+                    {
+                        ctx.Progress(i, candidates.Count, "indexing references");
+                    }
                 }
                 string path = candidates[i];
                 foreach (string dep in AssetDatabase.GetDependencies(path, false))

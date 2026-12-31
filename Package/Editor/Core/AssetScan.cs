@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.AssetImporters;
@@ -151,7 +152,15 @@ namespace DotAsset
         // The error for a path Unity has no asset at, with the reason when the file is there.
         public static string Missing(string path)
         {
-            return "no asset at " + path + Waiting(path);
+            return "no asset at " + path + Waiting(path) + SeveralPaths(path);
+        }
+
+        static readonly Regex JoinedPaths = new Regex(@";|\s(Assets|Packages)/");
+
+        // What such an error adds when the text reads like several paths, an AssetList is split at commas only.
+        internal static string SeveralPaths(string path)
+        {
+            return !string.IsNullOrEmpty(path) && JoinedPaths.IsMatch(path) ? ". Several paths are separated by a comma, not by ';' or a space" : string.Empty;
         }
 
         // What an error adds when it finds nothing at path, but the file is there. Empty when it is not.

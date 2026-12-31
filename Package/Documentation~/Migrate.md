@@ -69,6 +69,8 @@ Not seen: a relative path in a UXML attribute other than `src`, paths with CSS e
 python dotasset.py DeleteAsset "Assets/Old/Unused.mat,Assets/Old/Props" --args "-apply"
 ```
 
+Several paths are separated by a comma. Paths joined by `;` or a space are read as one path, and nothing is there.
+
 | Argument | Effect |
 | --- | --- |
 | `-scandir=<dirs>` | where to look for referencers, default `Assets` and every embedded or local package |

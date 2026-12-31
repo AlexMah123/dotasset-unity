@@ -6,6 +6,16 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 A patch (1.0.x) holds fixes, test upgrades and docs. A minor version (1.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. A change that breaks existing calls comes only in 2.0.0. [Stability](Package/Documentation~/AI-Guide.md#stability) says what that covers.
 
+### 1.1.2
+
+Small faults, most of them found while making a game. Nothing to change when you come from 1.1.0 or 1.1.1.
+
+- Fixed: two paths joined by `;`, `|` or a space instead of a comma. The error now says that a comma separates them. With `|` a run stopped with an exception
+- Fixed: `AuditUnusedAsset` given a folder as an asset names `-scandir`, the argument it wants
+- Fixed: `AuditMissingReference -deep` counts its progress from start to end once, not again for each part
+- Fixed: a dynamic TextMeshPro font takes in every new letter a text lays out. A run of your own that did so was told to save the font, and a `--serve` host imported no new file after it
+- Tests: `run_editmode.py` prints a failure with characters the console cannot show. 204 unit tests, 1411 EditMode tests
+
 ### 1.1.1
 
 Shorter release checks. The package is the same as 1.1.0, only the version number changed, so there is no need to upgrade.

@@ -71,7 +71,7 @@ The next run sees files you write (scripts, PNGs). Read its warnings.
 | Renamed C# field | `RenameField` before Unity saves. `[FormerlySerializedAs]` loses prefab overrides |
 | Renamed `[SerializeReference]` class | `RenameSerializeReferenceType` |
 | Renamed bone, animated field; shader property | `RebindAnimation`; `RenameShaderProperty` |
-| Problems | `AuditTexture`, `AuditMaterial`, `AuditMesh`, `AuditAudio`, `AuditUnusedAsset` |
+| Problems | `AuditTexture`, `AuditMaterial`, `AuditMesh`, `AuditAudio`, `AuditUnusedAsset` (`-scandir`) |
 | Take a run back | `UndoRun --args "-run=last -apply"` |
 
 Migrate runs need `-apply` too. Some audits write `<report>.fix.json`, a spec for the fix run.

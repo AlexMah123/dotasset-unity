@@ -245,7 +245,7 @@ namespace DotAsset
             {
                 bool hasSpec = cmd.Arguments.Contains("spec");
                 string source = cmd.Arguments.Contains("from") && cmd.Arguments.Contains("to") ? "-from and -to" + (hasSpec ? ", or -spec" : "")
-                    : hasSpec ? "the spec" : "its arguments";
+                    : hasSpec ? "the spec" : cmd.Arguments.Contains("scandir") ? "-scandir (e.g. -scandir=Assets/Art)" : "its arguments";
                 ctx.Log.Error(cmd.Name + " takes no AssetList, its targets come from " + source + ". Got: " + string.Join(", ", ctx.Assets));
                 return ExitCode.Refused;
             }

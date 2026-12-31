@@ -194,6 +194,8 @@ python dotasset.py AuditUnusedAsset --args "-scandir=Assets/Art"
 python dotasset.py DeleteAsset --args '-spec="Library/DotAsset/Audit/<report>.fix.json"'          # dry run, then -apply
 ```
 
+It takes no AssetList. A folder to look in goes in `-scandir`, not after the run name.
+
 | Rule | Severity | Finds | Fix |
 | --- | --- | --- | --- |
 | U1 | Warning | an asset nothing reachable uses | `DeleteAsset` with the fix spec |

@@ -37,7 +37,7 @@ DotAsset is one of the pieces. It does not compile, test or build your game.
 
 No Unity project yet? [Game-Start](Package/Documentation~/Game-Start.md) goes from an empty folder to a project with a passing test and a Windows build, without opening a Unity window. It also says what the first steps of a real game taught, such as [pictures of the game](Package/Documentation~/Game-Start.md#pictures-of-the-game) and [several agents at once](Package/Documentation~/Game-Start.md#several-agents-at-once).
 
-It has been used this way for one game so far, through three playable builds, on Unity 6.7 with URP. How a game looks and plays still needs a person to try it.
+It has been used this way for one game so far, through several playable builds, on Unity 6.7 with URP. How a game looks and plays still needs a person to try it.
 
 ## Try it in five minutes
 

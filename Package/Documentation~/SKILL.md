@@ -69,7 +69,7 @@ The next run sees files you write. Read its warnings.
 | Texture and audio import, sprite sheets | `EditImporter`: `Texture`, `Audio`, `Texture.Sprites` |
 | Move, copy, delete, links kept | `MoveAsset`, `DuplicateAsset`, `DeleteAsset` |
 | Swap all uses of an asset | `RemapReference` |
-| Missing Script (`-deep`: dead buttons, clips too) | `AuditMissingReference`, then `RemapScript` or `RemoveMissingScripts` |
+| Missing Script, dead buttons (`-deep`: clips too) | `AuditMissingReference`, then `RemapScript` or `RemoveMissingScripts` |
 | Renamed C# field | `RenameField` before Unity saves. `[FormerlySerializedAs]` loses prefab overrides |
 | Renamed `[SerializeReference]` class | `RenameSerializeReferenceType` |
 | Renamed bone, animated field; shader property | `RebindAnimation`; `RenameShaderProperty` |

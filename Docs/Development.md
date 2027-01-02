@@ -27,7 +27,7 @@ python dotasset.py ──┬──▶│ Library/DotAsset/Queue/pending │─�
 - Queue states: `ready`, `busy`, `compiling`, `importing`, `playmode`, `reloading`, `starting`, `paused`. Tasks wait until the editor is `ready`.
 - Both routes return the same `RunResult` (exit code, summary, every log line, outputs).
 - A scene open in the editor is edited in place on one undo group. When Unity completes something on a later frame (a new Light gets its baking state), the queue saves the scene again before it reports the run.
-- Exports go to `Library/DotAsset/Export/<AssetPath>_<timestamp>.json`, the time in UTC, the newest 10 per asset kept. Run logs go to `Library/DotAsset/Logs/`, the newest 200 kept. Apart from the assets a run is asked to change, and the wrapper file if you copy it to the project root, everything DotAsset writes stays under `Library/DotAsset/`, which version control ignores.
+- Exports go to `Library/DotAsset/Export/<AssetPath>_<timestamp>.json`, the time in UTC, the newest 10 per asset kept. Run logs go to `Library/DotAsset/Logs/`, the newest 200 kept. Apart from the assets a run is asked to change, and the wrapper file if you copy it to the project root, everything DotAsset writes stays under `Library/DotAsset/`, which version control ignores, unless `-outdir` or `-report` names another place.
 
 ## Layout
 
@@ -37,6 +37,7 @@ Package/                  the UPM package (com.alexmah.dotasset)
   Editor/<Group>/         one <RunName>Command.cs per run
   Editor/UnityCli/        the Unity CLI adapter, compiled only with com.unity.pipeline
   Editor/TextMeshPro/     the FontAsset kind of CreateAsset, compiled only with TextMeshPro
+  Editor/UI/              Window > DotAsset
   Scripts~/dotasset.py    the wrapper
 Package/Documentation~/   the manual for agents, ships in the package
 Docs/                     this page and the comparison
@@ -82,7 +83,7 @@ Every write is read back through an export. An exit code alone never counts as a
 | :-- | :-- |
 | Setup | The project runs this repository's DotAsset version, with every run registered in the group its name gives |
 | Import | `CreateAsset` builds a material, a prefab with components, a prefab variant with an override, an Animator Controller with states and a transition, and a scene with a prefab instance. A physics material it makes is put on a collider. Running the same spec again skips what exists and changes nothing |
-| Export | Every export names its type and version in its header. `AssetReferenceExport` lists the prefab as a user of its material, `TypeCatalogExport` lists `Rigidbody.m_Mass` with its default, and `ShaderExport` finds a built-in shader by name. Writing an export's properties back leaves the export identical |
+| Export | Every export names its type and version in its header. `AssetReferenceExport` lists the prefab as a user of its material, `TypeCatalogExport` lists `Rigidbody.m_Mass` with its default, and `ShaderExport` finds a built-in shader by name. Writing an export's properties back leaves the export identical. `PictureExport` writes a picture of the size asked for |
 | Edit | `EditPrefab` adds, sets and removes. `EditScene` adds a Light and overrides an instance. `EditMaterial` and `EditAsset` set a render queue. `Duplicate` copies an object in the open scene. A sprite sheet is sliced again after its image grew, and a prefab still shows the same sprite. `EditAnimatorController` adds a transition and renames a parameter, along with every condition that reads it. `ArrayOps` Append, Insert and Remove land where they should. A Particle System's start lifetime and emission rate are set through their module paths |
 | Project settings | `EditProjectSettings` sets a name, a bundle id, gravity, a layer and a layer pair. The files and the exports have them, a new Unity process loads them, `EditScene` puts an object on the new layer, and the undo gives the files their bytes back |
 | Files on disk | A script and a PNG written by another program are used by the very next run, on both routes. While a script does not compile every run names its first error, and no longer once it is fixed. With the editor open, a scene changed on disk stops a run that writes, and `--open-scene` loads it |

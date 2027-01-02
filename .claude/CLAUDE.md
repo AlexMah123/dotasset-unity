@@ -22,6 +22,7 @@ Package/                the UPM package (com.alexmah.dotasset), git URL ?path=/P
   Editor/Core/          shared: dispatcher, queue, batch entry, value codec, sessions, paths
   Editor/<Group>/       one <RunName>Command.cs per run
   Editor/UnityCli/      Unity CLI adapter, own asmdef, compiled only with com.unity.pipeline
+  Editor/TextMeshPro/   the FontAsset kind of CreateAsset, own asmdef, compiled only with TextMeshPro
   Editor/UI/            Window > DotAsset
   Scripts~/dotasset.py  the wrapper (~ keeps Unity from importing it)
   Documentation~/       agent docs: one per group, AI-Guide.md, SKILL.md, Unity-CLI-and-MCP.md,
@@ -31,7 +32,8 @@ tests/                  python -m unittest discover -s tests (wrapper, naming an
 tests/frozen/           the names and JSON formats promised until 2.0.0, checked by test_surface.py and the
                         Frozen...Tests
 tests/smoke/run_smoke.py         end-to-end in a real project, both routes
-tests/editmode/run_editmode.py   EditMode tests in any test project, --filter runs a part of them
+tests/editmode/run_editmode.py   EditMode tests in any test project, --filter runs a part of them,
+                                 --graphics for the picture tests, which are skipped without it
 examples/  tools/gen_meta.py  tools/compile_check.py (every test project's compiler, .NET 4.8, Standard 2.1)
 tools/on_project.py     runs a command with a test project on this checkout's package
 .github/workflows/      CI runs the Python tests on every push and pull request
@@ -52,7 +54,7 @@ The version lives in `Package/Editor/Core/DotAssetVersion.cs`, `Package/package.
 
 Patch for fixes, test upgrades and docs. Minor for anything new to call: a run, op, spec key, argument or wrapper option. A breaking change is a major, only when the owner asks for it. What is deprecated keeps working until then, with a warning. A verified fix ships as its own patch release, a minor carries the new features plus only the fixes found while building them.
 
-No release step (bump, matrix, tag) starts without the owner's go. Order: implement, `python tools/gen_meta.py` if a file was added, `python tools/compile_check.py`, unit tests, EditMode tests, bump the version, `Version.md`, docs and the README's pin, sample, known problems and the dates under Tested Unity versions, commit and push, CI green, smoke matrix (slow, so last), tag, GitHub Release.
+No release step (bump, matrix, tag) starts without the owner's go. Order: implement, `python tools/gen_meta.py` if a file was added, `python tools/compile_check.py`, unit tests, EditMode tests (the whole suite without `--graphics`, which fails three frozen format tests, then `--graphics --filter PictureExportTests`), bump the version, `Version.md`, docs and the README's pin, sample, known problems and the dates under Tested Unity versions, commit and push, CI green, smoke matrix (slow, so last), tag, GitHub Release.
 
 Test before smoke: every change carries a Python unit test or EditMode test that fails on the old code and passes on the new, before any smoke run. Move logic where a test can reach it if needed. Red first: run it on the parent commit and put the red result in the commit message. A reported issue whose test does not fail there is "not reproduced" and dropped, not investigated further (rule compliance and pure test additions are exempt). The smoke step adds only what one process cannot show: both routes, editor open, a real import, another program holding a file.
 

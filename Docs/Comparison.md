@@ -1,6 +1,6 @@
 # DotAsset compared with other tools
 
-Free and official tools checked 2026-12-24 and paid tools 2026-12-23, against DotAsset 1.2.0, by reading documentation, vendor pages and source code. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
+Free and official tools checked 2026-12-24 and paid tools 2026-12-23, by reading documentation, vendor pages and source code. The DotAsset column is version 1.2.0, of 2027-01-02. No other tool was run for this page. Tools and prices change, so follow the links before you decide.
 
 ## What DotAsset adds
 

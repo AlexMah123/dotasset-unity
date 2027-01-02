@@ -10,6 +10,7 @@ Reads assets through Unity's serializer and writes grep-friendly JSON. Nothing i
 | `SceneExport` | Scene hierarchy in the same node format, prefab instances as overrides | `.unity` |
 | `AssetExport` | ScriptableObjects, and the main object plus sub-assets of any other asset file | anything but scenes and prefabs or models. Folders skip scripts, a script given by path exports as its `MonoScript` |
 | `MaterialExport` | Shader properties with values, keywords, render queue, variant parent, stale properties | `.mat` |
+| `PictureExport` | Pictures (PNG) from one or more sides, see [PictureExport](#pictureexport) | `.prefab`, models, `.mat` (drawn on a sphere) |
 | `ShaderExport` | A shader's properties with defaults, ranges and attributes, and its keywords, without a material | `.shader`, `.shadergraph` (folders expand), or `-shader=<name>` |
 | `AnimatorControllerExport` | Parameters, layers, state machines, states, transitions, conditions, blend trees | `.controller` |
 | `AnimationClipExport` | Clip settings, float curves with their keys, object reference curves, events | `.anim`, the clips inside `.controller` and `.playable` files, models by explicit path |
@@ -46,6 +47,8 @@ Per run:
 | `PrefabExport`, `SceneExport` | `-subtree=<path>` | Export only that GameObject and its children |
 | `AssetExport` | `-type=<type>` | When a folder is given, only assets whose main object is this type |
 | `AssetExport` | `-nosub` | Main object only |
+| `PictureExport` | `-view=<list>` | `corner` (default), `front`, `back`, `left`, `right`, `top`, `bottom`, one picture each |
+| `PictureExport` | `-size=<pixels>` | Width and height of a picture, 64 to 2048, default 512 |
 | `ShaderExport` | `-shader=<name>` | One shader by name, built-in ones included |
 | `AnimationClipExport` | `-nokeys` | Every curve with its `KeyCount` instead of its keys, for a long clip |
 | `AssetReferenceExport` | `-scandir=<dirs>` | Where to look for referencers, default `Assets` |
@@ -55,7 +58,7 @@ Per run:
 
 ## Output
 
-`Library/DotAsset/Export/<AssetPath>_<YYYYMMDD-HHMMSS>.json`, the time in UTC, for example `Library/DotAsset/Export/Assets/Prefabs/Player.prefab_20261023-201500.json`. Exports not tied to one asset: `Export/<RunName>_<timestamp>.json`. Repeated exports never overwrite each other; read the newest. Before 0.12.0 the name carried local time, so while older files are still there, tell the newest by its write time or its `ExportedUtc`, not by its name. The newest 10 per asset are kept and older ones deleted, except under a folder given with `-outdir`, which is left alone.
+`Library/DotAsset/Export/<AssetPath>_<YYYYMMDD-HHMMSS>.json`, the time in UTC, for example `Library/DotAsset/Export/Assets/Prefabs/Player.prefab_20261023-201500.json`. Exports not tied to one asset: `Export/<RunName>_<timestamp>.json`. Repeated exports never overwrite each other; read the newest. Before 0.12.0 the name carried local time, so while older files are still there, tell the newest by its write time or its `ExportedUtc`, not by its name. The newest 10 per asset are kept and older ones deleted, with their pictures, except under a folder given with `-outdir`, which is left alone.
 
 The files are indented one property per line. Grep for what you need, then read that line range.
 
@@ -227,6 +230,33 @@ Names a property before a material exists: URP Lit's color is `_BaseColor`. Give
 ```
 
 `Properties` keeps the shader's order and lists hidden ones too, with `HideInInspector` in `Flags`. `Attributes` and `Flags` appear only when there are any: `Toggle(_RIM)` says that setting the property in an inspector enables the keyword `_RIM`. A texture's `Default` is the built-in texture's name. `Keywords` with `Scope` `Global` can be overridden by a global keyword, `Local` cannot. Unity's own `BuiltinDefault` keywords (stereo and such) need `-full`. `HasErrors: true` marks a shader that does not compile, `ShaderSupported` needs a graphics device. A built-in shader has no file, so no `AssetPath`, `Guid` or `ShaderAsset`, and its export file is named after the shader.
+
+## PictureExport
+
+```bash
+python dotasset.py PictureExport Assets/Prefabs/Player.prefab --args "-view=corner,front"
+```
+
+Look at a prefab, model or material after changing it. The pictures lie beside the JSON with the view at the end of the name, and every path is printed as an `output:` line:
+
+```jsonc
+{
+  "ExportType": "PictureExport", "AssetPath": "Assets/Prefabs/Player.prefab",
+  "Size": 512,
+  "Pictures": [
+    { "View": "corner", "File": "Library/DotAsset/Export/Assets/Prefabs/Player.prefab_20261023-201500_corner.png" },
+    { "View": "front", "File": "Library/DotAsset/Export/Assets/Prefabs/Player.prefab_20261023-201500_front.png" }
+  ]
+}
+```
+
+- The whole object is in every picture and fills it, a coin like an island. A picture says nothing about its size.
+- `front` shows the +Z side, `corner` the same side from above and from its +X side. Sprites, quads and 3D text face -Z in Unity, flat objects are shown from there. In `top` and `bottom` +Z is up.
+- The background is grey and the light comes from the camera. Open scenes, their light and post-processing play no part, so it does not show how the asset looks in the game.
+- A prefab saved inactive is drawn as if it was active. LOD groups show their first level, particle systems their state after one second.
+- It needs a graphics device. `dotasset.py` gives one to the Unity it starts for this run, and an open editor has one. A `--serve` host started without `--graphics` refuses the run (exit 2): `--quit` it, then `--serve --graphics`.
+- An asset with nothing to see fails with the reason and writes no picture: no enabled renderer, a renderer without a mesh, a view from which it is transparent or has no thickness. UI prefabs (Canvas) fail too, pictures of UI are not supported.
+- A missing material and a shader that does not compile, or belongs to another render pipeline, are drawn in magenta, with a `warning:` that names them.
 
 ## AnimatorControllerExport
 

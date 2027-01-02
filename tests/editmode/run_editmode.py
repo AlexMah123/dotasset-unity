@@ -55,8 +55,8 @@ def test_filter(parts):
     return "(%s)" % "|".join(re.escape(p.strip()) for p in parts.split(";") if p.strip())
 
 
-def command(unity, project, results, unity_log, parts=None):
-    cmd = [unity, "-batchmode", "-nographics", "-projectPath", project, "-runTests", "-testPlatform", "EditMode",
+def command(unity, project, results, unity_log, parts=None, graphics=False):
+    cmd = [unity, "-batchmode"] + ([] if graphics else ["-nographics"]) + ["-projectPath", project, "-runTests", "-testPlatform", "EditMode",
            "-assemblyNames", "DotAsset.Tests", "-testResults", results, "-logFile", unity_log]
     return cmd + ["-testFilter", test_filter(parts)] if parts else cmd
 
@@ -67,6 +67,7 @@ def main(argv=None):
     parser.add_argument("--unity", help="Unity editor executable, found from the project's version by default")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds before Unity is stopped")
     parser.add_argument("--filter", help="run only the tests whose full name contains one of these parts, split by ;")
+    parser.add_argument("--graphics", action="store_true", help="with a graphics device, for the tests that look at pixels (without it they are skipped)")
     parser.add_argument("--keep", action="store_true", help="leave the test package installed after the run")
     args = parser.parse_args(argv)
     project = os.path.abspath(args.project)
@@ -95,7 +96,7 @@ def main(argv=None):
     target = install(project)
     started = time.time()
     try:
-        proc = subprocess.Popen(command(unity, project, results, unity_log, args.filter), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **dotasset.hidden_console())
+        proc = subprocess.Popen(command(unity, project, results, unity_log, args.filter, args.graphics), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **dotasset.hidden_console())
         try:
             code = proc.wait(timeout=args.timeout)
         except subprocess.TimeoutExpired:

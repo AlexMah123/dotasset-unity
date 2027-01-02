@@ -19,7 +19,7 @@ Manual: the package's `Documentation~/AI-Guide.md`. New project: `Game-Start.md`
 python dotasset.py <RunName> "<AssetList>" --args "<-key=value ...>" --agent
 ```
 
-- Python 3.8+. Separate AssetList paths with commas. `-apply` and the run's arguments go inside `--args`.
+- Python 3.8+. AssetList: comma-separated. `-apply` and the run's arguments go inside `--args`.
 - Run in the project, or `--project DIR`. Uses the open editor, else headless. Many runs: `--serve` a host (`--launch` opens the editor), `--quit` closes it.
 - Output: `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` or `log:` lines. The wrapper's start with `[dotasset]`. No `exit` line: use the exit code.
 - `--list` prints every run, its `out:` JSON the arguments.
@@ -61,27 +61,28 @@ The next run sees files you write (scripts, PNGs). Read its warnings.
 | Need | Run |
 | --- | --- |
 | Look inside | `<Kind>Export`: Prefab, Scene, Asset, Material, Shader, AnimatorController, AnimationClip, Timeline, Importer |
+| See (PNG) | `PictureExport`: prefab, model, material |
 | Who uses what | `AssetReferenceExport` |
 | Property names of a type | `TypeCatalogExport --args "-filter=Rigidbody"` |
 | Tags, layers, collisions, build scenes | `EditProjectSettings` |
 | Texture and audio import, sprite sheets | `EditImporter`: `Texture`, `Audio`, `Texture.Sprites` |
-| Move, copy, delete with references kept | `MoveAsset`, `DuplicateAsset`, `DeleteAsset` |
-| Swap every use of an asset | `RemapReference` |
+| Move, copy, delete, links kept | `MoveAsset`, `DuplicateAsset`, `DeleteAsset` |
+| Swap all uses of an asset | `RemapReference` |
 | Missing Script (`-deep`: dead buttons, clips too) | `AuditMissingReference`, then `RemapScript` or `RemoveMissingScripts` |
 | Renamed C# field | `RenameField` before Unity saves. `[FormerlySerializedAs]` loses prefab overrides |
 | Renamed `[SerializeReference]` class | `RenameSerializeReferenceType` |
 | Renamed bone, animated field; shader property | `RebindAnimation`; `RenameShaderProperty` |
 | Problems | `AuditTexture`, `AuditMaterial`, `AuditMesh`, `AuditAudio`, `AuditUnusedAsset` (`-scandir`) |
-| Take a run back | `UndoRun --args "-run=last -apply"` |
+| Undo a run | `UndoRun --args "-run=last -apply"` |
 
 Migrate runs need `-apply` too. Some audits write `<report>.fix.json`, a spec for the fix run.
 
 ## Workflow
 
 1. Export first for exact property names (`m_Mass`) and paths. Grep the `out:` file.
-2. Dry run, read the `plan:` lines (ops, changed values).
+2. Dry run, read `plan:`.
 3. Apply with `-apply`.
-4. Export again, an exit code proves little.
+4. Export again, exit codes prove little.
 
 | Exit | Meaning | Do |
 | --- | --- | --- |

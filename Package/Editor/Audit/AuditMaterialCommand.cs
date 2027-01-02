@@ -36,6 +36,13 @@ namespace DotAsset
             get { return new[] { "scandir", "rules", "dropkeywords" }; }
         }
 
+        // A Built-in shader while URP or HDRP draws, which shows it in magenta.
+        internal static bool IsBuiltinUnderPipeline(Shader shader)
+        {
+            return GraphicsSettings.currentRenderPipeline != null
+                && BuiltinOnly.Any(b => b.EndsWith("/") ? shader.name.StartsWith(b, StringComparison.Ordinal) : shader.name == b);
+        }
+
         public override ExitCode Execute(RunContext ctx)
         {
             var report = new AuditReport(ctx);
@@ -94,7 +101,7 @@ namespace DotAsset
                 }
                 if (on("M3"))
                 {
-                    bool builtinUnderSrp = srp && BuiltinOnly.Any(b => b.EndsWith("/") ? shader.name.StartsWith(b, StringComparison.Ordinal) : shader.name == b);
+                    bool builtinUnderSrp = IsBuiltinUnderPipeline(shader);
                     if (builtinUnderSrp || (canAskGpu && !shader.isSupported))
                     {
                         JObject issue = report.Add("M3", "Error", path, "shader " + shader.name + (builtinUnderSrp ? " is a Built-in Render Pipeline shader, it renders pink under " + report.Extra["RenderPipeline"] : " is not supported here"));

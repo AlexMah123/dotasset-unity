@@ -267,6 +267,17 @@ namespace DotAsset.Tests
             Check("MaterialExport", shape);
         }
 
+        // Draws, so its keys are only read with run_editmode.py --graphics.
+        [Test]
+        public void PictureExport()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                Assert.Ignore("no graphics device, run_editmode.py --graphics gives one");
+            }
+            Check("PictureExport", ExportShape().Add(Export("PictureExport", Red)).Add(Export("PictureExport", Red, "-view=front,top -size=64")));
+        }
+
         [Test]
         public void ShaderExport()
         {

@@ -10,6 +10,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | What a scene contains, what its prefab instances override | `SceneExport` | Export |
 | The fields of a ScriptableObject, or the objects inside any asset file | `AssetExport` | Export |
 | A material's shader properties, keywords, render queue, variant parent | `MaterialExport` | Export |
+| What a prefab, model or material looks like, as a PNG to look at after a change | `PictureExport` with `-view=` | Export |
 | Which property name a shader uses, its ranges and keywords, no material needed | `ShaderExport` | Export |
 | An Animator Controller's parameters, layers, states, transitions, blend trees | `AnimatorControllerExport` | Export |
 | An animation clip's curves, keys, events and loop settings, also clips inside controllers and timelines | `AnimationClipExport` | Export |
@@ -102,7 +103,7 @@ An open editor takes runs while **Window > DotAsset > Accept tasks** is on. A pr
 | `--timeout SEC` | give up after this long, whole seconds, at least 1, default 600. A task the editor has not taken yet is withdrawn |
 | `--refresh auto\|always\|never` | whether an open editor or `--serve` host first imports files another program wrote, see below. `auto` (the default) does in a host, and in an editor whose Preferences > Asset Pipeline > Auto Refresh is on. Also valid with `--mcp`, for every call |
 | `--startup-wait SEC` | how long to wait for a starting editor's queue, whole seconds, at least 1, default 300 |
-| `--graphics` | a graphics device for a headless run or, with `--serve`, for the host (without `-nographics`). GPU checks in `AuditMaterial` and pictures need it. A run that goes to an open editor, or to a host started without it, prints a `warning:` that it does nothing there |
+| `--graphics` | a graphics device for a headless run or, with `--serve`, for the host (without `-nographics`). GPU checks in `AuditMaterial` and pictures need it, `PictureExport` gets it by itself when it starts its own Unity. A run that goes to an open editor, or to a host started without it, prints a `warning:` that it does nothing there |
 | `--quiet` | print only warnings, errors and the summary |
 | `--json` | for runs: stdout holds the result JSON and nothing else, every printed line goes to stderr. Not for `--status`, `--launch`, `--serve`, `--quit`, `--open-scene` or `--mcp` |
 | `--agent` | compact output for agents, one fact per line: a `[dotasset] task:` line with the task id (editor or host route), `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` and, on failure, `log:`. The wrapper's own messages start with `[dotasset]` (`hint:`, `error:`, `outcome:`, `interrupted`), and a run it gives up on has no `exit` line. Info lines and wrapper progress are dropped, lists stop at 10 |

@@ -1619,6 +1619,13 @@ class BatchRoute(Base):
         self.assertIn("-batchmode", argv)
         self.assertNotIn("-nographics", argv)
 
+    def test_a_run_that_draws_gets_graphics_by_itself(self):
+        record = os.path.join(self.tmp, "argv.json")
+        os.environ["FAKE_UNITY_RECORD"] = record
+        for run, given in (("PictureExport", False), ("pictureexport", False), ("MaterialExport", True)):
+            self.assertEqual(self.call(run, "Assets/A.mat", "--unity", self.fake_unity)[0], 0)
+            self.assertEqual("-nographics" in json.loads(read(record)), given, run)
+
     def test_quiet_keeps_warnings_and_the_summary(self):
         code, out = self.call("MaterialExport", "--unity", self.fake_unity, "--quiet")
         self.assertEqual(code, 0)
@@ -2188,6 +2195,7 @@ class PackageFiles(unittest.TestCase):
                                      "and a copy under Temp/ to read it from, deleted after"),
         "Core/RunDispatcher.cs": (2, "the run log under Library/DotAsset/Logs"),
         "Export/ExportHelper.cs": (1, "the export file"),
+        "Export/PictureExportCommand.cs": (1, "the pictures beside the export file"),
         "Migrate/DeleteAssetCommand.cs": (1, "the .meta Unity left behind when it deleted the asset, both kept by RunContext.Keep"),
         "Migrate/UndoCheck.cs": (2, "a note in the journal folder, and it reads the start of a file"),
         "Migrate/UndoRunCommand.cs": (1, "the journal after a partial undo"),

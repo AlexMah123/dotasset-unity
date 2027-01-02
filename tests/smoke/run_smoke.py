@@ -1311,6 +1311,20 @@ def check_shader_by_name(base, tmp):
     return None
 
 
+def check_picture(base, tmp):
+    # No --graphics here: the wrapper starts the run's own Unity with a graphics device, an open editor has one.
+    export = export_of("PictureExport", base, ROOT + "/Red.mat", "-size=128")
+    for picture in export.get("Pictures") or [{}]:
+        path = os.path.join(project_of(base), picture.get("File") or "no-picture")
+        head = b""
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                head = f.read(24)
+        if head[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", head[16:24]) != (128, 128):
+            return "PictureExport names %s, which is no picture of 128 x 128" % picture
+    return None
+
+
 def check_audit_mesh(base, tmp):
     # A one-triangle OBJ goes through a real import, ImporterExport lists its mesh. A prefab draws it with an empty
     # material slot and has a non-convex MeshCollider under its Rigidbody, a scene holds an instance of it. AuditMesh
@@ -2270,6 +2284,7 @@ NEEDS = {
     "sprite sheet: slice again": "real import: another program grows the image, and Unity finds it by a refresh.",
     "native asset on a collider": "real import: the physics material is written by one Unity and loaded from disk by another.",
     "shader export by name": "routes: a quoted -shader value travels the batch command line and the task queue.",
+    "picture export": "routes: the wrapper gives this run's own Unity a graphics device, an open editor has one.",
     "project settings, restart": "restart: Unity could write its old settings back when it closes, or not load the new ones.",
     "bad op fails": "routes: the exit code of a failed run, from a Unity started for it alone.",
     "migrate apply": "routes: the one Migrate run that writes in a Unity started for it alone.",
@@ -2372,14 +2387,16 @@ def steps_of(specs):
         ("audio audit", check_audit_audio, None),
         ("native asset on a collider", check_native_material, None),
         ("shader export by name", check_shader_by_name, None),
+        ("picture export", check_picture, None),
         ("unused assets, audit and delete", check_unused_asset, None),
     ]
 
 
 # Headless steps that launch Unity per run even with a warm host, so the batch route stays tested: create, an
-# export, an edit with -apply, a failing run and a Migrate run with -apply. Steps that write files restart the host
+# export, an edit with -apply, a failing run and a Migrate run with -apply, and the run that draws. Steps that write files restart the host
 # instead (fresh_host).
-COLD = ("catalog: every run, this repo", "create", "prefab export", "edit prefab apply", "bad op fails", "migrate apply")
+COLD = ("catalog: every run, this repo", "create", "prefab export", "edit prefab apply", "bad op fails", "migrate apply",
+        "picture export")
 
 
 HOSTED = [False]

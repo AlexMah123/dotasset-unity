@@ -994,7 +994,7 @@ def run_batch_unity(args, project, queue_root, run, assets, extra, saved_scenes=
     result_path = os.path.join(batch_dir, task_id + ".result.json")
     unity_log = os.path.join(batch_dir, task_id + ".unity.log")
     cmd = [unity, "-batchmode"]
-    if not args.graphics:
+    if not args.graphics and run.lower() != "pictureexport":  # the one run that cannot do without
         cmd.append("-nographics")
     cmd += ["-projectPath", project, "-executeMethod", "DotAsset.Cli.Run",
             "-dotassetRun", run, "-dotassetResult", result_path, "-logFile", unity_log]

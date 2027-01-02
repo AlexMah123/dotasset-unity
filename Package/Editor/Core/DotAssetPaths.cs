@@ -129,6 +129,12 @@ namespace DotAsset
             return Unique(Combine(root, name + "_" + Timestamp()), ".json");
         }
 
+        // The picture of one view beside its export: Player.prefab_20261023-201500_front.png
+        internal static string PictureFile(string exportFile, string view)
+        {
+            return Path.ChangeExtension(exportFile, null) + "_" + view + ".png";
+        }
+
         public static string AuditReportFile(string runName, string explicitPath)
         {
             if (!string.IsNullOrEmpty(explicitPath))
@@ -161,6 +167,12 @@ namespace DotAsset
                 var old = NewestFirst(new DirectoryInfo(dir).GetFiles("*.json").Where(f => sibling.IsMatch(f.Name))).Skip(keep);
                 foreach (FileInfo f in old)
                 {
+                    // Its pictures first: one that another program holds keeps the JSON, and both go the next time.
+                    string pictures = Path.ChangeExtension(f.Name, null) + "_";
+                    foreach (FileInfo picture in f.Directory.GetFiles("*.png").Where(p => p.Name.StartsWith(pictures, StringComparison.Ordinal)))
+                    {
+                        picture.Delete();
+                    }
                     f.Delete();
                     // An audit report's fix spec goes with it.
                     string fix = Path.ChangeExtension(f.FullName, null) + ".fix.json";

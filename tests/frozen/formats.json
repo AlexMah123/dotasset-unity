@@ -658,6 +658,22 @@
     "UndeclaredKeywords[]": "string",
     "UnityVersion": "string"
   },
+  "PictureExport": {
+    "AssetPath": "string",
+    "DependencyHash": "string",
+    "ExportType": "string",
+    "ExportedUtc": "string",
+    "ExporterVersion": "string",
+    "FormatVersion": "number",
+    "Guid": "string",
+    "Options": "object, optional",
+    "Options.*": "string",
+    "Pictures": "array",
+    "Pictures[].File": "string",
+    "Pictures[].View": "string",
+    "Size": "number",
+    "UnityVersion": "string"
+  },
   "Plan": {
     "add to build: Action": "string",
     "add to build: Detail": "string",

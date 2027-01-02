@@ -50,6 +50,8 @@ No command in the 0.9.1 list repoints references from one asset or script to ano
 
 ## Pictures of the editor
 
+A prefab, model or material alone: `PictureExport` ([Export.md](Export.md#pictureexport)), no open editor needed. An editor window or an open scene: the captures below. The running game: a [PlayMode test](Game-Start.md#pictures-of-the-game).
+
 Tried on 2026-12-28 with Unity CLI 1.4.0 and `com.unity.pipeline` 1.2.0. `capture editor_window` writes any open editor window to a PNG, the Inspector for example, `capture scene_view` the Scene view and `capture game_view` the Game view. `capture screenshot` from the betas is gone.
 
 A picture of the Inspector, in Bash:

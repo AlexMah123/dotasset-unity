@@ -1313,7 +1313,8 @@ def check_shader_by_name(base, tmp):
 
 def check_picture(base, tmp):
     # No --graphics here: the wrapper starts the run's own Unity with a graphics device, an open editor has one.
-    export = export_of("PictureExport", base, ROOT + "/Red.mat", "-size=128")
+    # Red.mat is deleted by an earlier step, Crate.prefab stays.
+    export = export_of("PictureExport", base, ROOT + "/Crate.prefab", "-size=128")
     for picture in export.get("Pictures") or [{}]:
         path = os.path.join(project_of(base), picture.get("File") or "no-picture")
         head = b""

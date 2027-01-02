@@ -451,7 +451,15 @@ namespace DotAsset.Tests
             UnityEngine.Object manager = AssetDatabase.LoadAllAssetsAtPath(tags)[0];
             try
             {
+                // Unity 6000.7 marks the quality settings of a URP project as it starts and changes nothing in them.
                 EditorUtility.SetDirty(manager);
+                CollectionAssert.DoesNotContain(HostRefresh.DirtyFiles(), tags);
+
+                var so = new SerializedObject(manager);
+                so.FindProperty("layers").GetArrayElementAtIndex(30).stringValue = "HostRefreshTest";
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(manager);
+                CollectionAssert.Contains(HostRefresh.DirtyFiles(), tags);
                 File.AppendAllText(Absolute(tags), "\n");
                 string reason;
                 Assert.AreEqual(HostRefresh.Held.Changed, HostRefresh.Look(true, out reason));
@@ -462,6 +470,7 @@ namespace DotAsset.Tests
             finally
             {
                 File.WriteAllBytes(Absolute(tags), before);
+                SettingsFile.Reload(tags);
                 EditorUtility.ClearDirty(manager);
             }
         }

@@ -193,7 +193,7 @@ namespace DotAsset
                 if (EditorUtility.IsDirty(o) && EditorUtility.IsPersistent(o))
                 {
                     string path = AssetDatabase.GetAssetPath(o);
-                    if (path.StartsWith("ProjectSettings/", StringComparison.Ordinal)
+                    if ((path.StartsWith(SettingsFile.Folder, StringComparison.Ordinal) && !SettingsFile.IsAsOnDisk(o, path))
                         || ((path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal)) && CanBeSaved(o, path)))
                     {
                         yield return new KeyValuePair<Object, string>(o, path);

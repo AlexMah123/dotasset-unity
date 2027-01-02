@@ -37,6 +37,46 @@ namespace DotAsset
             return live != null && EditorUtility.IsDirty(live);
         }
 
+        // Marked as changed with the values of the file. Unity 6000.7 does that to the quality settings of a URP project.
+        public static bool IsAsOnDisk(Object live, string path)
+        {
+            if (!Is(path))
+            {
+                return false;
+            }
+            Object copy = null;
+            try
+            {
+                copy = Load(path);
+                if (copy.GetType() != live.GetType())
+                {
+                    return false;
+                }
+                SerializedProperty a = new SerializedObject(live).GetIterator();
+                SerializedProperty b = new SerializedObject(copy).GetIterator();
+                while (a.Next(true))
+                {
+                    // Value by value: a block that refers to an asset is never equal as a whole. The flags say how the
+                    // object was loaded.
+                    if (!b.Next(true) || a.propertyPath != b.propertyPath
+                        || (!a.hasChildren && a.propertyPath != "m_ObjectHideFlags" && !SerializedProperty.DataEquals(a, b)))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            catch (Exception)
+            {
+                // Gone, held by another program, or not read as one object.
+                return false;
+            }
+            finally
+            {
+                Drop(copy);
+            }
+        }
+
         // A copy read from the file. Hand it to Drop when done. Unity reads it from a second file: it can still have the
         // settings file open as it was before a replacement, by an undo or another program, and then logs assertions.
         public static Object Load(string path)

@@ -62,6 +62,7 @@ The next run sees files you write. Read its warnings.
 | --- | --- |
 | Look inside | `<Kind>Export`: Prefab, Scene, Asset, Material, Shader, AnimatorController, AnimationClip, Timeline, Importer |
 | See (PNG) | `PictureExport`: prefab, model, material |
+| Size, how far apart to place | `Bounds` in `PrefabExport`, `ImporterExport` |
 | Who uses what | `AssetReferenceExport` |
 | Property names of a type | `TypeCatalogExport --args "-filter=Rigidbody"` |
 | Tags, layers, collisions, build scenes | `EditProjectSettings` |

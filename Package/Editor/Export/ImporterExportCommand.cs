@@ -8,7 +8,7 @@ namespace DotAsset
 {
     // Import settings from the .meta file, read through the importer: textures, models, audio, anything with one.
     // Textures, audio and models also get a Summary block with the settings agents ask about most, in EditImporter's terms.
-    // A model's summary also lists its meshes: vertices, triangles, submeshes, blend shapes and bones.
+    // A model's summary also says how big it is and lists its meshes: vertices, triangles, submeshes, blend shapes, bones, size.
     // Usage: dotasset.py ImporterExport Assets/Art/Textures[,Assets/Art/Hero.fbx] [--args "-full"]
     // Documentation~/Export.md
     public sealed class ImporterExportCommand : DotAssetCommand
@@ -43,7 +43,14 @@ namespace DotAsset
                 var model = importer as ModelImporter;
                 if (model != null)
                 {
-                    json["Summary"] = ModelSummary(model);
+                    JObject summary = ModelSummary(model);
+                    var main = AssetDatabase.LoadMainAssetAtPath(path) as GameObject;
+                    JObject bounds = main != null ? ObjectBounds.Of(main) : null;
+                    if (bounds != null)
+                    {
+                        summary["Bounds"] = bounds;
+                    }
+                    json["Summary"] = summary;
                 }
                 json["Properties"] = PropertyIO.Read(importer, ReadOptions.FromArgs(ctx.Args, RefScope.None));
                 ExportHelper.Save(ctx, path, json);
@@ -215,6 +222,8 @@ namespace DotAsset
                 ["SubMeshes"] = mesh.subMeshCount,
                 ["BlendShapes"] = mesh.blendShapeCount,
                 ["Bones"] = mesh.bindposes.Length,
+                // The mesh's own box, before the scale of the object that holds it.
+                ["Bounds"] = ObjectBounds.Of(mesh.bounds),
             };
         }
 

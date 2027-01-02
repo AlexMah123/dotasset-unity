@@ -85,6 +85,11 @@ namespace DotAsset
                 }
                 JArray nodes = exporter.Export(new[] { start });
                 json["GameObjectCount"] = nodes.Count;
+                JObject bounds = ObjectBounds.Of(start);
+                if (bounds != null)
+                {
+                    json["Bounds"] = bounds;
+                }
                 json["Hierarchy"] = nodes;
             }
             finally

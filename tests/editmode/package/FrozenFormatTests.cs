@@ -158,7 +158,10 @@ namespace DotAsset.Tests
             Instance(host, outer);
             Child(outer, "Unnamed").layer = 20;
             string outerPath = SavePrefab(outer);
+            // A drawn shape and a solid one, for the keys of Bounds.
+            string block = SavePrefab(GameObject.CreatePrimitive(PrimitiveType.Cube));
             Shape shape = ExportShape()
+                .Add(Export("PrefabExport", block))
                 .Add(Export("PrefabExport", Crate))
                 .Add(Export("PrefabExport", Heavy))
                 .Add(ExportBroken("PrefabExport", host))

@@ -7,6 +7,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | I want to know / do | RunName | Group |
 | --- | --- | --- |
 | What a prefab contains: hierarchy, components, property values, nested prefab overrides | `PrefabExport` | Export |
+| How big a prefab or model is, how far apart to place it | `PrefabExport` or `ImporterExport`, read [`Bounds`](Export.md#bounds) | Export |
 | What a scene contains, what its prefab instances override | `SceneExport` | Export |
 | The fields of a ScriptableObject, or the objects inside any asset file | `AssetExport` | Export |
 | A material's shader properties, keywords, render queue, variant parent | `MaterialExport` | Export |

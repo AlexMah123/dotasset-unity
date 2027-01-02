@@ -129,6 +129,7 @@ Writes are forgiving where the field type makes the intent clear: a prefab path 
   "AssetPath": "Assets/Prefabs/Player.prefab",
   "PrefabAssetType": "Regular",
   "GameObjectCount": 3,
+  "Bounds": { "Size": [0.8, 1.9, 0.6], "Center": [0, 0.95, 0], "Colliders": { "Size": [0.7, 1.8, 0.7], "Center": [0, 0.9, 0] } },
   "Hierarchy": [
     {
       "Path": "Player",
@@ -331,6 +332,18 @@ Times are in seconds. `Duration` is the length the Timeline window shows: the en
 
 A clip always has its timing. `EaseInDuration`, `EaseOutDuration`, `BlendInDuration`, `BlendOutDuration`, `PreExtrapolationMode` and `PostExtrapolationMode` appear only when set. `Clip` is the animation or audio clip the clip asset plays. A clip asset whose type comes from outside the Timeline package (your own `PlayableAsset`) adds its fields as `Properties`, in the [value format](#value-format). The same goes for a marker. A signal emitter adds `Signal`, plus `Retroactive` and `EmitOnce` when they are set. `Markers` at the top level are the timeline's own markers, the ones on its marker track. The curves a timeline recorded are clips inside the `.playable` that `AnimationClipExport` reads, and `AssetExport` lists every object in the file through the serializer.
 
+## Bounds
+
+How big a thing is, so that you know how far apart to place it. `Size` and `Center` are in metres, along the world's axes.
+
+`PrefabExport`'s `Bounds` is the box around what the prefab draws when it is placed at position 0 with the rotation and scale it has saved. `Center` is measured from the pivot (the root's position). With `-subtree` it is the box of that part, measured from that part's pivot. `Colliders` inside it is the same box over the solid colliders, 3D and 2D. To place two copies side by side on x without overlap, put their pivots at least `Size[0]` apart.
+
+- Drawn: enabled mesh, skinned mesh and sprite renderers on active objects. The root counts as active even when it is saved inactive (pooled prefabs), and so does the part `-subtree` names.
+- Not drawn: particles, trails, lines and 3D text have no fixed size, and UI (`RectTransform`) is sized by its canvas.
+- Colliders: enabled Box, Sphere, Capsule, CharacterController, Mesh, Terrain, Box2D, Circle2D, Capsule2D, Polygon2D, Edge2D and Composite2D that are no triggers. Any other type, `WheelCollider` for one, is left out.
+- A `MeshCollider` turned against the axes can get a larger box than Unity's, and so can a turned child of an unevenly scaled parent. A 2D `edgeRadius` is counted, `Collider2D.bounds` leaves it out.
+- `Colliders` is missing without solid colliders, `Bounds` holds only `Colliders` when nothing is drawn, and it is missing when there is neither.
+
 ## ImporterExport
 
 `Importer` names the importer type. `Properties` is every importer field through the serializer (the `.meta` contents), writable with `EditImporter`'s `Properties`. Textures add a `Summary` in `EditImporter`'s `Texture` keys:
@@ -355,11 +368,15 @@ Audio files add one in `EditImporter`'s [`Audio`](Edit.md#audio) keys:
 
 `SampleRate` appears with `OverrideSampleRate`.
 
-Models add one with scale, animation, mesh and material import settings, the clip list, and `Meshes`, the meshes the import made:
+Models add one with scale, animation, mesh and material import settings, the clip list, [`Bounds`](#bounds) of the whole model, and `Meshes`, the meshes the import made:
 
 ```json
-"Meshes": [ { "Name": "Hero_Body", "Vertices": 8124, "Triangles": 12006, "SubMeshes": 2, "BlendShapes": 14, "Bones": 52 } ]
+"Bounds": { "Size": [0.9, 1.8, 0.4], "Center": [0, 0.9, 0] },
+"Meshes": [ { "Name": "Hero_Body", "Vertices": 8124, "Triangles": 12006, "SubMeshes": 2, "BlendShapes": 14, "Bones": 52,
+              "Bounds": { "Size": [0.9, 1.6, 0.35], "Center": [0, 0.8, 0] } } ]
 ```
+
+A mesh's `Bounds` is its own box (`mesh.bounds`), before the position, rotation and scale of the object that holds it. The model's `Bounds` has those applied.
 
 `Clips` lists the clips set by hand. While it is empty, Unity makes a clip of each take in the file, and `DefaultClips` lists those with the same fields.
 

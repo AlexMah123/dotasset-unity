@@ -13,6 +13,22 @@
     ],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.modules.physics",
+            "expression": "1.0.0",
+            "define": "DA_PHYSICS"
+        },
+        {
+            "name": "com.unity.modules.physics2d",
+            "expression": "1.0.0",
+            "define": "DA_PHYSICS2D"
+        },
+        {
+            "name": "com.unity.modules.terrainphysics",
+            "expression": "1.0.0",
+            "define": "DA_TERRAIN"
+        }
+    ],
     "noEngineReferences": false
 }

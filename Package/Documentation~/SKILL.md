@@ -20,7 +20,7 @@ python dotasset.py <RunName> "<AssetList>" --args "<-key=value ...>" --agent
 ```
 
 - Python 3.8+. AssetList: comma-separated. `-apply` and the run's arguments go inside `--args`.
-- Run in the project, or `--project DIR`. Uses the open editor, else headless. Many runs: `--serve` a host (`--launch` opens the editor), `--quit` closes it.
+- Run in the project, or `--project DIR`. Uses the open editor, else headless. Many runs: `--serve` a host or `--launch [--hidden]` an editor, then `--quit`.
 - Output: `exit <code> <summary>`, then `error:`, `warning:`, `failed:`, `out:`, `plan:` or `log:` lines. No `exit` line: use the exit code.
 - `--list` prints every run, its `out:` JSON the arguments.
 - Also MCP tools (`--mcp`), Unity CLI (`unity command dotasset run`).

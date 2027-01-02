@@ -76,7 +76,7 @@ DotAsset changes assets. It does not drive the editor. When the Unity CLI, an MC
 | Find broken references, unused assets, wrong texture or material settings, then fix them | DotAsset Audit and its fix spec | The report names the fix run and writes its spec |
 | Code and performance analysis | Unity CLI `diagnostics run_audit` (Project Auditor) | DotAsset audits asset settings and references only |
 | Compile, run tests, read the Console, enter play mode, build | Unity CLI, an MCP server or UniCli | DotAsset never controls the editor |
-| See the Inspector, the Scene view or another editor window | Unity CLI: [pictures of the editor](Unity-CLI-and-MCP.md#pictures-of-the-editor) | Needs an editor opened with `--launch`, not a `--serve` host. For values alone, use an export |
+| See the Inspector, the Scene view or another editor window | Unity CLI: [pictures of the editor](Unity-CLI-and-MCP.md#pictures-of-the-editor) | Needs an editor, best `--launch --hidden`, not a `--serve` host. For values alone, use an export |
 | Try things in an open scene, undone with Ctrl+Z | Unity CLI or an MCP server | Editor Undo. DotAsset writes files and journals them instead |
 | Run any C# in the editor | Unity CLI `eval` or an MCP server's code tool | DotAsset has no eval. Its journal does not see what eval writes |
 | Install editors or packages, set up CI | Unity CLI | Out of scope for DotAsset |
@@ -110,9 +110,24 @@ An open editor takes runs while **Window > DotAsset > Accept tasks** is on. A pr
 | `--list`, `--status` | every run with its summary; what the editor's queue is doing |
 | `--result <task>` | the result of a task the wrapper gave up on (exit 4), once the editor finishes it. Exit 4 while it still runs, 2 when it was already read |
 | `--launch` | open the project in the editor (no window interaction needed) and wait until its queue is `ready`. Exit 0 when ready, also when an editor was already open. The editor starts minimized. When Unity takes the focus while it starts, the launch gives it back within some hundredths of a second (Windows). `--visible` shows the editor and leaves it the focus |
+| `--launch --hidden` | the same full editor on a desktop of its own, where nobody sees it and it cannot take the focus (Windows only). Runs, `--open-scene`, `--status` and `--quit` work on it as on any launched editor. When an editor is open already, it says whether that one is hidden. When Windows refuses the desktop, nothing starts. A dialog in it has nobody to answer it, see [below](#a-dialog-in-the-hidden-editor) |
 | `--serve` | start a warm headless host: batchmode Unity, no window (on Windows it runs on a desktop of its own, so it never takes the focus), that takes runs through the same queue as an open editor until `--quit`. Exit 0 when ready. Unity's search index stays off in it, a script reload can hang on that in Unity 6.3. Runs report `inEditor` false, `--status` prints `host pid`. It has a graphics device only with `--graphics`. It does not come up while the scripts do not compile |
-| `--quit [--force] [--not-mine]` | close the editor or `--serve` host that has the project open, once it is idle. Refused (exit 2) while a scene, Prefab Mode or an editor window (a Shader Graph, the Input Actions editor) has unsaved changes, `--force` discards them. Unsaved asset changes are saved as Unity closes (checked on 2022.3 and 6000.3). An asset with unsaved changes whose file was changed on disk refuses too, and `--force` keeps the file on disk. Also refused when this caller did not start it: an editor that was open before `--launch`, or one another `--caller` launched. `--not-mine` closes it anyway |
+| `--quit [--force] [--not-mine]` | close the editor or `--serve` host that has the project open, once it is idle. Refused (exit 2) while a scene, Prefab Mode or an editor window (a Shader Graph, the Input Actions editor) has unsaved changes, `--force` discards them. Unsaved asset changes are saved as Unity closes (checked on 2022.3 and 6000.3). An asset with unsaved changes whose file was changed on disk refuses too, and `--force` keeps the file on disk. Also refused when this caller did not start it: an editor that was open before `--launch`, or one another `--caller` launched. `--not-mine` closes it anyway. In a hidden editor that a dialog holds, `--force` ends the process, see [below](#a-dialog-in-the-hidden-editor) |
 | `--open-scene A.unity[,B.unity] [--force]` | open scenes in that editor: the first replaces what is open, the rest are added. A scene file Unity has not seen yet is imported first. Refused (exit 2) while a scene or Prefab Mode has unsaved changes, `--force` discards them. The last line is `previously open: <paths>`, pass them back to `--open-scene` to restore the user's layout |
+
+Which Unity to start for many runs:
+
+- `--serve` for runs alone. It is the lightest and draws no editor windows.
+- `--launch --hidden` when you also need the editor's windows, for example [a picture of the Inspector](Unity-CLI-and-MCP.md#pictures-of-the-editor), while somebody else uses the computer.
+- `--launch` when a person is to see or use the editor.
+
+### A dialog in the hidden editor
+
+A dialog stops the editor until somebody presses a button, and nobody can do that on the hidden desktop. DotAsset never presses one. It prints `warning: a dialog nobody can see holds Unity (pid N): "<title>": <text> [<button>] [<button>]` once per call, while `--launch`, a run, `--open-scene` or `--quit` waits, and in `--status`. Two common ones are `Enter Safe Mode?`, when scripts do not compile, and a dialog that a script of the project opens. To get out:
+
+1. `--quit` is refused with exit 2 after the dialog has held it for 5 seconds.
+2. `--quit --force` ends the editor's process. Unsaved changes of its scenes and assets are lost, and so is the rest of a run it was in. It only does this to an editor started with `--launch --hidden`, and only while a dialog holds it.
+3. Remove the cause, then launch again.
 
 A Unity the wrapper starts without a visible window (a headless run, `--serve`, `--launch` without `--visible`) is silent: the wrapper sets `DOTASSET_SILENT=1` for it, and the package mutes the game's sound there. Set `DOTASSET_SILENT=0` yourself to hear it. The wrapper never changes a value you set. Without the variable a `-batchmode` Unity is muted too, for example the one `unity test` starts, and an editor with a window is not. The mute button of your own editors stays as it is. While muted, `AudioListener.GetOutputData` returns silence (`AudioSource.GetOutputData` does not), so a test that measures what the listener hears needs `DOTASSET_SILENT=0`.
 
@@ -282,6 +297,7 @@ Not promised: the wording of log lines, summaries and plan `Detail` (the `error:
 | `--quit` after a run, or `--open-scene` in the user's editor | `--quit` closes only what this caller started, ask before `--not-mine`. `--open-scene` prints `previously open: <paths>`, pass them back when done |
 | A headless run times out or cannot start | A first start imports the project: raise `--timeout` or keep an editor open. A project that does not compile cannot run headless, the wrapper prints the `error CS` lines |
 | `--serve` ends with `Unity exited with ... before its task queue came up` | Often the project does not compile. The lines below it show the `error CS` lines and the host's log, `Library/DotAsset/Queue/batch/serve.unity.log` |
+| `a dialog nobody can see holds Unity` | The hidden editor waits for an answer nobody can give. See [A dialog in the hidden editor](#a-dialog-in-the-hidden-editor) |
 | A picture of the game taken in a `--serve` host is plain grey | The host was started without `--graphics` and has no graphics device. `--quit` it and start it with `--serve --graphics`, or take the picture in a [PlayMode test](Game-Start.md#pictures-of-the-game) with Unity closed |
 | `CreateAsset` with a changed spec changes nothing | It skips what exists, and exits 0. For a prefab or a font asset add `-rebuild`. See [Change what a spec made](Import.md#change-what-a-spec-made) |
 | `shader <name> does not compile` (`CreateAsset`, `EditMaterial`) | No material on that shader is written. Fix the shader, then run the spec again. Unity 6000.7 compiles a shader only when something draws with it: until then neither these runs nor `AuditMaterial` M2 know its errors |

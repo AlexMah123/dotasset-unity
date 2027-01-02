@@ -464,9 +464,9 @@ class EditorControl(Base):
         seen = []
         start = ops.start_detached
 
-        def recording(cmd, visible=True, hidden=False):
+        def recording(cmd, visible=True, *rest):
             seen.append(visible)
-            return start(cmd, visible, hidden)
+            return start(cmd, visible, *rest)
         for flags in ((), ("--visible",)):
             with mock.patch.object(ops, "start_detached", recording):
                 code, out = self.call("--launch", "--unity", self.fake_unity, "--startup-wait", "30", *flags)
@@ -892,6 +892,218 @@ class EditorControl(Base):
         code, out = self.call("PrefabExport", "Assets/A.prefab", "--not-mine")
         self.assertEqual(code, 2)
         self.assertIn("--not-mine only goes with --quit", out)
+
+
+class HiddenEditor(Base):
+    """--launch --hidden: an editor on a desktop nobody sees, and the dialogs that stop it there."""
+
+    DIALOG = '"Save?": Keep the changes? [Yes] [No]'
+
+    def setUp(self):
+        Base.setUp(self)
+        self.queue = os.path.join(self.project, ops.QUEUE_RELATIVE)
+
+    def dialogs(self, *lines):
+        patch = mock.patch.object(ops, "open_dialogs", lambda pid: list(lines))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def record(self, caller=None, hidden=True, pid=None):
+        os.makedirs(self.queue, exist_ok=True)
+        ops.record_launch(self.queue, pid or os.getpid(), caller, False, hidden=hidden)
+
+    def serve(self, **kwargs):
+        editor = FakeEditor(self.project, lambda t: result(t["RunName"]), **kwargs)
+        editor.start()
+        self.addCleanup(editor.stop.set)
+        return editor
+
+    def launch_hidden(self, *flags):
+        """--launch --hidden with start_detached replaced. Returns the code, the output and what it was called with."""
+        calls = []
+
+        def start(*a):
+            calls.append(a)
+            self.serve()
+            return mock.Mock(pid=os.getpid(), poll=lambda: None)
+        with mock.patch.object(ops, "start_detached", start), \
+                mock.patch.object(ops, "FocusKeeper", side_effect=AssertionError("a hidden editor has no focus to give back")):
+            code, out = self.call("--launch", "--hidden", "--unity", self.fake_unity, "--startup-wait", "20", *flags)
+        return code, out, calls
+
+    def test_hidden_goes_only_with_launch(self):
+        for argv in (["--hidden", "PrefabExport"], ["--hidden", "--serve"], ["--hidden", "--status"], ["--hidden", "--launch", "--visible"]):
+            code, out = self.call(*argv)
+            self.assertEqual(code, 2, out)
+            self.assertIn("--hidden only goes with --launch", out)
+
+    def test_hidden_is_refused_off_windows(self):
+        with mock.patch.object(ops.sys, "platform", "linux"):
+            code, out = self.call("--launch", "--hidden")
+        self.assertEqual(code, 2, out)
+        self.assertIn("Windows only", out)
+
+    @unittest.skipIf(sys.platform != "win32", "--hidden is Windows only")
+    def test_launch_hidden_starts_on_the_own_desktop_and_records_it(self):
+        self.dialogs()
+        code, out, calls = self.launch_hidden("--caller", "agent-a")
+        self.assertEqual(code, 0, out)
+        (cmd, visible, hidden, only_hidden), = calls
+        self.assertNotIn("-batchmode", cmd)
+        self.assertEqual((visible, hidden, only_hidden), (False, True, True))
+        self.assertEqual(json.loads(read(os.path.join(self.queue, "launched.json"))),
+                         {"Pid": os.getpid(), "Caller": "agent-a", "Served": False, "Hidden": True})
+
+    @unittest.skipIf(sys.platform != "win32", "desktops are Windows only")
+    def test_a_refused_desktop_starts_no_hidden_editor(self):
+        with mock.patch.object(ops, "start_on_own_desktop", lambda *a, **k: None), \
+                mock.patch.object(ops.subprocess, "Popen", side_effect=AssertionError("started on the user's desktop")):
+            code, out = self.call("--launch", "--hidden", "--unity", self.fake_unity)
+        self.assertEqual(code, 1, out)
+        self.assertIn("error: cannot start Unity", out)
+        self.assertFalse(os.path.exists(os.path.join(self.queue, "launched.json")))
+
+    @unittest.skipIf(sys.platform != "win32", "--hidden is Windows only")
+    def test_launch_says_whether_the_open_editor_is_hidden(self):
+        self.dialogs()
+        self.serve()
+        self.record(hidden=False)
+        self.assertIn("it is not hidden", self.call("--launch", "--hidden")[1])
+        self.record()
+        for flags in (("--hidden",), ()):
+            code, out = self.call("--launch", *flags)
+            self.assertEqual(code, 0, out)
+            self.assertIn("already has the project open", out)
+            self.assertIn("it is the hidden editor", out)
+
+    @unittest.skipIf(sys.platform != "win32", "--hidden is Windows only")
+    def test_a_dialog_during_the_launch_is_said_once_and_in_the_error(self):
+        self.dialogs(self.DIALOG)
+        # No heartbeat comes, as when Unity asks something before the package loads.
+        with mock.patch.object(ops, "start_detached", lambda *a: mock.Mock(pid=os.getpid(), poll=lambda: None)):
+            code, out = self.call("--launch", "--hidden", "--unity", self.fake_unity, "--startup-wait", "3")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(len([l for l in out.splitlines() if "warning: a dialog nobody can see" in l and self.DIALOG in l]), 1, out)
+        self.assertIn(self.DIALOG, out.splitlines()[-2])
+        self.assertIn("hint: nobody can answer that dialog. --quit --force", out.splitlines()[-1])
+        # The next call finds it by the record, with neither a heartbeat nor the project's lock to go by.
+        self.assertIn("hidden editor pid %d" % os.getpid(), self.call("--status")[1])
+        with mock.patch.object(ops, "start_detached", side_effect=AssertionError("a second editor")):
+            self.assertIn("already has the project open", self.call("--launch", "--hidden", "--unity", self.fake_unity, "--startup-wait", "1")[1])
+
+    def test_a_run_that_waits_names_the_dialog(self):
+        self.dialogs(self.DIALOG)
+        self.serve(claim=False)
+        code, out = self.call("PrefabExport", "Assets/A.prefab", "--timeout", "3", "--agent")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(len([l for l in out.splitlines() if "warning: a dialog" in l]), 1, out)
+        self.assertIn("held by the dialog " + self.DIALOG, out)
+
+    def test_status_says_hidden_and_names_the_dialog(self):
+        self.dialogs(self.DIALOG)
+        self.record()
+        self.serve()
+        code, out = self.call("--status")
+        self.assertEqual(code, 0, out)
+        self.assertIn("hidden editor pid %d, state ready" % os.getpid(), out)
+        self.assertIn(self.DIALOG, out)
+
+    def test_a_hidden_editor_a_dialog_stopped_long_ago_is_still_found(self):
+        # A dialog stops the heartbeat in the state it had, and an old ready one otherwise counts as dead.
+        os.makedirs(self.queue, exist_ok=True)
+        alive = os.path.join(self.queue, ops.ALIVE)
+        with open(alive, "w") as f:
+            json.dump({"Pid": os.getpid(), "State": "ready"}, f)
+        old = time.time() - 600
+        os.utime(alive, (old, old))
+        with mock.patch.object(ops, "project_locked", return_value=True):
+            self.assertIsNone(ops.live_editor(self.queue))
+            self.record()
+            self.assertIsNotNone(ops.live_editor(self.queue))
+        self.assertIsNone(ops.live_editor(self.queue), "without the project's lock the pid is another Unity's")
+
+    def held_quit(self, *flags, dialogs=(DIALOG,), **record):
+        """--quit while a dialog holds the editor. Returns the code, the output and the pids whose process was ended."""
+        ended = []
+
+        def end(pid):
+            ended.append(pid)
+            self.editor_alive = False
+        self.dialogs(*dialogs)
+        self.record(**record)
+        self.serve(claim=False, state="busy")
+        with mock.patch.object(ops, "end_tree", end), mock.patch.object(ops.DialogWatch, "HOLDS", 0.5):
+            code, out = self.call("--quit", "--timeout", "4", *flags)
+        self.assertEqual([n for n in os.listdir(self.queue) if n.startswith(ops.QUIT_REQUEST + ".")], [], "the request is withdrawn")
+        return code, out, ended
+
+    def test_quit_names_the_dialog_and_the_way_out(self):
+        code, out, ended = self.held_quit()
+        self.assertEqual((code, ended), (2, []), out)
+        self.assertIn(self.DIALOG, out.splitlines()[-1])
+        self.assertIn("--quit --force ends its process", out.splitlines()[-1])
+
+    def test_quit_force_ends_a_hidden_editor_a_dialog_holds(self):
+        os.makedirs(os.path.join(self.queue, ops.PROCESSING), exist_ok=True)
+        with open(os.path.join(self.queue, ops.PROCESSING, "t.json"), "w") as f:
+            json.dump({"RunName": "EditPrefab"}, f)
+        code, out, ended = self.held_quit("--force")
+        self.assertEqual((code, ended), (0, [os.getpid()]), out)
+        self.assertIn("Lost: unsaved changes of its scenes and assets, and the rest of the run it was in (EditPrefab)", out)
+        self.assertFalse(os.path.exists(os.path.join(self.queue, "launched.json")))
+
+    def test_quit_force_never_ends_an_editor_not_recorded_as_hidden(self):
+        code, out, ended = self.held_quit("--force", hidden=False)
+        self.assertEqual((code, ended), (1, []), out)
+        self.assertIn(self.DIALOG, out)
+        self.assertNotIn("ends its process", out)
+
+    def test_quit_force_never_ends_another_callers_editor(self):
+        code, out, ended = self.held_quit("--force", caller="agent-a")
+        self.assertEqual((code, ended), (2, []), out)
+        self.assertIn("was started by caller agent-a", out)
+
+    def test_quit_force_waits_for_an_editor_without_a_dialog(self):
+        code, out, ended = self.held_quit("--force", dialogs=())
+        self.assertEqual((code, ended), (1, []), out)
+        self.assertIn("did not answer within 4s (state: busy)", out)
+
+    def windows(self, *windows):
+        with mock.patch.object(ops, "own_desktop_windows", lambda pid: [
+                {"Title": t, "Class": c, "Blocked": b, "Children": list(children)} for t, c, b, *children in windows]):
+            return ops.open_dialogs(7)
+
+    def test_what_counts_as_a_dialog(self):
+        # The windows Unity 6000.3 has open, class and children as read from it.
+        main = ("Project - Unity", "UnityContainerWndClass", False, ("UnityGUIViewWndClass", "UnityEditor.SceneView"))
+        blocked = main[:2] + (True,)
+        self.assertEqual(self.windows(main), [])
+        self.assertEqual(self.windows(("Save?", "#32770", False, ("Static", ""), ("Edit", "Keep\r\nthe changes?"), ("Button", "&Yes"), ("Button", "&No")), blocked),
+                         ['"Save?": Keep the changes? [Yes] [No]'])
+        self.assertEqual(self.windows(("Hold on", "#32770", False, ("msctls_progress32", ""), ("Button", "Cancel")), main), [], "a progress window ends by itself")
+        self.assertEqual(self.windows(("Pick", "UnityContainerWndClass", False), blocked), ['"Pick", a modal editor window'])
+        self.assertEqual(self.windows(("Floating", "UnityContainerWndClass", False), main), [])
+
+    @unittest.skipIf(sys.platform != "win32", "desktops are Windows only")
+    def test_a_real_message_box_is_read_and_ended(self):
+        # On the own desktop, so nobody sees it. MB_YESNO without an icon makes no sound.
+        box = ops.start_detached([sys.executable, "-c", "import ctypes; ctypes.windll.user32.MessageBoxW(None, 'Keep the changes?', 'Save?', 4)"], False, True)
+        try:
+            deadline = time.time() + 30
+            while not ops.open_dialogs(box.pid) and time.time() < deadline:
+                time.sleep(0.1)
+            lines = ops.open_dialogs(box.pid)
+            # Windows names the buttons in its own language.
+            self.assertEqual(len(lines), 1, lines)
+            self.assertRegex(lines[0], r'^"Save\?": Keep the changes\? \[[^]]+\] \[[^]]+\]$')
+            self.assertEqual(ops.open_dialogs(os.getpid()), [], "only the dialogs of that process")
+            self.record(pid=box.pid)
+            with mock.patch.object(ops, "is_unity_process", ops.pid_alive), mock.patch.object(ops.DialogWatch, "HOLDS", 0.5):
+                code, out = self.call("--quit", "--force", "--timeout", "20")
+            self.assertEqual(code, 0, out)
+            self.assertIsNotNone(box.poll())
+        finally:
+            ops.end_tree(box.pid)
 
 
 class QueueRoute(Base):

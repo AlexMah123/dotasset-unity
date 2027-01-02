@@ -564,6 +564,7 @@
     "--caller": "value",
     "--force": "switch",
     "--graphics": "switch",
+    "--hidden": "switch",
     "--json": "switch",
     "--launch": "switch",
     "--list": "switch",

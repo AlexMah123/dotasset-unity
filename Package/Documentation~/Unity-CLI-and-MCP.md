@@ -54,18 +54,21 @@ A prefab, model or material alone: `PictureExport` ([Export.md](Export.md#pictur
 
 Tried on 2026-12-28 with Unity CLI 1.4.0 and `com.unity.pipeline` 1.2.0. `capture editor_window` writes any open editor window to a PNG, the Inspector for example, `capture scene_view` the Scene view and `capture game_view` the Game view. `capture screenshot` from the betas is gone.
 
-A picture of the Inspector, in Bash:
+A picture of the Inspector, in Bash. The hidden editor shows no window and never takes the focus (Windows, tried on 2027-01-02 on Unity 6000.3 and 6000.7):
 
 ```bash
+python dotasset.py --launch --hidden
 unity command gameobject set_selection --paths '["Assets/Prefabs/Crate.prefab"]'
 unity command script eval 'UnityEditor.ActiveEditorTracker.sharedTracker.ForceRebuild();'
 unity command capture editor_window --window Inspector --output-path Screenshots/inspector.png
+python dotasset.py --quit
 ```
 
-- The second line is needed when the editor is minimized, as after `--launch`: the Inspector does not follow the selection there, and the picture is an empty grey window.
+- The `ForceRebuild` line is needed when the editor is hidden or minimized, as after `--launch`: the Inspector does not follow the selection there, and the picture is an empty grey window.
 - `--paths` takes a list. A plain path is refused.
 - `capture scene_view --source screen` shows the Scene window with its toolbars and gizmos, without `--source` only the scene.
-- It needs an editor with windows. A headless Unity, a `--serve` host too, draws none, and `capture editor_window` fails there.
+- In the hidden editor `EditorApplication.delayCall` did not run, since the editor never has the focus. Use a one-time `EditorApplication.update` callback in an `eval` instead.
+- It needs an editor with windows, hidden or not. A headless Unity, a `--serve` host too, draws none, and `capture editor_window` fails there.
 - To check values, an export is cheaper than a picture: it gives them as text, in a headless Unity too.
 
 ## `unity mcp`

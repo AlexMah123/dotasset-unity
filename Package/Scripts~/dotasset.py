@@ -16,6 +16,7 @@ Usage:
   python dotasset.py --result TASK   the result of a task the wrapper gave up waiting for (exit 4 while it still runs)
   python dotasset.py --launch [--visible]  open the project in the editor and wait until it takes tasks. The
                                        editor starts minimized and gives the focus back at once unless --visible
+  python dotasset.py --launch --hidden  the same editor on a desktop of its own, where nobody sees it (Windows)
   python dotasset.py --quit [--force]  close the editor that has the project open, refused while a scene or an editor
                                        window has unsaved changes unless --force
   python dotasset.py --open-scene A.unity[,B.unity] [--force]  open scenes in that editor, refused the same way.
@@ -539,8 +540,10 @@ def live_editor(queue_root):
     # A heartbeat that stopped long ago with a state that should be ticking belongs to a dead or hung editor whose
     # pid got reused. busy, reloading, compiling and importing legitimately block the editor's update loop, but only
     # an editor that still holds the project lock can be in one, a pid reused by another Unity does not hold it.
+    # In a hidden editor a dialog stops the heartbeat in any state, and nobody can answer it there.
     if alive.get("_age", 0) > STALE_HEARTBEAT_SEC:
-        if alive.get("State") not in ("busy", "reloading", "compiling", "importing") or not project_locked(project):
+        may_block = alive.get("State") in ("busy", "reloading", "compiling", "importing") or hidden_record(queue_root, alive.get("Pid"))
+        if not may_block or not project_locked(project):
             return None
     try:
         pid = int(alive.get("Pid", 0))
@@ -807,6 +810,7 @@ def wait_queue(args, queue_root, task_id, run, assets, extra, alive):
     pid = int(alive.get("Pid", 0))
     next_check = 0.0
     warned_stale = False
+    watch = DialogWatch(pid)
     while True:
         if os.path.exists(done_path):
             return print_done(args, done_path)
@@ -814,9 +818,9 @@ def wait_queue(args, queue_root, task_id, run, assets, extra, alive):
         now = time.time()
         if now > deadline:
             if withdraw(queue_root, task_id):
-                log("error: timed out after %ds, the editor never picked the task up (state: %s). Task withdrawn" % (args.timeout, last_state))
+                log("error: timed out after %ds, the editor never picked the task up (state: %s). Task withdrawn%s" % (args.timeout, last_state, watch.held_by()))
                 return EXIT_FAILED
-            log("error: timed out after %ds, but the editor is still running the task" % args.timeout)
+            log("error: timed out after %ds, but the editor is still running the task%s" % (args.timeout, watch.held_by()))
             return unknown_outcome(args, task_id, done_path, could_write(run, extra))
 
         if now >= next_check:
@@ -826,6 +830,7 @@ def wait_queue(args, queue_root, task_id, run, assets, extra, alive):
             if state != last_state and state in BUSY_STATES | {"paused"}:
                 log("editor is %s, waiting" % state)
             last_state = state or last_state
+            watch.check()
             age = current.get("_age", 0) if current else 0
             if age > HEARTBEAT_FRESHNESS_SEC and state != "busy" and not warned_stale:
                 warned_stale = True
@@ -895,10 +900,15 @@ def explain_unity_log(path):
     return any(before for _, before in matched)
 
 
+def end_tree(pid):
+    """Ends a process and what it started. Windows only."""
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True, **hidden_console())
+
+
 def kill_tree(proc):
     try:
         if sys.platform == "win32":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], stdin=subprocess.DEVNULL, capture_output=True, **hidden_console())
+            end_tree(proc.pid)
         else:
             proc.kill()
     except OSError:
@@ -1196,8 +1206,15 @@ def status(project):
     alive = read_alive(queue_root)
     if alive and is_unity_process(int(alive.get("Pid", 0))):
         pending = len([f for f in os.listdir(os.path.join(queue_root, PENDING)) if f.endswith(".json")]) if os.path.isdir(os.path.join(queue_root, PENDING)) else 0
+        hidden = hidden_record(queue_root, alive.get("Pid"))
         log("%s pid %s, state %s, heartbeat %.0fs ago, Unity %s, DotAsset %s, %d pending" % (
-            "host" if alive.get("Served") else "editor", alive.get("Pid"), alive.get("State"), alive.get("_age", 0), alive.get("UnityVersion"), alive.get("DotAssetVersion"), pending))
+            "host" if alive.get("Served") else "hidden editor" if hidden else "editor", alive.get("Pid"), alive.get("State"), alive.get("_age", 0), alive.get("UnityVersion"), alive.get("DotAssetVersion"), pending))
+        DialogWatch(int(alive.get("Pid", 0))).check()
+        return EXIT_SUCCESS
+    hidden = hidden_record(queue_root)
+    if hidden and (project_locked(project) or open_dialogs(hidden["Pid"])):
+        log("hidden editor pid %d has the project open, no task queue heartbeat" % hidden["Pid"])
+        DialogWatch(hidden["Pid"]).check()
         return EXIT_SUCCESS
     if project_locked(project):
         log("Unity has the project open, no task queue heartbeat")
@@ -1248,7 +1265,7 @@ class DesktopProcess:
 def start_on_own_desktop(cmd, env=None):
     """Starts cmd detached on a desktop of its own, where no window it opens can take the focus: the Unity 6.6
     batchmode host opens one and activates it whatever the start flags say. A DesktopProcess, or None when Windows
-    refuses, then the caller starts it the usual way. Without env it gets the wrapper's. Windows only."""
+    refuses. Without env it gets the wrapper's. Windows only."""
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -1270,7 +1287,7 @@ def start_on_own_desktop(cmd, env=None):
     user32.CreateDesktopW.restype = wintypes.HANDLE
     desktop = user32.CreateDesktopW(HOST_DESKTOP, None, None, 0, 0x10000000, None)
     if not desktop:
-        log("could not make a desktop for the host (Windows error %d), it starts on yours and its window may take the focus" % ctypes.get_last_error())
+        log("Windows refused a desktop of its own for Unity (error %d)" % ctypes.get_last_error())
         return None
     info = STARTUPINFOW()
     info.cb = ctypes.sizeof(info)
@@ -1285,17 +1302,142 @@ def start_on_own_desktop(cmd, env=None):
         block = ctypes.create_unicode_buffer("".join("%s=%s\0" % (k, env[k]) for k in sorted(env, key=str.upper)))
         flags |= 0x00000400  # CREATE_UNICODE_ENVIRONMENT
     if not kernel32.CreateProcessW(None, line, None, None, False, flags, block, None, ctypes.byref(info), ctypes.byref(process)):
-        log("could not start the host on its own desktop (Windows error %d), it starts on yours and its window may take the focus" % ctypes.get_last_error())
+        log("Windows refused to start Unity on a desktop of its own (error %d)" % ctypes.get_last_error())
         user32.CloseDesktop(wintypes.HANDLE(desktop))
         return None
     kernel32.CloseHandle(wintypes.HANDLE(process.hThread))
     return DesktopProcess(process.hProcess, process.dwProcessId, desktop)
 
 
-def start_detached(cmd, visible=True, hidden=False):
+def own_desktop_windows(pid):
+    """The visible top-level windows a process has on HOST_DESKTOP: [{"Title", "Class", "Blocked", "Children":
+    [(class, text)]}]. Blocked: a modal window in front of it takes its input. Only looks, it never presses anything. A
+    window that hangs gives empty texts after a moment. Windows only."""
+    import ctypes
+    import threading
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.OpenDesktopW.restype = wintypes.HANDLE
+    visitor = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumDesktopWindows.argtypes = [wintypes.HANDLE, visitor, wintypes.LPARAM]
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, visitor, wintypes.LPARAM]
+    user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_void_p, wintypes.UINT,
+                                           wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
+    desktop = user32.OpenDesktopW(HOST_DESKTOP, 0, False, 0x0001 | 0x0040 | 0x0080)  # READOBJECTS | ENUMERATE | WRITEOBJECTS
+    if not desktop:
+        return []
+    found = []
+
+    def text_of(window):
+        text, size = ctypes.create_unicode_buffer(2048), ctypes.c_size_t()
+        # WM_GETTEXT. GetWindowText gives no text for the controls of another process.
+        user32.SendMessageTimeoutW(window, 0x000D, len(text), ctypes.cast(text, ctypes.c_void_p), 0x0002, 200, ctypes.byref(size))  # SMTO_ABORTIFHUNG
+        return text.value.strip()
+
+    def class_of(window):
+        name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(wintypes.HWND(window), name, len(name))
+        return name.value
+
+    def look():
+        # Messages only reach windows on the desktop of the thread that sends them. The thread ends with this call.
+        if not user32.SetThreadDesktop(wintypes.HANDLE(desktop)):
+            return
+        windows = []
+
+        @visitor
+        def top(window, _):
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(wintypes.HWND(window), ctypes.byref(owner))
+            if owner.value == pid and user32.IsWindowVisible(wintypes.HWND(window)):
+                windows.append(window)
+            return True
+
+        user32.EnumDesktopWindows(desktop, top, 0)
+        for window in windows:
+            children = []
+
+            @visitor
+            def child(control, _):
+                if user32.IsWindowVisible(wintypes.HWND(control)):
+                    children.append((class_of(control), text_of(control)))
+                return True
+
+            user32.EnumChildWindows(window, child, 0)
+            found.append({"Title": text_of(window), "Class": class_of(window),
+                          "Blocked": not user32.IsWindowEnabled(wintypes.HWND(window)), "Children": children})
+
+    thread = threading.Thread(target=look, daemon=True)
+    thread.start()
+    thread.join()
+    user32.CloseDesktop(wintypes.HANDLE(desktop))
+    return found
+
+
+def open_dialogs(pid):
+    """The dialogs that hold a Unity on HOST_DESKTOP, where nobody can answer them, one line of text each: title, text and
+    buttons, or for a modal editor window, which draws its own, the title. A progress window is none."""
+    if sys.platform != "win32" or not pid:
+        return []
+    lines = []
+    windows = own_desktop_windows(int(pid))
+    native = [w for w in windows if w["Class"] == "#32770"]
+    editor = [w for w in windows if w["Class"] == "UnityContainerWndClass"]
+    if not native and any(w["Blocked"] for w in editor):
+        return ['"%s", a modal editor window' % w["Title"] for w in editor if w["Title"] and not w["Blocked"]]
+    for window in native:
+        if any(c.lower() == "msctls_progress32" for c, _ in window["Children"]):
+            continue
+        buttons = [t.replace("&", "") for c, t in window["Children"] if c.lower() == "button" and t]
+        text = " ".join(" ".join(t for c, t in window["Children"] if c.lower() != "button" and t).split())
+        lines.append('"%s"%s%s' % (window["Title"], ": " + (text if len(text) <= 300 else text[:300] + "...") if text else "",
+                                   " [%s]" % "] [".join(buttons) if buttons else ""))
+    return lines
+
+
+class DialogWatch:
+    """The dialogs of a Unity on HOST_DESKTOP while a caller waits for it. Each is printed once."""
+
+    # Seconds the same dialog stays open before --quit takes it for one that holds the editor.
+    HOLDS = 5.0
+
+    def __init__(self, pid):
+        self.pid = pid
+        self.since = {}
+        self.said = set()
+        self.next = 0.0
+
+    def check(self):
+        """Looks at most once a second. Returns the open dialogs."""
+        now = time.time()
+        if now >= self.next:
+            self.next = now + 1.0
+            self.since = {d: self.since.get(d, now) for d in open_dialogs(self.pid)}
+            for dialog in self.since:
+                if dialog not in self.said:
+                    self.said.add(dialog)
+                    log("warning: a dialog nobody can see holds Unity (pid %d): %s" % (self.pid, dialog))
+        return list(self.since)
+
+    def report(self):
+        """check() for a wait that no dialog ends."""
+        self.check()
+
+    def holds(self):
+        """True once a dialog has been open for HOLDS seconds."""
+        self.check()
+        return any(time.time() - since >= self.HOLDS for since in self.since.values())
+
+    def held_by(self):
+        """For the end of an error message, shortened: check() printed the whole text."""
+        return ", held by the dialog " + " and ".join(d if len(d) <= 120 else d[:120] + "..." for d in self.since) if self.since else ""
+
+
+def start_detached(cmd, visible=True, hidden=False, only_hidden=False):
     """Starts the editor so it outlives this script and the terminal that ran it. Not visible: it starts minimized,
-    FocusKeeper gives the focus back. Hidden: for the batchmode host, whose windows Unity 6 activates even when minimized.
-    Both are silent."""
+    FocusKeeper gives the focus back. Hidden: on a desktop of its own, for the batchmode host, whose windows Unity 6
+    activates even when minimized, and for --launch --hidden.
+    Both are silent. Only_hidden: an OSError instead of a start on the user's desktop when Windows refuses another."""
     kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "close_fds": True}
     if hidden or not visible:
         kwargs["env"] = silent_environment()
@@ -1306,6 +1448,9 @@ def start_detached(cmd, visible=True, hidden=False):
             proc = start_on_own_desktop(cmd, kwargs["env"])
             if proc is not None:
                 return proc
+            if only_hidden:
+                raise OSError("it would open on your desktop instead of a hidden one")
+            log("it starts on your desktop and its window may take the focus")
             kwargs.update(hidden_console())
         elif not visible:
             info = subprocess.STARTUPINFO()
@@ -1447,8 +1592,12 @@ def launch(args, project, serve=False):
 def launch_locked(args, project, queue_root, serve=False):
     proc = keeper = None
     what = "host" if serve else "editor"
+    pid = None
     host_log = os.path.join(queue_root, "batch", "serve.unity.log")
-    if live_editor(queue_root) is None and not project_locked(project):
+    # A hidden editor that a dialog holds at its start has neither a heartbeat nor the project's lock.
+    stuck = hidden_record(queue_root)
+    stuck = stuck["Pid"] if stuck and open_dialogs(stuck["Pid"]) else None
+    if live_editor(queue_root) is None and not project_locked(project) and not stuck:
         unity = find_unity(args.unity, project)
         if not unity:
             log("error: no Unity %s found. Pass --unity <path to the editor executable> or set DOTASSET_UNITY" % (project_unity_version(project) or "?"))
@@ -1468,29 +1617,38 @@ def launch_locked(args, project, queue_root, serve=False):
                     "-logFile", host_log]
         else:
             cmd = [unity, "-projectPath", project]
-        keeper = FocusKeeper() if sys.platform == "win32" and not args.visible and not serve else None
+        keeper = FocusKeeper() if sys.platform == "win32" and not args.visible and not args.hidden and not serve else None
         try:
-            proc = start_detached(cmd, args.visible and not serve, serve)
+            proc = start_detached(cmd, args.visible and not serve, serve or args.hidden, args.hidden)
         except OSError as e:
             log("error: cannot start Unity: %s" % e)
             return EXIT_FAILED
+        pid = proc.pid
+        if args.hidden:
+            # Before it is ready: when a dialog holds its start, --status and --quit --force find it by this.
+            record_launch(queue_root, pid, args.caller, False, hidden=True)
         log("launched %s (pid %d), waiting up to %ds for the %s to take tasks" % (unity, proc.pid, args.startup_wait, what))
     else:
+        pid = stuck or (hidden_record(queue_root) or {}).get("Pid")
         log("Unity already has the project open, waiting for it to take tasks")
+    watch = DialogWatch(pid)
     deadline = time.time() + args.startup_wait
     last_state = None
     while time.time() < deadline:
         alive = live_editor(queue_root)
         state = alive.get("State") if alive else None
+        watch.check()
         if state and state != last_state:
             log("%s state: %s" % (what, state))
             last_state = state
         if state == "ready":
             if proc is not None:
-                record_launch(queue_root, alive.get("Pid"), args.caller, serve, serve and args.graphics)
+                record_launch(queue_root, alive.get("Pid"), args.caller, serve, serve and args.graphics, args.hidden)
             if keeper is not None:
                 settle(proc, keeper)
             log("the %s is ready (pid %s)" % (what, alive.get("Pid")))
+            if proc is None and not serve:
+                say_where(queue_root, alive, args.hidden)
             if proc is None and serve:
                 warn_graphics(args, queue_root, alive)
             if proc is None and not_mine(queue_root, alive, args.caller):
@@ -1500,6 +1658,7 @@ def launch_locked(args, project, queue_root, serve=False):
             log("error: the editor is open but its queue is paused (Window > DotAsset > Accept tasks)")
             return EXIT_REFUSED
         if proc is not None and alive is None and proc.poll() is not None:
+            forget_launch(queue_root, proc.pid)
             if serve:
                 log("error: Unity exited with %s before its task queue came up" % proc.returncode)
                 explain_unity_log(host_log)
@@ -1516,21 +1675,35 @@ def launch_locked(args, project, queue_root, serve=False):
     # A Unity that was open before this call may be an editor or a host, only one started here is known to be a host.
     started_host = serve and proc is not None
     log("error: the %s did not take tasks within %ds (last state: %s). Compile errors, a Safe Mode prompt or a license "
-        "dialog can hold it, check %s" % ("host" if started_host else "editor", args.startup_wait, last_state or "no heartbeat",
-                                          host_log if started_host else editor_log_hint()))
+        "dialog can hold it, check %s%s" % ("host" if started_host else "editor", args.startup_wait, last_state or "no heartbeat",
+                                            host_log if started_host else editor_log_hint(), watch.held_by()))
+    if watch.since and hidden_record(queue_root, pid):
+        log("hint: nobody can answer that dialog. --quit --force ends the hidden editor, then remove what it asks about")
     return EXIT_FAILED
+
+
+def say_where(queue_root, alive, wanted_hidden):
+    """What a --launch that started nothing found open: whether somebody can see it."""
+    if alive.get("Served"):
+        if wanted_hidden:
+            log("it is a --serve host, which draws no editor windows. --quit it, then --launch --hidden")
+    elif hidden_record(queue_root, alive.get("Pid")):
+        log("it is the hidden editor, started with --launch --hidden")
+    elif wanted_hidden:
+        log("it is not hidden, its window is on the user's desktop")
 
 
 LAUNCHED = "launched.json"
 
 
-def record_launch(queue_root, pid, caller, serve, graphics=False):
+def record_launch(queue_root, pid, caller, serve, graphics=False, hidden=False):
     """Who started the editor or host that serves the queue: --quit closes only that caller's. The pid ties the record
-    to that Unity, an editor opened later has another pid. Graphics: a host started with --graphics, see warn_graphics."""
+    to that Unity, an editor opened later has another pid. Graphics: a host started with --graphics, see warn_graphics.
+    Hidden: an editor started with --hidden, the only one --quit --force may end."""
     path = os.path.join(queue_root, LAUNCHED)
     try:
         with open(path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(dict({"Pid": pid, "Caller": caller, "Served": serve}, **({"Graphics": True} if graphics else {})), f)
+            json.dump(dict({"Pid": pid, "Caller": caller, "Served": serve}, **dict({"Graphics": True} if graphics else {}, **({"Hidden": True} if hidden else {}))), f)
         os.replace(path + ".tmp", path)
     except OSError as e:
         log("warning: could not record the launch, --quit will need --not-mine: %s" % e)
@@ -1544,6 +1717,19 @@ def launch_record(queue_root, pid):
     except (OSError, ValueError):
         return None
     return record if int(record.get("Pid") or 0) == int(pid or 0) else None
+
+
+def hidden_record(queue_root, pid=None):
+    """The launch record of a hidden editor (--launch --hidden) that still runs, or None. With a pid, only that one's."""
+    try:
+        with open(os.path.join(queue_root, LAUNCHED), encoding="utf-8") as f:
+            record = json.load(f)
+        known = int(record.get("Pid") or 0)
+        if not record.get("Hidden") or pid is not None and known != int(pid or 0):
+            return None
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+    return record if is_unity_process(known) else None
 
 
 def not_mine(queue_root, alive, caller):
@@ -1610,9 +1796,9 @@ def send_request(queue_root, kind, body, timeout):
     return request, answer
 
 
-def await_answer(request, answer, pid, deadline, gone=None):
+def await_answer(request, answer, pid, deadline, gone=None, stop=None):
     """Waits until deadline for the editor's answer to a request, then removes it. An editor that exits without
-    answering gives gone, no answer gives None. However the wait ends, a request the editor did not take is withdrawn,
+    answering gives gone, no answer gives None. stop() ends the wait early when it returns an answer. However the wait ends, a request the editor did not take is withdrawn,
     so neither it nor an editor started later acts on it."""
     result = None
     try:
@@ -1628,6 +1814,9 @@ def await_answer(request, answer, pid, deadline, gone=None):
                 result = gone
                 break
             else:
+                result = stop() if stop else None
+                if result is not None:
+                    break
                 time.sleep(0.25)
     finally:
         try:
@@ -1660,9 +1849,10 @@ def open_scene(args, project):
         return EXIT_REFUSED
     request, answer = send_request(queue_root, OPEN_SCENE_REQUEST, {"Scenes": scenes, "Force": bool(args.force)}, args.timeout)
     log("asked the editor to open %s%s" % (", ".join(scenes), ", discarding unsaved changes" if args.force else ""))
-    result = await_answer(request, answer, int(alive.get("Pid", 0)), time.time() + args.timeout, gone={"Gone": True})
+    watch = DialogWatch(int(alive.get("Pid", 0)))
+    result = await_answer(request, answer, watch.pid, time.time() + args.timeout, gone={"Gone": True}, stop=watch.report)
     if result is None:
-        log("error: the editor did not answer within %ds. Request withdrawn" % args.timeout)
+        log("error: the editor did not answer within %ds. Request withdrawn%s" % (args.timeout, watch.held_by()))
         return EXIT_FAILED
     if result.get("Gone"):
         log("error: the editor exited without answering. Request withdrawn")
@@ -1682,13 +1872,21 @@ def quit_editor(args, project):
     """Asks the editor that has the project open to close, and waits until the project is free."""
     queue_root = os.path.join(project, QUEUE_RELATIVE)
     alive = live_editor(queue_root)
+    hidden = hidden_record(queue_root, alive.get("Pid") if alive else None)
+    dialogs = open_dialogs(hidden["Pid"]) if hidden else []
+    if alive is None and dialogs:
+        alive = {"Pid": hidden["Pid"]}
     if alive is None:
+        if hidden and project_locked(project):
+            log("error: the hidden editor (pid %d) has the project open but its task queue is not up. It may still be starting, try again. "
+                "When it stays that way, often because scripts do not compile, end that pid in the Task Manager" % hidden["Pid"])
+            return EXIT_REFUSED
         if project_locked(project):
             log("error: Unity has the project open but its task queue is not up, close it by hand")
             return EXIT_REFUSED
         log("no editor has this project open")
         return EXIT_SUCCESS
-    if alive.get("State") == "paused":
+    if alive.get("State") == "paused" and not dialogs:
         log("error: the editor's queue is paused (Window > DotAsset > Accept tasks), it cannot take the quit request")
         return EXIT_REFUSED
     pid = int(alive.get("Pid", 0))
@@ -1699,12 +1897,17 @@ def quit_editor(args, project):
     request, answer = send_request(queue_root, QUIT_REQUEST, {"Force": bool(args.force)}, args.timeout)
     log("asked the editor (pid %d) to close%s" % (pid, ", discarding unsaved changes" if args.force else ""))
 
+    watch = DialogWatch(pid)
+    # Only a hidden editor is given up for a dialog: in any other somebody can answer it.
+    held = (lambda: {"Held": True} if watch.holds() else None) if hidden else watch.report
     deadline = time.time() + args.timeout
-    result = await_answer(request, answer, pid, deadline, gone={"Quit": True})
+    result = await_answer(request, answer, pid, deadline, gone={"Quit": True}, stop=held)
     if result is None:
         state = (live_editor(queue_root) or {}).get("State")
-        log("error: the editor did not answer within %ds (state: %s). Request withdrawn" % (args.timeout, state))
+        log("error: the editor did not answer within %ds (state: %s). Request withdrawn%s" % (args.timeout, state, watch.held_by()))
         return EXIT_FAILED
+    if result.get("Held"):
+        return end_hidden(args, project, queue_root, pid, watch)
     if not result.get("Quit"):
         log("error: the editor refused to close: " + (result.get("Error") or "no reason given"))
         return EXIT_REFUSED
@@ -1713,16 +1916,61 @@ def quit_editor(args, project):
         if not is_unity_process(pid) and not project_locked(project):
             if alive.get("Served"):
                 restore_served_scene_setup(project, queue_root)
-            if launch_record(queue_root, pid):
-                try:
-                    os.remove(os.path.join(queue_root, LAUNCHED))
-                except OSError:
-                    pass
+            forget_launch(queue_root, pid)
             log("the editor closed, the project is free")
             return EXIT_SUCCESS
+        if held():
+            return end_hidden(args, project, queue_root, pid, watch)
         time.sleep(0.5)
-    log("error: the editor agreed to close but is still running after %ds" % args.timeout)
+    log("error: the editor agreed to close but is still running after %ds%s" % (args.timeout, watch.held_by()))
     return EXIT_FAILED
+
+
+def forget_launch(queue_root, pid):
+    if launch_record(queue_root, pid):
+        try:
+            os.remove(os.path.join(queue_root, LAUNCHED))
+        except OSError:
+            pass
+
+
+def end_hidden(args, project, queue_root, pid, watch):
+    """--quit on a hidden editor that a dialog holds: it cannot close itself and nobody can press a button there. With
+    --force its process is ended, without it the error says so. The caller checked that it may close this editor."""
+    if not args.force or not hidden_record(queue_root, pid):
+        log("error: the hidden editor (pid %d) cannot close%s. --quit --force ends its process: unsaved changes of its scenes "
+            "and assets are lost" % (pid, watch.held_by()))
+        return EXIT_REFUSED
+    running = running_tasks(queue_root)
+    log("warning: ending the process of the hidden editor (pid %d)%s. Lost: unsaved changes of its scenes and assets%s" % (
+        pid, watch.held_by(), ", and the rest of the run it was in (%s)" % ", ".join(running) if running else ""))
+    end_tree(pid)
+    deadline = time.time() + 30
+    while is_unity_process(pid) or project_locked(project):
+        if time.time() > deadline:
+            log("error: the hidden editor (pid %d) is still running 30s after its process was ended" % pid)
+            return EXIT_FAILED
+        time.sleep(0.2)
+    forget_launch(queue_root, pid)
+    if int((read_alive(queue_root) or {}).get("Pid") or 0) == pid:
+        try:
+            os.remove(os.path.join(queue_root, ALIVE))
+        except OSError:
+            pass
+    log("the editor's process was ended, the project is free")
+    return EXIT_SUCCESS
+
+
+def running_tasks(queue_root):
+    """The names of the runs the editor has taken and not finished."""
+    names = []
+    for path in glob.glob(os.path.join(glob.escape(os.path.join(queue_root, PROCESSING)), "*.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                names.append(json.load(f).get("RunName") or "?")
+        except (OSError, ValueError, AttributeError):
+            pass
+    return names
 
 
 def seconds(text):
@@ -2026,6 +2274,7 @@ def run_command_line(argv):
     p.add_argument("--result", metavar="TASK", help="print the result of a task the wrapper gave up waiting for (exit 4 while it still runs)")
     p.add_argument("--launch", action="store_true", help="open the project in the editor and wait until it takes tasks")
     p.add_argument("--visible", action="store_true", help="with --launch: show the editor window, by default it starts minimized and the focus goes back to your window at once")
+    p.add_argument("--hidden", action="store_true", help="with --launch: the editor opens on a desktop of its own, where nobody sees it and it cannot take the focus (Windows only)")
     p.add_argument("--serve", action="store_true", help="start a warm headless host: batchmode Unity that stays up and takes runs like an open editor, until --quit")
     p.add_argument("--quit", action="store_true", help="close the editor or headless host that has the project open")
     p.add_argument("--open-scene", help="open these scenes (comma-separated) in the editor that has the project open")
@@ -2081,6 +2330,13 @@ def run_call(p, args):
                                      ("--args", args.extra and modes != ["--list"])) if on]
     if modes and dropped:
         log("error: %s takes no %s. Give the run in a separate call" % (modes[0], " or ".join(dropped)))
+        return EXIT_REFUSED
+
+    if args.hidden and (not args.launch or args.visible):
+        log("error: --hidden only goes with --launch%s" % (", not with --visible" if args.visible else ""))
+        return EXIT_REFUSED
+    if args.hidden and sys.platform != "win32":
+        log("error: --hidden works on Windows only")
         return EXIT_REFUSED
 
     project = project_of(args)

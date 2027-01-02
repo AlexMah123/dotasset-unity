@@ -310,7 +310,7 @@
     "AuditMesh": "Audit, takes an asset list",
     "AuditMissingReference": "Audit, takes an asset list",
     "AuditTexture": "Audit, takes an asset list",
-    "AuditUnusedAsset": "Audit",
+    "AuditUnusedAsset": "Audit, takes an asset list",
     "CommandCatalogExport": "Export",
     "CreateAsset": "Import",
     "DeleteAsset": "Migrate, takes an asset list",

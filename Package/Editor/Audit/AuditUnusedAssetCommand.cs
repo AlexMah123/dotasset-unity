@@ -16,8 +16,9 @@ namespace DotAsset
     //   U1  nothing reachable uses the asset
     //   U2  a scene outside Build Settings, with -buildonly
     // Code, shaders, plugins and files Unity does not import as an asset type are never listed: they are used by name.
+    // Assets and folders after the run name, or else -scandir, are what is listed.
     // Fix spec: DeleteAsset {"Assets": [...]} for U1, which checks the references again before it deletes.
-    // Usage: dotasset.py AuditUnusedAsset --args "-scandir=Assets/Art -buildonly"
+    // Usage: dotasset.py AuditUnusedAsset [Assets/Art] --args "-scandir=Assets/Art -buildonly"
     // Documentation~/Audit.md
     public sealed class AuditUnusedAssetCommand : DotAssetCommand
     {
@@ -37,11 +38,6 @@ namespace DotAsset
         public override IEnumerable<string> Arguments
         {
             get { return new[] { "scandir", "rules", "buildonly" }; }
-        }
-
-        public override bool TakesAssetList
-        {
-            get { return false; }
         }
 
         static bool InRootFolder(string path)
@@ -139,8 +135,13 @@ namespace DotAsset
             ctx.Log.Info(roots.Count + " root asset(s), following their dependencies");
             var used = new HashSet<string>(AssetDatabase.GetDependencies(roots.ToArray(), true), StringComparer.Ordinal);
 
-            List<string> scanned = AssetScan.All(AssetScan.Roots(ctx.Args));
+            List<string> scanned = ctx.Assets.Count > 0 ? AssetScan.Expand(ctx.Assets, null, ctx.Log) : AssetScan.All(AssetScan.Roots(ctx.Args));
             report.Checked = scanned.Count;
+            // Asked about by name, no issue would read as "it is used".
+            foreach (string path in scanned.Where(p => ctx.Assets.Contains(p, StringComparer.OrdinalIgnoreCase) && !Listable(p)))
+            {
+                ctx.Log.Warn(path + " is never listed: code, shaders, plugins and files of no asset type are used by name, the audit cannot tell whether it is used");
+            }
             var unused = new JArray();
             long bytes = 0;
             foreach (string path in scanned)

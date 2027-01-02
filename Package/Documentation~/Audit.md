@@ -190,11 +190,12 @@ A project without an AudioMixer has nothing to route to, so A1 does not apply th
 ## AuditUnusedAsset
 
 ```bash
-python dotasset.py AuditUnusedAsset --args "-scandir=Assets/Art"
+python dotasset.py AuditUnusedAsset "Assets/Art"
+python dotasset.py AuditUnusedAsset "Assets/Art/Old.png"                                         # is this one unused?
 python dotasset.py DeleteAsset --args '-spec="Library/DotAsset/Audit/<report>.fix.json"'          # dry run, then -apply
 ```
 
-It takes no AssetList. A folder to look in goes in `-scandir`, not after the run name.
+Assets and folders after the run name, or `-scandir`, are what is listed. The roots always come from the whole project, so an asset used from outside them is not listed. A named script, shader or plugin gets a warning instead: it is never listed, so exit 0 does not say it is used.
 
 | Rule | Severity | Finds | Fix |
 | --- | --- | --- | --- |
@@ -203,7 +204,7 @@ It takes no AssetList. A folder to look in goes in `-scandir`, not after the run
 
 | Argument | Effect |
 | --- | --- |
-| `-scandir=<dirs>` | which assets to list, default `Assets`. The roots always come from the whole project |
+| `-scandir=<dirs>` | which assets to list when none are named, default `Assets` |
 | `-buildonly` | only the enabled Build Settings scenes are roots, instead of every scene |
 | `-rules=U1` | only these rules |
 

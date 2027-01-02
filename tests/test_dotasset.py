@@ -1068,6 +1068,21 @@ class HiddenEditor(Base):
         self.assertEqual((code, ended), (1, []), out)
         self.assertIn("did not answer within 4s (state: busy)", out)
 
+    def test_quit_force_ends_a_hidden_editor_whose_queue_never_came_up(self):
+        # Scripts that do not compile keep the package from loading: no heartbeat, no dialog, and nobody can see it.
+        ended = []
+
+        def end(pid):
+            ended.append(pid)
+            self.editor_alive = False
+        self.dialogs()
+        with mock.patch.object(ops, "end_tree", end), mock.patch.object(ops, "project_locked", lambda p: not ended):
+            for flags, caller, want in (((), None, 2), (("--force",), "agent-a", 2), (("--force",), None, 0)):
+                self.record(**({"caller": caller} if caller else {}))
+                code, out = self.call("--quit", *flags)
+                self.assertEqual((code, ended), (want, [] if want else [os.getpid()]), out)
+                self.assertIn("was started by caller agent-a" if caller else "--quit --force ends its process" if want else "Lost: unsaved changes", out)
+
     def windows(self, *windows):
         with mock.patch.object(ops, "own_desktop_windows", lambda pid: [
                 {"Title": t, "Class": c, "Blocked": b, "Children": list(children)} for t, c, b, *children in windows]):

@@ -1798,8 +1798,8 @@ def send_request(queue_root, kind, body, timeout):
 
 def await_answer(request, answer, pid, deadline, gone=None, stop=None):
     """Waits until deadline for the editor's answer to a request, then removes it. An editor that exits without
-    answering gives gone, no answer gives None. stop() ends the wait early when it returns an answer. However the wait ends, a request the editor did not take is withdrawn,
-    so neither it nor an editor started later acts on it."""
+    answering gives gone, no answer gives None. stop() ends the wait early when it returns an answer. However the
+    wait ends, a request the editor did not take is withdrawn, so neither it nor an editor started later acts on it."""
     result = None
     try:
         while time.time() < deadline and result is None:
@@ -1878,8 +1878,15 @@ def quit_editor(args, project):
         alive = {"Pid": hidden["Pid"]}
     if alive is None:
         if hidden and project_locked(project):
+            pid = hidden["Pid"]
+            refusal = None if args.not_mine else not_mine(queue_root, hidden, args.caller)
+            if refusal:
+                log("error: %s. Pass --not-mine to close it anyway" % refusal)
+                return EXIT_REFUSED
+            if args.force:
+                return end_hidden(args, project, queue_root, pid, DialogWatch(pid))
             log("error: the hidden editor (pid %d) has the project open but its task queue is not up. It may still be starting, try again. "
-                "When it stays that way, often because scripts do not compile, end that pid in the Task Manager" % hidden["Pid"])
+                "When it stays that way, often because scripts do not compile, --quit --force ends its process" % pid)
             return EXIT_REFUSED
         if project_locked(project):
             log("error: Unity has the project open but its task queue is not up, close it by hand")
@@ -1935,8 +1942,9 @@ def forget_launch(queue_root, pid):
 
 
 def end_hidden(args, project, queue_root, pid, watch):
-    """--quit on a hidden editor that a dialog holds: it cannot close itself and nobody can press a button there. With
-    --force its process is ended, without it the error says so. The caller checked that it may close this editor."""
+    """--quit on a hidden editor that a dialog holds or whose queue is not up: it cannot be asked to close, and nobody can
+    do it by hand. With --force its process is ended, without it the error says so. The caller checked that it may
+    close this editor."""
     if not args.force or not hidden_record(queue_root, pid):
         log("error: the hidden editor (pid %d) cannot close%s. --quit --force ends its process: unsaved changes of its scenes "
             "and assets are lost" % (pid, watch.held_by()))

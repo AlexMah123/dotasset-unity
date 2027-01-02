@@ -6,6 +6,20 @@ Defined in `Package/Editor/Core/DotAssetVersion.cs` and `Package/package.json`, 
 
 A patch (1.0.x) holds fixes, test upgrades and docs. A minor version (1.x.0) adds something new to call: a run, an op, a spec key, an argument or a wrapper option. A change that breaks existing calls comes only in 2.0.0. [Stability](Package/Documentation~/AI-Guide.md#stability) says what that covers.
 
+### 1.2.0
+
+Agents can see what they made and how big it is, and one call runs every audit. All of it was asked for by a game made with DotAsset. Nothing to change when you come from 1.1.2.
+
+- New: `PictureExport` makes pictures (PNG) of prefabs, models and materials, from up to seven sides. It works with the editor closed too, and names a missing material or a broken shader. See [Export.md](Package/Documentation~/Export.md#pictureexport)
+- New: `PrefabExport` and `ImporterExport` say how big a prefab, a model and each of its meshes are, in metres: `Bounds`, with the solid colliders on their own. See [Export.md](Package/Documentation~/Export.md#bounds)
+- New: `AuditAll` runs every audit in one call, your own too, and writes one summary over their reports. See [Audit.md](Package/Documentation~/Audit.md#auditall)
+- New: `AuditUnusedAsset` takes assets and folders after its name, like the other audits. `-scandir` still works
+- New: `CreateAsset -rebuild` builds a TextMeshPro font asset again from its changed spec, for example with more characters. Texts, material presets and fallback lists that point to it hold. See [Import.md](Package/Documentation~/Import.md#build-a-font-asset-again)
+- New: `dotasset.py --launch --hidden` opens a full editor nobody sees (Windows), so the Unity CLI can picture the Inspector while somebody works at the computer. See [Unity-CLI-and-MCP.md](Package/Documentation~/Unity-CLI-and-MCP.md#pictures-of-the-editor)
+- New: a dialog that holds a hidden Unity is reported with its text and buttons. `--quit --force` ends a hidden editor that cannot close itself
+- Fixed: in a URP project on Unity 6.7 every run warned that `ProjectSettings/QualitySettings.asset` has unsaved changes. Unity marks that file without changing it
+- Tests: 222 unit tests, 1472 EditMode tests
+
 ### 1.1.2
 
 Small faults, most of them found while making a game. Nothing to change when you come from 1.1.0 or 1.1.1.

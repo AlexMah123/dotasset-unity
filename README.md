@@ -46,21 +46,21 @@ You need Unity 2022.3 or 6000.x on Windows (signed in once in Unity Hub), Git on
 **1. Add the package.** In Unity: Window > Package Manager > + > Add package from git URL.
 
 ```
-https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v1.1.2
+https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v1.2.0
 ```
 
 Without a Unity window, add it to `dependencies` in `Packages/manifest.json` instead:
 
 ```json
-"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v1.1.2"
+"com.alexmah.dotasset": "https://github.com/AlexMah123/dotasset-unity.git?path=/Package#v1.2.0"
 ```
 
-`#v1.1.2` pins the release. Without it you get the newest state of the repository, unreleased work included. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
+`#v1.2.0` pins the release. Without it you get the newest state of the repository, unreleased work included. Unity adds the one package it depends on, `com.unity.nuget.newtonsoft-json`, by itself.
 
 **2. Get the wrapper.** In `Window > DotAsset`, click **Copy dotasset.py**. It puts one Python file without dependencies at the project root. Without a window, download the same file (in PowerShell write `curl.exe`):
 
 ```bash
-curl -fsSL -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.1.2/Package/Scripts~/dotasset.py
+curl -fsSL -o dotasset.py https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.2.0/Package/Scripts~/dotasset.py
 ```
 
 Copy it again after every upgrade. An old copy prints a warning. Run the next commands from the project folder. With the editor closed, each command starts Unity in the background, and the first one also imports the project.
@@ -100,7 +100,7 @@ python dotasset.py EditPrefab --args "-spec=edit.json -apply"   # write
 The dry run prints (trimmed):
 
 ```
-DotAsset 1.1.2, Unity 6000.3.27f1, batchmode
+DotAsset 1.2.0, Unity 6000.3.27f1, batchmode
 dry run, nothing is written. Add -apply to write.
 set m_Mass on Rigidbody on 'Crate'
 Assets/Demo/Crate.prefab: 1 op(s) would apply
@@ -128,11 +128,11 @@ The export is a JSON file under `Library/DotAsset/Export/`. It lists the values 
 
 | Group | Runs |
 | :-- | :-- |
-| **Export**: read as JSON | `PrefabExport` `SceneExport` `AssetExport` `MaterialExport` `ShaderExport` `AnimatorControllerExport` `AnimationClipExport` `TimelineExport` `ImporterExport` `AssetReferenceExport` `TypeCatalogExport` `CommandCatalogExport` |
+| **Export**: read as JSON | `PrefabExport` `SceneExport` `AssetExport` `MaterialExport` `ShaderExport` `AnimatorControllerExport` `AnimationClipExport` `TimelineExport` `ImporterExport` `PictureExport` `AssetReferenceExport` `TypeCatalogExport` `CommandCatalogExport` |
 | **Import**: create from a spec | `CreateAsset` |
 | **Edit**: change existing assets | `EditPrefab` `EditScene` `EditAsset` `EditMaterial` `EditImporter` `EditAnimatorController` `EditAnimationClip` `EditProjectSettings` |
 | **Migrate**: changes across the project | `MoveAsset` `DuplicateAsset` `DeleteAsset` `ResaveAsset` `RemapReference` `RemapScript` `RenameField` `RenameSerializeReferenceType` `RemoveMissingScripts` `RebindAnimation` `RenameShaderProperty` `UndoRun` |
-| **Audit**: find problems | `AuditMissingReference` `AuditTexture` `AuditMaterial` `AuditMesh` `AuditAudio` `AuditUnusedAsset` |
+| **Audit**: find problems | `AuditAll` `AuditMissingReference` `AuditTexture` `AuditMaterial` `AuditMesh` `AuditAudio` `AuditUnusedAsset` |
 
 The groups fit together: an export's `Properties` block is what a `Set` op takes, and most audits write a `.fix.json` that the matching run takes as it is. `python dotasset.py --list` prints every run, your own included.
 
@@ -156,7 +156,7 @@ The groups fit together: an export's `Properties` block is what a `Set` op takes
 
 ## Use it with an AI agent
 
-- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.1.2/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
+- **Skill.** Copy [Package/Documentation~/SKILL.md](Package/Documentation~/SKILL.md) from this repository to `.claude/skills/dotasset/SKILL.md` in your Unity project. An agent without the repository can fetch it from `https://raw.githubusercontent.com/AlexMah123/dotasset-unity/v1.2.0/Package/Documentation~/SKILL.md`. [Package/Documentation~/AI-Guide.md](Package/Documentation~/AI-Guide.md) is the full manual.
 - **Command line.** Add `--agent` for short output: the line `exit <code> <summary>`, errors, outputs and planned changes. A line with the task ID can come first.
 - **MCP**, on every supported Unity version, editor open or closed:
 
@@ -202,10 +202,10 @@ Runs, arguments, specs and the JSON stay as they are until 2.0.0, see [Stability
 
 | Unity | Version tested | Result | Date |
 | :-- | :-- | :-- | :-- |
-| 6.7 LTS | 6000.7.1f1 | passes | 2026-12-31 |
-| 6.3 LTS | 6000.3.27f1 | passes | 2026-12-31 |
-| 6.0 LTS | 6000.0.85f1 | passes | 2026-12-31 |
-| 2022.3 LTS | 2022.3.18f1 | passes | 2026-12-31 |
+| 6.7 LTS | 6000.7.1f1 | passes | 2027-01-02 |
+| 6.3 LTS | 6000.3.27f1 | passes | 2027-01-02 |
+| 6.0 LTS | 6000.0.85f1 | passes | 2027-01-02 |
+| 2022.3 LTS | 2022.3.18f1 | passes | 2027-01-02 |
 
 The version projects use the Built-in Render Pipeline, and a larger 6.0 project runs URP. [Docs/Development.md](Docs/Development.md) lists what that test checks.
 
@@ -216,13 +216,14 @@ The version projects use the Built-in Render Pipeline, and a larger 6.0 project 
 - Only Windows is tested. The wrapper has macOS and Linux code paths that nothing confirms.
 - `CreateAsset` makes folders, ScriptableObjects, materials, prefabs, variants, Animator Controllers, animation clips, scenes, TextMeshPro font assets, physics materials, render textures and a few other native types. It cannot make Input Actions, Timelines, meshes, textures or sprite atlases.
 - No run edits Input Actions or the tracks of a Timeline.
-- Only a prefab can be built again from a changed spec, with `CreateAsset -rebuild`. [Import.md](Package/Documentation~/Import.md#change-what-a-spec-made) says what to do for a scene or another asset.
+- `PictureExport` draws prefabs, models and materials, not UI. It is tested with the Built-in Render Pipeline and URP, not with HDRP.
+- Only prefabs and TextMeshPro font assets can be built again from a changed spec, with `CreateAsset -rebuild`. [Import.md](Package/Documentation~/Import.md#change-what-a-spec-made) says what to do for a scene or another asset.
 - No run sets or shows a scene's fog, ambient light or skybox. [Edit.md](Package/Documentation~/Edit.md#editscene) says how to set them with the Unity CLI.
 - `RenameField` handles top-level fields only. No run follows a renamed C# method that a button or event calls, but `AuditMissingReference` finds such calls.
 - No run rewrites a link that a UXML, USS or Shader Graph file holds. `RemapReference` fails on such a file, and `MoveAsset` refuses a move that would break a link written as a path in UXML or USS.
 - `RenameSerializeReferenceType` does not cover a generic class that was itself renamed, only its type arguments.
 
-**Known problems in 1.1.2:**
+**Known problems in 1.2.0:**
 
 - On a URP Lit material, Unity overwrites `_Color` with `_BaseColor`. `EditMaterial` and `CreateAsset` warn about it, in a dry run too. Set `_BaseColor`.
 - A run that saves an Animator controller drops a state's link to a script that is missing, as any save in Unity does. The run warns, in a dry run too, and `UndoRun` brings the link back.

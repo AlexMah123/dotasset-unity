@@ -232,6 +232,86 @@ namespace DotAsset.Tests
         }
 
         [Test]
+        public void WhatBurstSaysOfUnitysOwnJobsIsNoWarning()
+        {
+            var log = new RunLog(string.Empty, true);
+            log.EngineWarning("Compilation was requested for method `Unity.Jobs.IJobForExtensions+ForJobStruct`1[[UnityEngine.Rendering.Universal.TilingJob]]` but it is not a known Burst entry point.");
+            Assert.AreEqual(0, log.Warnings);
+            log.EngineWarning("Compilation was requested for method `Game.MoveJob` but it is not a known Burst entry point.");
+            Assert.AreEqual(1, log.Warnings);
+        }
+
+        // With URP, the first drawing of a shader gives every material the values of one when its shadow pass reads none.
+        [Test]
+        public void EachMaterialHasItsOwnColorInTheFirstPicture()
+        {
+            NeedsGraphics();
+            if (GraphicsSettings.currentRenderPipeline == null)
+            {
+                Assert.Ignore("the project does not draw with URP");
+            }
+            string path = Folder + "/Batched.shader";
+            File.WriteAllText(Absolute(path), @"Shader ""DotAsset Test/Batched""
+{
+    Properties { _BaseColor (""Color"", Color) = (1, 1, 1, 1) }
+    SubShader
+    {
+        Tags { ""RenderPipeline"" = ""UniversalPipeline"" }
+        HLSLINCLUDE
+        #include ""Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl""
+        CBUFFER_START(UnityPerMaterial)
+        float4 _BaseColor;
+        CBUFFER_END
+        float4 vert(float4 v : POSITION) : SV_POSITION { return TransformObjectToHClip(v.xyz); }
+        float4 frag() : SV_Target { return _BaseColor; }
+        float4 shadow() : SV_Target { return 0; }
+        ENDHLSL
+        Pass
+        {
+            Tags { ""LightMode"" = ""UniversalForward"" }
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            ENDHLSL
+        }
+        Pass
+        {
+            Tags { ""LightMode"" = ""ShadowCaster"" }
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment shadow
+            ENDHLSL
+        }
+    }
+}");
+            AssetDatabase.ImportAsset(path);
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+            var root = new GameObject("Box");
+            var colors = new[] { Color.red, Color.green, Color.blue };
+            for (int i = 0; i < 3; i++)
+            {
+                GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                cube.transform.SetParent(root.transform);
+                cube.transform.localPosition = new Vector3(i - 1, 0, 0);
+                var material = new Material(shader);
+                material.SetColor("_BaseColor", colors[i]);
+                AssetDatabase.CreateAsset(material, Folder + "/Color" + i + ".mat");
+                cube.GetComponent<MeshRenderer>().sharedMaterial = material;
+            }
+            PrefabUtility.SaveAsPrefabAsset(root, Box);
+            Object.DestroyImmediate(root);
+            // Read from disk again, as they are in a Unity that just started.
+            EditorUtility.UnloadUnusedAssetsImmediate();
+            int size;
+            Color32[] pixels = Pixels(Export("PictureExport", Box, "-size=128 -view=back")["Pictures"][0], out size);
+            // Seen from -Z, +X is on the right.
+            Assert.AreEqual(new Color32(255, 0, 0, 255), pixels[64 * 128 + 30]);
+            Assert.AreEqual(new Color32(0, 255, 0, 255), pixels[64 * 128 + 64]);
+            Assert.AreEqual(new Color32(0, 0, 255, 255), pixels[64 * 128 + 98]);
+        }
+
+        [Test]
         public void ARedCubeIsRedInTheMiddleFromEverySide()
         {
             NeedsGraphics();

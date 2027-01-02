@@ -137,6 +137,7 @@ namespace DotAsset
         {
             var preview = new PreviewRenderUtility();
             RenderTexture target = null;
+            RenderTexture small = null;
             Texture2D picture = null;
             try
             {
@@ -146,7 +147,8 @@ namespace DotAsset
                 {
                     return null;
                 }
-                target = new RenderTexture(size, size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 8, hideFlags = HideFlags.HideAndDontSave };
+                target = Target(size * 2, 24);
+                small = Target(size, 0);
                 picture = new Texture2D(size, size, TextureFormat.RGB24, false) { hideFlags = HideFlags.HideAndDontSave };
                 List<Vector3> points = Points(renderers);
                 bool flat = IsFlat(renderers, points);
@@ -155,7 +157,7 @@ namespace DotAsset
                 foreach (string view in views)
                 {
                     Aim(preview, DirectionOf(view, flat), points);
-                    if (Backgrounds.Any(b => Render(preview, target, picture, b)))
+                    if (Backgrounds.Any(b => Render(preview, target, small, picture, b)))
                     {
                         drawn.Add(picture.EncodeToPNG());
                     }
@@ -181,8 +183,16 @@ namespace DotAsset
                 preview.camera.targetTexture = null;
                 preview.Cleanup();
                 Object.DestroyImmediate(target);
+                Object.DestroyImmediate(small);
                 Object.DestroyImmediate(picture);
             }
+        }
+
+        // Drawn at twice the size and scaled down for smooth edges. Not multisampled: URP 17.7 copies its depth into the
+        // target at the end, fails on a multisampled one and draws nothing.
+        internal static RenderTexture Target(int size, int depth)
+        {
+            return new RenderTexture(size, size, depth, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
         }
 
         static GameObject Sphere(PreviewRenderUtility preview, Material material)
@@ -345,17 +355,21 @@ namespace DotAsset
         }
 
         // False when the picture is nothing but background.
-        static bool Render(PreviewRenderUtility preview, RenderTexture target, Texture2D picture, Color32 background)
+        static bool Render(PreviewRenderUtility preview, RenderTexture target, RenderTexture small, Texture2D picture, Color32 background)
         {
             RenderTexture active = RenderTexture.active;
             preview.BeginStaticPreview(new Rect(0, 0, picture.width, picture.height));
             try
             {
-                // The utility's own texture has no antialiasing and grows with the display's scaling.
+                // The utility's own texture grows with the display's scaling.
                 preview.camera.targetTexture = target;
                 preview.camera.backgroundColor = background;
+                // Twice: in URP's first drawing of a shader that has a shadow pass, every material has the values of one.
+                // Twice: in URP's first drawing of a shader, every material has the values of one when its shadow pass reads none.
                 preview.Render(true, false);
-                RenderTexture.active = target;
+                preview.Render(true, false);
+                Graphics.Blit(target, small);
+                RenderTexture.active = small;
                 picture.ReadPixels(new Rect(0, 0, picture.width, picture.height), 0, 0);
             }
             finally

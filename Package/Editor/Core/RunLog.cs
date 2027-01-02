@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -129,6 +130,12 @@ namespace DotAsset
 
         internal void EngineWarning(string message)
         {
+            // URP's jobs, the first time a headless Unity draws. Five lines of a thousand characters, and nobody can act on them.
+            if (message.StartsWith("Compilation was requested for method `Unity.Jobs.", StringComparison.Ordinal)
+                && message.Contains("[UnityEngine.Rendering.") && message.Contains("is not a known Burst entry point"))
+            {
+                return;
+            }
             Warnings++;
             Lines.Add("W [Unity] " + message);
         }

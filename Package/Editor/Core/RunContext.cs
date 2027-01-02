@@ -23,6 +23,12 @@ namespace DotAsset
         // True inside the open editor (queue path), false headless (-batchmode path).
         public bool InEditor { get; internal set; }
 
+        // Set for a command that runs inside another: its progress is a step of the outer one's.
+        internal Action<int, int, string> ProgressTo;
+
+        // What an audit's report says about itself, for the report over several audits.
+        internal JObject AuditResult;
+
         // Files the run produced. Export runs must list one per entry asset, the dispatcher checks they exist.
         public readonly List<string> Outputs = new List<string>();
 
@@ -322,6 +328,11 @@ namespace DotAsset
         {
             if (total <= 0)
             {
+                return;
+            }
+            if (ProgressTo != null)
+            {
+                ProgressTo(done, total, label);
                 return;
             }
             if (InEditor)

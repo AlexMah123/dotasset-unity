@@ -64,21 +64,45 @@ namespace DotAsset
             return issue;
         }
 
-        public ExitCode Finish()
+        // The keys every report starts with.
+        public static JObject Header(string reportType)
         {
-            string reportPath = DotAssetPaths.AuditReportFile(ctx.RunName, ctx.Args.Get("report"));
-            var json = new JObject
+            return new JObject
             {
                 ["ExporterVersion"] = DotAssetVersion.Version,
                 ["FormatVersion"] = DotAssetVersion.Format,
-                ["ReportType"] = ctx.RunName,
+                ["ReportType"] = reportType,
                 ["UnityVersion"] = Application.unityVersion,
                 ["CreatedUtc"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
-                ["Rules"] = rules,
-                ["Checked"] = Checked,
-                ["IssueCount"] = issues.Count,
-                ["Counts"] = JObject.FromObject(counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToDictionary(kv => kv.Key, kv => kv.Value)),
             };
+        }
+
+        // Writes the report, lists it as the run's output at that place and prunes old default reports.
+        public static void Write(RunContext ctx, JObject json, string reportPath, int? place = null)
+        {
+            Json.WriteFile(reportPath, json);
+            ctx.AddOutput(reportPath);
+            if (place != null)
+            {
+                string added = ctx.Outputs[ctx.Outputs.Count - 1];
+                ctx.Outputs.RemoveAt(ctx.Outputs.Count - 1);
+                ctx.Outputs.Insert(place.Value, added);
+            }
+            if (string.IsNullOrEmpty(ctx.Args.Get("report")))
+            {
+                DotAssetPaths.PruneOlder(reportPath, DotAssetPaths.KeepReportsPerAudit);
+            }
+        }
+
+        public ExitCode Finish()
+        {
+            string reportPath = DotAssetPaths.AuditReportFile(ctx.RunName, ctx.Args.Get("report"));
+            JObject json = Header(ctx.RunName);
+            json["Rules"] = rules;
+            json["Checked"] = Checked;
+            json["IssueCount"] = issues.Count;
+            var byRule = JObject.FromObject(counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).ToDictionary(kv => kv.Key, kv => kv.Value));
+            json["Counts"] = byRule;
             foreach (var kv in Extra)
             {
                 json[kv.Key] = kv.Value;
@@ -113,12 +137,20 @@ namespace DotAsset
                     ctx.Log.Warn("could not remove the old fix spec " + stale + ": " + e.Message);
                 }
             }
-            Json.WriteFile(reportPath, json);
-            ctx.AddOutput(reportPath);
-            if (string.IsNullOrEmpty(ctx.Args.Get("report")))
+            Write(ctx, json, reportPath);
+
+            var result = new JObject { ["Checked"] = Checked, ["IssueCount"] = issues.Count };
+            if (counts.Count > 0)
             {
-                DotAssetPaths.PruneOlder(reportPath, DotAssetPaths.KeepReportsPerAudit);
+                result["Counts"] = byRule;
             }
+            result["Report"] = DotAssetPaths.ToProjectRelative(reportPath);
+            if (json["FixSpec"] != null)
+            {
+                result["FixSpec"] = json["FixSpec"];
+                result["FixRun"] = json["FixRun"];
+            }
+            ctx.AuditResult = result;
 
             foreach (var kv in counts.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             {
@@ -196,7 +228,8 @@ namespace DotAsset
 
         static bool IsReport(JObject json)
         {
-            return json["ReportType"] is JValue && json["ExporterVersion"] is JValue && json["Issues"] is JArray;
+            // AuditAll's report lists audits where the others list issues.
+            return json["ReportType"] is JValue && json["ExporterVersion"] is JValue && (json["Issues"] is JArray || json["Audits"] is JArray);
         }
     }
 }

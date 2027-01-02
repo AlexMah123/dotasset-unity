@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace DotAsset
@@ -167,6 +168,20 @@ namespace DotAsset
             }
             unclosed = inQuotes;
             return tokens;
+        }
+
+        // The arguments of these keys alone, for a command that runs inside another.
+        internal RunArgs Only(IEnumerable<string> keys)
+        {
+            var only = new RunArgs { Raw = Raw };
+            var wanted = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+            foreach (string key in order.Where(wanted.Contains))
+            {
+                only.order.Add(key);
+                only.values[key] = values[key];
+            }
+            only.off.UnionWith(off.Where(wanted.Contains));
+            return only;
         }
 
         public bool Has(string key)

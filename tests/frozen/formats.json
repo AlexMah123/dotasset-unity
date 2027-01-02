@@ -211,6 +211,25 @@
     "Type": "string",
     "UnityVersion": "string"
   },
+  "AuditAll": {
+    "Audits": "array",
+    "Audits[].Checked": "number, optional",
+    "Audits[].Counts": "object, optional",
+    "Audits[].Counts.*": "number",
+    "Audits[].Error": "string, optional",
+    "Audits[].ExitCode": "number",
+    "Audits[].FixRun": "string, optional",
+    "Audits[].FixSpec": "string, optional",
+    "Audits[].IssueCount": "number, optional",
+    "Audits[].Report": "string, optional",
+    "Audits[].Run": "string",
+    "CreatedUtc": "string",
+    "ExporterVersion": "string",
+    "FormatVersion": "number",
+    "IssueCount": "number",
+    "ReportType": "string",
+    "UnityVersion": "string"
+  },
   "AuditAudio": {
     "Checked": "number",
     "Counts": "object",

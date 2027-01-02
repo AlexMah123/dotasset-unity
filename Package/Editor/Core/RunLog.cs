@@ -43,8 +43,10 @@ namespace DotAsset
             return new RunLog();
         }
 
-        internal void Append(RunLog aside)
+        // With a name, each line starts with it and the info lines are left out unless all is set.
+        internal void Append(RunLog aside, string name = null, bool all = true)
         {
+            string from = name == null ? string.Empty : name + ": ";
             int errors = 0;
             foreach (string line in aside.Lines)
             {
@@ -56,24 +58,24 @@ namespace DotAsset
                     text = aside.ErrorMessages[errors++];
                     if (fromUnity)
                     {
-                        EngineError(text.Substring(engine.Length));
+                        EngineError(from + text.Substring(engine.Length));
                     }
                     else
                     {
-                        Error(text);
+                        Error(from + text);
                     }
                 }
                 else if (line[0] == 'W' && fromUnity)
                 {
-                    EngineWarning(text.Substring(engine.Length));
+                    EngineWarning(from + text.Substring(engine.Length));
                 }
                 else if (line[0] == 'W')
                 {
-                    Warn(text);
+                    Warn(from + text);
                 }
-                else
+                else if (all)
                 {
-                    Info(text);
+                    Info(from + text);
                 }
             }
         }

@@ -51,6 +51,7 @@ The call manual for agents. Arguments, spec shapes, exit codes and export and re
 | Remove Missing Script components | `RemoveMissingScripts` | Migrate |
 | Normalize YAML after a Unity or package upgrade | `ResaveAsset` | Migrate |
 | Take back an earlier writing run, every file it wrote, created, moved or deleted | `UndoRun -run=<id>` or `-run=last` | Migrate |
+| Check the project for every problem below, in one call | `AuditAll`, then the fix spec each report names | Audit |
 | References to deleted assets, missing scripts, missing prefab sources | `AuditMissingReference` | Audit |
 | Textures with wrong type, sRGB, compression, mipmaps or size | `AuditTexture` | Audit |
 | Materials that render pink, stale properties, stray keywords | `AuditMaterial` | Audit |
@@ -166,9 +167,10 @@ python dotasset.py MoveAsset --args '-from=Assets/Old/Gun.prefab -to=Assets/Weap
 python dotasset.py RenameField --args '-script=Assets/Scripts/Enemy.cs -from=hp -to=health -apply'
 ```
 
-Audit. Entry assets or `-scandir` (default `Assets`).
+Audit. Entry assets or `-scandir` (default `Assets`). `AuditAll` runs every audit.
 
 ```bash
+python dotasset.py AuditAll --agent
 python dotasset.py AuditTexture --args "-scandir=Assets/Art -maxsize=2048"
 python dotasset.py EditImporter --args '-spec="Library/DotAsset/Audit/AuditTexture_20261023-201500.fix.json" -apply'
 ```

@@ -2,10 +2,52 @@
 
 Read-only checks that write a report JSON, and a fix spec where a fix is mechanical. Nothing is modified.
 
+## AuditAll
+
+Runs every audit, the built-in ones and those your project wrote, one after the other in one Unity. Start here: one call instead of one per audit.
+
+```bash
+python dotasset.py AuditAll --agent
+python dotasset.py AuditAll "Assets/Art,Assets/Prefabs" --args "-skip=AuditAudio -deep"
+```
+
+| Argument | Effect |
+| --- | --- |
+| assets or folders after the name, `-scandir=<dirs>` | go to every audit that takes them |
+| `-skip=AuditAudio,AuditMesh` | leaves audits out, an unknown name is refused (exit 2) |
+| `-deep`, `-buildonly`, `-triangles`, `-maxsize`, `-normalsuffix`, `-datasuffix`, `-dropkeywords` | as for the audit that reads it, see below. Each audit gets only what it reads |
+| `-report=<path>` | where the summary report goes |
+
+`-rules` is refused, its ids belong to single audits. A project's own audit runs without any argument AuditAll does not know.
+
+Each audit writes its report and fix spec as when called alone. AuditAll adds a summary report, the first `out:` line:
+
+```json
+{
+  "ReportType": "AuditAll",
+  "IssueCount": 9,
+  "Audits": [
+    { "Run": "AuditAudio", "ExitCode": 0, "Checked": 0, "IssueCount": 0, "Report": "Library/DotAsset/Audit/AuditAudio_20261023-201500.json" },
+    { "Run": "AuditTexture", "ExitCode": 3, "Checked": 412, "IssueCount": 9, "Counts": { "T1": 2, "T3": 7 },
+      "Report": "Library/DotAsset/Audit/AuditTexture_20261023-201500.json",
+      "FixSpec": "Library/DotAsset/Audit/AuditTexture_20261023-201500.fix.json", "FixRun": "EditImporter" }
+  ]
+}
+```
+
+It starts with the same keys as every report. A key with nothing to say is left out. Exit code:
+
+- 1 when an audit failed or was refused. The others still run. Its entry has the first error as `Error`, and its lines are printed with its name in front.
+- else 3 when any audit found something.
+- else 0.
+
+Warnings and errors of an audit are printed with its name in front. A project's own audit has only `Run`, `ExitCode` and the first file it wrote as `Report`: what it finds is in its warnings, not in `IssueCount`.
+
 ## Runs
 
 | RunName | Checks |
 | --- | --- |
+| `AuditAll` | everything below and your own audits, see above |
 | `AuditMissingReference` | references to deleted assets, Missing Scripts, missing sub-objects, missing prefab sources, `[SerializeReference]` data of a missing type, clips that lost their object, UnityEvent calls to a method that is gone (R1-R7) |
 | `AuditTexture` | texture import settings against how the texture is used (T1-T8) |
 | `AuditMaterial` | missing, broken or unsupported shaders, stale properties, stray keywords (M1-M5) |

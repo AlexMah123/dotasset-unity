@@ -13,6 +13,20 @@ namespace DotAsset.Tests
         [Test]
         public void ADeepAuditCountsFromStartToEndOnce()
         {
+            Many();
+            Once(Run("AuditMissingReference", "-deep", Folder));
+        }
+
+        // The audits inside AuditAll each count for themselves, the run counts once.
+        [Test]
+        public void AllAuditsCountFromStartToEndOnce()
+        {
+            Many();
+            Once(Run("AuditAll", "-deep", Folder));
+        }
+
+        static void Many()
+        {
             // The text pass reports every 100 files, so it takes more than that to see a second start.
             AssetDatabase.StartAssetEditing();
             try
@@ -29,8 +43,10 @@ namespace DotAsset.Tests
             var clip = new AnimationClip();
             clip.SetCurve("Nowhere", typeof(Transform), "localPosition.x", AnimationCurve.Linear(0, 0, 1, 1));
             AssetDatabase.CreateAsset(clip, Folder + "/Move.anim");
+        }
 
-            RunResult r = Run("AuditMissingReference", "-deep", Folder);
+        static void Once(RunResult r)
+        {
             string lines = string.Join("\n", r.Lines.ToArray());
             var progress = r.Lines.Select(l => Regex.Match(l, @"progress (\d+)/(\d+)")).Where(m => m.Success).ToList();
             string shown = string.Join(", ", progress.Select(m => m.Value).ToArray()) + "\n" + lines;

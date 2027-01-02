@@ -641,6 +641,21 @@ namespace DotAsset.Tests
         }
 
         [Test]
+        public void AuditAll()
+        {
+            // One audit with counts and a fix spec, one refused for its error.
+            string rim = RimMaterial(RimShader("Rim"), "Rim");
+            var material = Load<Material>(rim);
+            material.EnableKeyword("_STRAY");
+            EditorUtility.SetDirty(material);
+            AssetDatabase.SaveAssetIfDirty(material);
+            RunResult r = Run("AuditAll", "-dropkeywords -maxsize=100", Folder);
+            Assert.AreEqual(1, r.ExitCode, string.Join("\n", r.Lines.ToArray()));
+            var report = JObject.Parse(File.ReadAllText(Absolute(r.Outputs[0])));
+            Check(new Dictionary<string, Shape> { { "AuditAll", new Shape(new[] { "Counts" }).Add(report) } });
+        }
+
+        [Test]
         public void AuditUnusedAsset()
         {
             RimMaterial(RimShader("Rim"), "Rim");

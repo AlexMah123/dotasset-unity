@@ -319,13 +319,15 @@ namespace DotAsset
                 {
                     return;
                 }
+                // Into the log of the command that runs now, which may be one inside this run.
+                RunLog into = RunLog.Current ?? ctx.Log;
                 if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
                 {
-                    ctx.Log.EngineError(FirstLine(message));
+                    into.EngineError(FirstLine(message));
                 }
                 else if (type == LogType.Warning)
                 {
-                    ctx.Log.EngineWarning(FirstLine(message));
+                    into.EngineWarning(FirstLine(message));
                 }
             };
 
@@ -347,19 +349,7 @@ namespace DotAsset
             ExitCode code;
             try
             {
-                code = cmd.Execute(ctx);
-            }
-            catch (BadArgumentException e)
-            {
-                ctx.Log.Error(e.Message);
-                // Refused promises that nothing was written.
-                code = journal != null && journal.Count > 0 ? ExitCode.Failed : ExitCode.Refused;
-            }
-            catch (Exception e)
-            {
-                ctx.Log.Error("unhandled " + e.GetType().Name + ": " + e.Message);
-                ctx.Log.Info(e.StackTrace ?? string.Empty);
-                code = ExitCode.Failed;
+                code = Call(cmd, ctx, journal);
             }
             finally
             {
@@ -372,14 +362,6 @@ namespace DotAsset
                 RunLog.Current = null;
                 IsRunning = false;
                 ctx.ClearProgress();
-            }
-
-            // A run that logged an error of its own did not fully succeed, whatever it returned:
-            // e.g. one AssetList entry that does not exist among several that do.
-            if ((code == ExitCode.Success || code == ExitCode.IssuesFound) && ctx.Log.OwnErrors > 0)
-            {
-                ctx.Log.Info("the run logged " + ctx.Log.OwnErrors + " error(s), exit code 1");
-                code = ExitCode.Failed;
             }
 
             if (journal != null && journal.Count > 0)
@@ -445,6 +427,61 @@ namespace DotAsset
                 }
             }
             return code;
+        }
+
+        // The command itself, with what it threw and what it logged turned into its exit code.
+        static ExitCode Call(DotAssetCommand cmd, RunContext ctx, RunJournal journal)
+        {
+            ExitCode code;
+            try
+            {
+                code = cmd.Execute(ctx);
+            }
+            catch (BadArgumentException e)
+            {
+                ctx.Log.Error(e.Message);
+                // Refused promises that nothing was written.
+                code = journal != null && journal.Count > 0 ? ExitCode.Failed : ExitCode.Refused;
+            }
+            catch (Exception e)
+            {
+                ctx.Log.Error("unhandled " + e.GetType().Name + ": " + e.Message);
+                ctx.Log.Info(e.StackTrace ?? string.Empty);
+                code = ExitCode.Failed;
+            }
+
+            // A run that logged an error of its own did not fully succeed, whatever it returned:
+            // e.g. one AssetList entry that does not exist among several that do.
+            if ((code == ExitCode.Success || code == ExitCode.IssuesFound) && ctx.Log.OwnErrors > 0)
+            {
+                ctx.Log.Info("the run logged " + ctx.Log.OwnErrors + " error(s), exit code 1");
+                code = ExitCode.Failed;
+            }
+            return code;
+        }
+
+        // A command that only reads, run by the one executing, with ctx's own log. What a run of its own gets around the
+        // command it gets too: exceptions and errors decide its exit code, and what it left unsaved is named, or dropped
+        // when it failed, before the next one reads it. The caller checks the arguments and hands them on.
+        internal static ExitCode RunInside(DotAssetCommand cmd, RunContext ctx)
+        {
+            RunLog outer = RunLog.Current;
+            var leftovers = new Leftovers();
+            RunLog.Current = ctx.Log;
+            try
+            {
+                ExitCode code = Call(cmd, ctx, null);
+                string unsaved = leftovers.AfterRun(code == ExitCode.Failed || code == ExitCode.Refused, ctx.DryRun);
+                if (unsaved != null)
+                {
+                    ctx.Log.Warn(unsaved);
+                }
+                return code;
+            }
+            finally
+            {
+                RunLog.Current = outer;
+            }
         }
 
         static string BuildSummary(RunContext ctx, ExitCode code, double seconds)

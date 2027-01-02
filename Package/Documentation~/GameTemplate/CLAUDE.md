@@ -19,6 +19,7 @@ A Unity project that agents work in without a Unity window. Run every command fr
 - While it runs: `unity recompile` after every script change, then `unity command test run --mode EditMode`.
 - While it is closed: `unity test --mode EditMode`, and
   `unity build --target StandaloneWindows64 --output Builds/Windows/Game.exe --no-tail`.
+- Before a build, and after many asset changes: `python dotasset.py AuditAll --agent --caller <your name>` runs every audit at once. Exit 3 means it found something, the first `out:` file says where.
 - `--serve` does not come up: often the scripts do not compile, the lines below its error show why.
 - Pictures of the game come from a PlayMode test with Unity closed (`unity test --mode PlayMode`). `--serve` has no graphics device without `--graphics`.
 - Checks make no sound, somebody may work at the computer. A Unity without a window is muted already, set `DOTASSET_SILENT=0` for a test that measures the sound at the `AudioListener`. A build is not: start it for a check with an argument of its own that sets `AudioListener.volume = 0`.

@@ -8,10 +8,10 @@ Builds new assets from a spec. Changing existing assets is [Edit](Edit.md), movi
 python dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
 ```
 
-Import writes without `-apply` (it is accepted and ignored): creating is not destructive, and an existing path is never overwritten, except a prefab with `-rebuild`. It is skipped with a warning and counted under `already existed`.
+Import writes without `-apply` (it is accepted and ignored): creating is not destructive, and an existing path is never overwritten, except a prefab or a font asset with `-rebuild`. It is skipped with a warning and counted under `already existed`.
 
 The arguments are `-spec=<path>` and `-atomic`: when one entry fails, what the run already created is removed again.
-`-rebuild` builds a prefab that exists [again from its entry](#build-a-prefab-again).
+`-rebuild` builds a [prefab](#build-a-prefab-again) or a [font asset](#build-a-font-asset-again) that exists again from its entry.
 
 Entries run in order, so a later entry can use what an earlier one created. Each entry is all or nothing: a failing entry leaves no file behind and the run continues with the next. Folders that a `Path` needs are created. A path under `ProjectSettings/` is refused (exit 2).
 
@@ -80,7 +80,7 @@ A value of the wrong type or shape (`"AddToBuild": "yes"`, `"SiblingIndex": "las
 
 `CreateAsset` builds an asset once. Run again with a changed spec, it skips the asset, because the path exists. The ops of the spec cannot be run on the asset either, since ops that add would [add a second time](Edit.md#runs). There are three ways:
 
-- **Build it again** with `-rebuild`, for a prefab. The GUID stays, and the links into the prefab hold. See [below](#build-a-prefab-again).
+- **Build it again** with `-rebuild`, for a [prefab](#build-a-prefab-again) or a [font asset](#build-a-font-asset-again). The GUID stays, and the links into the asset hold.
 - **Change it in place** with [`EditPrefab`](Edit.md#editprefab) or [`EditScene`](Edit.md#editscene). The GUID stays, and so does every reference to the asset. This is the way for anything that something else uses.
 - **Delete and create.** `DeleteAsset`, then `CreateAsset` with the changed spec. The new asset has a new GUID, so every scene, prefab and field that used the old one has lost it. This works when a spec builds those users too. Delete them all in one `DeleteAsset` run, then create them all again, the prefabs before the scene. `DeleteAsset` refuses a scene in the build list, and an asset that anything else still uses. Read what its dry run lists before you add `-force`.
 
@@ -116,7 +116,7 @@ The log warns, by path, about every link that may break:
 | `Crate/Lid has a new ID` | Something is still there under that path, but it is another thing: a nested prefab in place of a plain GameObject, or an instance of another prefab |
 | `Crate had 3 children named Peg, now 2` | They keep their IDs in order. When the first one was removed, a link to it now means the next one. Different names avoid this |
 
-A spec that changes nothing leaves the file alone, "the values are already there, not saved". An entry that fails leaves the old prefab as it was. An entry also fails for a prefab that is open in Prefab Mode or has unsaved changes, for a variant, and for a file another program holds. Other kinds are skipped as without `-rebuild`, change those in place. The project must save its assets as text (Asset Serialization Mode `Force Text`), otherwise the run is refused (exit 2). The last line counts `rebuilt` and `unchanged` prefabs on their own.
+A spec that changes nothing leaves the file alone, "the values are already there, not saved". An entry that fails leaves the old prefab as it was. An entry also fails for a prefab that is open in Prefab Mode or has unsaved changes, for a variant, and for a file another program holds. Only prefabs and [font assets](#build-a-font-asset-again) are built again, other kinds are skipped as without `-rebuild`, change those in place. The project must save its assets as text (Asset Serialization Mode `Force Text`), otherwise the run is refused (exit 2). The last line counts `rebuilt` and `unchanged` assets on their own.
 
 ## Native types
 
@@ -195,7 +195,29 @@ For a profile that exists, `EditAsset` adds the effect: `"ArrayOps": [ { "Proper
 
 The result is static: it holds these characters and no others, in one atlas (`SDFAA`), and the font file does not go into the build. Atlas and material are stored inside the asset. Characters the font does not have are named in one warning, and the entry still succeeds. A font whose import settings have Include Font Data off fails.
 
-It needs TextMeshPro (`com.unity.textmeshpro` on Unity 2022.3, part of `com.unity.ugui` 2.0 on Unity 6) and its own assets in the project, imported once with Window > TextMeshPro > Import TMP Essential Resources. Without either the spec is refused (exit 2) with the reason. An existing font asset is skipped. To change one, make a second under a new path and point everything at it with [RemapReference](Migrate.md#remapreference), then delete the first. Deleting it first would break the references to it.
+It needs TextMeshPro (`com.unity.textmeshpro` on Unity 2022.3, part of `com.unity.ugui` 2.0 on Unity 6) and its own assets in the project, imported once with Window > TextMeshPro > Import TMP Essential Resources. Without either the spec is refused (exit 2) with the reason. An existing font asset is skipped, unless you add `-rebuild`.
+
+### Build a font asset again
+
+To add characters to a font, put them into the spec and run it with `-rebuild`:
+
+```bash
+python dotasset.py CreateAsset --args '-spec="C:/temp/fonts.json" -rebuild'
+```
+
+The font asset is made from its entry as a new one is, and replaces what the file held. **Kept:** the GUID, and the local ID of the font asset, its atlas and its material. So texts, prefabs, scenes, fallback lists and material preset files that point to them hold. The log line counts the characters `added` and `gone`: a character that is no longer in `Characters` is gone. An entry without `Characters` gets the default set.
+
+**Lost:** everything the spec does not name. The log warns by name about:
+
+| Warning | What it means |
+| --- | --- |
+| `set by hand and now lost` | Values of the built-in material (outline, glow, shader, keywords), style weights and spacings, the font weight table, line measures, fallbacks the spec does not list |
+| `gone: ...` | Other objects in the file, such as further atlas textures or a second material. References to them break |
+| `material presets still hold the old _GradientScale, ...` | The padding or atlas size changed. The named `.mat` files draw from this atlas and keep the old values, set them to those of the built-in material with `EditMaterial` |
+
+Glyphs and glyph pairs changed by hand are lost without a warning. `UndoRun` brings the old file back.
+
+A spec that changes nothing leaves the file alone, "the values are already there, not saved". The scale ratios TextMeshPro writes into a material as it draws do not count. An entry that fails leaves the old file as it was. An entry also fails for an asset that is no TextMeshPro font asset, for one with unsaved changes, for a file another program holds, and for a dynamic font asset, which would become static. To do that on purpose, first set `m_AtlasPopulationMode` to `0` with `EditAsset`. The project must save its assets as text (Asset Serialization Mode `Force Text`).
 
 ## Slice a sprite sheet
 

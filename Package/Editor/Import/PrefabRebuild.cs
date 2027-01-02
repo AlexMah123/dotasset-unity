@@ -45,7 +45,6 @@ namespace DotAsset
             // As the disk spells it: Unity names the root after the file.
             path = AssetDatabase.GetAssetPath(asset);
             string guid = AssetDatabase.AssetPathToGUID(path);
-            string absolute = DotAssetPaths.Absolute(path);
             List<Part> before = Part.Of(asset);
             List<Part> built;
             string text;
@@ -69,81 +68,37 @@ namespace DotAsset
                 error = "two objects would get the same local ID";
                 return false;
             }
-            byte[] old;
-            try
+            if (!RebuildFile.Overwrite(path, text, old => Sorted(old) == text, () => AssetDatabase.LoadAssetAtPath<GameObject>(path) != null, "prefab", out changed, out error))
             {
-                old = File.ReadAllBytes(absolute);
-                if (Sorted(File.ReadAllText(absolute).Replace("\r\n", "\n")) == text)
-                {
-                    return true;
-                }
-                if (!RunContext.TryKeep(path, out error))
-                {
-                    return false;
-                }
-                DotAssetPaths.ReplaceText(absolute, text);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                error = e.Message;
                 return false;
             }
-            changed = true;
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-            asset = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            if (asset == null)
+            if (changed)
             {
-                DotAssetPaths.ReplaceFile(absolute, tmp => File.WriteAllBytes(tmp, old));
-                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-                error = "Unity could not import the new prefab, the old one is back";
-                return false;
+                Report(ctx.Log, path, before, Part.Of(AssetDatabase.LoadAssetAtPath<GameObject>(path)));
             }
-            Report(ctx.Log, path, before, Part.Of(asset));
             return true;
         }
 
-        // Saves root as a prefab of that file name in a folder that is gone again afterwards, and reads what Unity made.
-        // The journal keeps none of it.
+        // Saves root as a prefab of that file name aside, and reads what Unity made.
         static bool SaveAside(GameObject root, string file, out string text, out List<Part> built, out string error)
         {
-            text = null;
-            built = null;
-            error = null;
-            RunJournal journal = RunJournal.Current;
-            RunJournal.Current = null;
-            string folder = null;
-            try
+            string yaml = null;
+            List<Part> parts = null;
+            bool saved = RebuildFile.Aside(file, "prefab", path =>
             {
-                folder = AssetDatabase.GUIDToAssetPath(AssetDatabase.CreateFolder("Assets", "DotAssetRebuild" + Guid.NewGuid().ToString("N")));
-                if (string.IsNullOrEmpty(folder))
-                {
-                    error = "Unity could not make a folder under Assets to build the prefab in";
-                    return false;
-                }
                 bool success;
-                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, folder + "/" + file, out success);
-                if (!success || saved == null)
+                GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path, out success);
+                if (!success || prefab == null)
                 {
-                    error = "Unity refused to save the new prefab";
-                    return false;
+                    return "Unity refused to save the new prefab";
                 }
-                text = File.ReadAllText(DotAssetPaths.Absolute(folder + "/" + file)).Replace("\r\n", "\n");
-                built = Part.Of(saved);
-                return true;
-            }
-            catch (Exception e)
-            {
-                error = "Unity could not save the new prefab: " + e.Message;
-                return false;
-            }
-            finally
-            {
-                if (!string.IsNullOrEmpty(folder))
-                {
-                    AssetDatabase.DeleteAsset(folder);
-                }
-                RunJournal.Current = journal;
-            }
+                yaml = File.ReadAllText(DotAssetPaths.Absolute(path)).Replace("\r\n", "\n");
+                parts = Part.Of(prefab);
+                return null;
+            }, out error);
+            text = yaml;
+            built = parts;
+            return saved;
         }
 
         // The prefab in text, or one nested in it at any depth, that holds an instance of the prefab guid. Null without one.

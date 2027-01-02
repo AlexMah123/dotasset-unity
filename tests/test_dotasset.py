@@ -2188,14 +2188,15 @@ class PackageFiles(unittest.TestCase):
         "Audit/AuditReport.cs": (3, "the report and its own fix spec, -report checked by PathRefusal"),
         "Core/Cli.cs": (2, "the -resultFile of a command-line run"),
         "Import/CreateAssetCommand.cs": (2, "a temp spec for the AnimatorController ops, deleted after"),
-        "Import/PrefabRebuild.cs": (2, "it asks where a package's prefab is on disk, and puts the old prefab back, kept by "
-                                       "RunContext.TryKeep, when Unity cannot import the new one"),
+        "Import/PrefabRebuild.cs": (1, "it asks where a package's prefab is on disk"),
         "UI/DotAssetWindow.cs": (2, "Library/DotAsset and the wrapper copy the window offers"),
         "Core/SettingsFile.cs": (6, "one ProjectSettings/ file through a .tmp next to it, kept by RunJournal.KeepSettings, "
                                      "and a copy under Temp/ to read it from, deleted after"),
         "Core/RunDispatcher.cs": (2, "the run log under Library/DotAsset/Logs"),
         "Export/ExportHelper.cs": (1, "the export file"),
         "Export/PictureExportCommand.cs": (1, "the pictures beside the export file"),
+        "Import/FontAssetRebuild.cs": (1, "the path of a material in a local package, to read it"),
+        "Import/RebuildFile.cs": (1, "the old file back when Unity cannot import the rebuilt one, kept by TryKeep"),
         "Migrate/DeleteAssetCommand.cs": (1, "the .meta Unity left behind when it deleted the asset, both kept by RunContext.Keep"),
         "Migrate/UndoCheck.cs": (2, "a note in the journal folder, and it reads the start of a file"),
         "Migrate/UndoRunCommand.cs": (1, "the journal after a partial undo"),

@@ -352,7 +352,7 @@ namespace DotAsset.Tests
             StringAssert.Contains(Lamp + " already exists, skipped, -rebuild builds it again from the spec", Lines(r));
             StringAssert.Contains("created 0, already existed 2, failed 0", Lines(r));
             r = Ok("CreateAsset", spec + " -rebuild");
-            StringAssert.Contains(Red + " already exists, skipped, -rebuild works for prefabs only", Lines(r));
+            StringAssert.Contains(Red + " already exists, skipped, -rebuild works for prefabs and font assets only", Lines(r));
             StringAssert.Contains("created 0, rebuilt 1, unchanged 0, already existed 1, failed 0", Lines(r));
             Assert.AreEqual(before, Text(Red));
         }

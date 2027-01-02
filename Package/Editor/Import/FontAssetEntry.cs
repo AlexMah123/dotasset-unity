@@ -35,6 +35,15 @@ namespace DotAsset
         public List<uint> Missing;
     }
 
+    // What a font asset is made of, for -rebuild.
+    internal sealed class FontAssetParts
+    {
+        public Texture2D Atlas;
+        public Material Material;
+        public bool Dynamic;
+        public uint[] Characters;
+    }
+
     // The part that calls TextMeshPro, in Editor/TextMeshPro. That assembly compiles only where TextMeshPro is installed.
     internal interface IFontAssetMaker
     {
@@ -43,6 +52,15 @@ namespace DotAsset
 
         // Null with the reason when it failed, and then nothing is left in memory.
         FontAssetResult Make(FontAssetRequest request, out string error);
+
+        // Null when asset is no font asset.
+        FontAssetParts Parts(Object asset);
+
+        // What was set on old by hand and is not on made, by name. The material is not looked at.
+        List<string> HandChanges(Object old, Object made);
+
+        // After the file at path was replaced: the font asset in memory reads its tables again.
+        void Refresh(string path);
     }
 
     // The FontAsset kind of CreateAsset: a static TextMeshPro font asset with one atlas, made from a TTF or OTF.
@@ -119,11 +137,20 @@ namespace DotAsset
             return type == null ? null : (IFontAssetMaker)Activator.CreateInstance(type);
         }
 
-        public static bool Create(RunContext ctx, JToken entry, string path, out string error)
+        // again: something is at path, and a font asset there is built again from the entry, see FontAssetRebuild.
+        // changed is false when that made no difference.
+        public static bool Create(RunContext ctx, JToken entry, string path, bool again, out bool changed, out string error)
         {
+            changed = true;
             if (!path.EndsWith(".asset", StringComparison.OrdinalIgnoreCase))
             {
                 error = "a font asset path ends in .asset";
+                return false;
+            }
+            IFontAssetMaker maker = FindMaker();
+            error = again ? FontAssetRebuild.Refused(ctx, maker, path) : null;
+            if (error != null)
+            {
                 return false;
             }
             string fontPath = DotAssetPaths.Normalize(Json.Str(entry, "Font"));
@@ -140,7 +167,13 @@ namespace DotAsset
                 return false;
             }
             JArray fallbacks = Json.Arr(entry, "Fallbacks");
-            FontAssetResult made = FindMaker().Make(new FontAssetRequest
+            List<string> others = fallbacks == null ? new List<string>() : fallbacks.Select(f => DotAssetPaths.Normalize((string)f)).ToList();
+            if (others.Contains(path, StringComparer.OrdinalIgnoreCase) && again)
+            {
+                error = "Fallbacks: a font asset cannot be its own fallback";
+                return false;
+            }
+            FontAssetResult made = maker.Make(new FontAssetRequest
             {
                 Font = font,
                 FontPath = fontPath,
@@ -149,28 +182,32 @@ namespace DotAsset
                 AtlasSize = Json.Int(entry, "AtlasSize", DefaultAtlasSize),
                 Padding = Json.Int(entry, "Padding", DefaultPadding),
                 PointSize = Json.Int(entry, "PointSize", 0),
-                Fallbacks = fallbacks == null ? new List<string>() : fallbacks.Select(f => DotAssetPaths.Normalize((string)f)).ToList(),
+                Fallbacks = others,
             }, out error);
             if (made == null)
             {
                 return false;
             }
+            string counts = null;
             try
             {
-                if (!CreateAssetCommand.ParentFolder(path, out error) || !ctx.ReadyToSave(out error) || !RunContext.TryKeep(path, out error))
+                if (again)
                 {
-                    return false;
+                    if (!FontAssetRebuild.Save(ctx, maker, made, path, out changed, out counts, out error))
+                    {
+                        return false;
+                    }
                 }
-                AssetDatabase.CreateAsset(made.Objects[0], path);
-                foreach (Object part in made.Objects.Skip(1))
+                else
                 {
-                    AssetDatabase.AddObjectToAsset(part, made.Objects[0]);
-                }
-                // The file written by CreateAsset does not name the parts yet.
-                EditorUtility.SetDirty(made.Objects[0]);
-                if (!CreateAssetCommand.SaveNew(ctx, made.Objects[0], path, out error))
-                {
-                    return false;
+                    if (!CreateAssetCommand.ParentFolder(path, out error) || !ctx.ReadyToSave(out error) || !RunContext.TryKeep(path, out error))
+                    {
+                        return false;
+                    }
+                    if (!Write(ctx, made, path, out error))
+                    {
+                        return false;
+                    }
                 }
             }
             finally
@@ -183,13 +220,29 @@ namespace DotAsset
                     }
                 }
             }
-            ctx.Log.Info(path + ": " + made.Letters + " characters at point size " + made.PointSize);
+            if (changed)
+            {
+                ctx.Log.Info(path + ": " + made.Letters + " characters at point size " + made.PointSize + (counts == null ? "" : ", " + counts));
+            }
             if (made.Missing.Count > 0)
             {
                 ctx.Log.Warn(path + ": " + fontPath + " does not have " + string.Join(", ", made.Missing.Take(MostNamed).Select(Named))
                     + (made.Missing.Count > MostNamed ? " and " + (made.Missing.Count - MostNamed) + " more" : ""));
             }
             return true;
+        }
+
+        // The font asset as a new file, its atlas and material inside it.
+        internal static bool Write(RunContext ctx, FontAssetResult made, string path, out string error)
+        {
+            AssetDatabase.CreateAsset(made.Objects[0], path);
+            foreach (Object part in made.Objects.Skip(1))
+            {
+                AssetDatabase.AddObjectToAsset(part, made.Objects[0]);
+            }
+            // The file written by CreateAsset does not name the parts yet.
+            EditorUtility.SetDirty(made.Objects[0]);
+            return CreateAssetCommand.SaveNew(ctx, made.Objects[0], path, out error);
         }
 
         static string Named(uint c)

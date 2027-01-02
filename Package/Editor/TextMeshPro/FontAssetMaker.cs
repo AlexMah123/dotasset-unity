@@ -88,6 +88,72 @@ namespace DotAsset
             };
         }
 
+        public FontAssetParts Parts(Object asset)
+        {
+            var font = asset as TMP_FontAsset;
+            if (font == null)
+            {
+                return null;
+            }
+            return new FontAssetParts
+            {
+                Atlas = font.atlasTextures == null || font.atlasTextures.Length == 0 ? null : font.atlasTextures[0],
+                Material = font.material,
+                Dynamic = font.atlasPopulationMode != AtlasPopulationMode.Static,
+                Characters = font.characterTable.Select(c => c.unicode).ToArray(),
+            };
+        }
+
+        public List<string> HandChanges(Object old, Object made)
+        {
+            var was = (TMP_FontAsset)old;
+            var now = (TMP_FontAsset)made;
+            var names = new List<string>();
+            if (was.fallbackFontAssetTable != null)
+            {
+                names.AddRange(was.fallbackFontAssetTable.Where(f => f != null && !now.fallbackFontAssetTable.Contains(f)).Select(f => "the fallback " + f.name));
+            }
+            if (was.fontWeightTable != null && was.fontWeightTable.Any(w => w.regularTypeface != null || w.italicTypeface != null))
+            {
+                names.Add("the font weight table");
+            }
+            Differs(names, "normalStyle", was.normalStyle, now.normalStyle);
+            Differs(names, "normalSpacingOffset", was.normalSpacingOffset, now.normalSpacingOffset);
+            Differs(names, "boldStyle", was.boldStyle, now.boldStyle);
+            Differs(names, "boldSpacing", was.boldSpacing, now.boldSpacing);
+            Differs(names, "italicStyle", was.italicStyle, now.italicStyle);
+            Differs(names, "tabSize", was.tabSize, now.tabSize);
+            // The same font at the same size has the same line measures, unless someone set them.
+            if (was.creationSettings.sourceFontFileGUID == now.creationSettings.sourceFontFileGUID
+                && Mathf.Approximately((float)was.faceInfo.pointSize, (float)now.faceInfo.pointSize))
+            {
+                Differs(names, "the line height", was.faceInfo.lineHeight, now.faceInfo.lineHeight);
+                Differs(names, "the ascent line", was.faceInfo.ascentLine, now.faceInfo.ascentLine);
+                Differs(names, "the baseline", was.faceInfo.baseline, now.faceInfo.baseline);
+                Differs(names, "the descent line", was.faceInfo.descentLine, now.faceInfo.descentLine);
+                Differs(names, "the face scale", was.faceInfo.scale, now.faceInfo.scale);
+            }
+            return names;
+        }
+
+        static void Differs(List<string> names, string name, float was, float now)
+        {
+            if (!Mathf.Approximately(was, now))
+            {
+                names.Add(name);
+            }
+        }
+
+        // TextMeshPro does this itself, but only at the editor's next update. Later entries of the spec come before it.
+        public void Refresh(string path)
+        {
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
+            font.ReadFontAssetDefinition();
+            TMPro_EventManager.ON_FONT_PROPERTY_CHANGED(true, font);
+            // Texts that are loaded drew again and wrote their ratios into the material. That is not left to be saved.
+            EditorUtility.ClearDirty(font.material);
+        }
+
         // The characters the font has a glyph for, null when the font cannot be read.
         static List<uint> InFont(FontAssetRequest request)
         {

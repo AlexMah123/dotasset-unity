@@ -24,7 +24,7 @@ namespace DotAsset
     //   {"Kind": "Scene", "Path": "Assets/Scenes/Test.unity", "Setup": "Empty" | "Default", "Ops": [...]}
     //   {"Kind": "FontAsset", "Path": "Assets/Fonts/Title SDF.asset", "Font": "Assets/Fonts/Title.ttf", "Characters": "...", "AtlasSize": 1024, "Padding": 9, "PointSize": 0, "Fallbacks": [...]}
     // An existing path is skipped with a warning, never overwritten. Each entry is all or nothing.
-    // -rebuild builds an existing prefab again from its entry, see PrefabRebuild.
+    // -rebuild builds an existing prefab or font asset again from its entry, see PrefabRebuild and FontAssetRebuild.
     // Usage: dotasset.py CreateAsset --args '-spec="C:/temp/create.json"'
     // Documentation~/Import.md
     public sealed class CreateAssetCommand : DotAssetCommand
@@ -173,11 +173,12 @@ namespace DotAsset
                 string path = DotAssetPaths.Normalize(Json.Str(entry, "Path"));
                 ctx.Progress(i, entries.Count, path);
                 bool exists = kind == "Folder" ? AssetDatabase.IsValidFolder(path) : AssetDatabase.GetMainAssetTypeAtPath(path) != null;
-                bool again = exists && rebuild && kind == "Prefab";
+                bool rebuilds = kind == "Prefab" || kind == "FontAsset";
+                bool again = exists && rebuild && rebuilds;
                 if (exists && !again)
                 {
-                    ctx.Log.Warn(path + " already exists, skipped" + (rebuild ? ", -rebuild works for prefabs only"
-                        : kind == "Prefab" ? ", -rebuild builds it again from the spec" : string.Empty));
+                    ctx.Log.Warn(path + " already exists, skipped" + (rebuild ? ", -rebuild works for prefabs and font assets only"
+                        : rebuilds ? ", -rebuild builds it again from the spec" : string.Empty));
                     existed++;
                     continue;
                 }
@@ -224,7 +225,7 @@ namespace DotAsset
                             ok = CreateScene(ctx, entry, path, out error);
                             break;
                         case "FontAsset":
-                            ok = FontAssetEntry.Create(ctx, entry, path, out error);
+                            ok = FontAssetEntry.Create(ctx, entry, path, again, out changed, out error);
                             break;
                         default:
                             // Refused before the loop.
